@@ -50,7 +50,7 @@ export const SPRITE_MANIFEST = {
   },
   lop_bunny: {
     path: 'pets/lop_bunny.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
@@ -68,7 +68,7 @@ export const SPRITE_MANIFEST = {
   },
   capybara: {
     path: 'pets/capybara.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
@@ -104,7 +104,7 @@ export const SPRITE_MANIFEST = {
   },
   monstera_plant: {
     path: 'pets/monstera_plant.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
