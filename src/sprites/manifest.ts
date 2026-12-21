@@ -122,7 +122,7 @@ export const SPRITE_MANIFEST = {
   },
   pixel_bonsai: {
     path: 'pets/pixel_bonsai.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
@@ -131,7 +131,7 @@ export const SPRITE_MANIFEST = {
   },
   steaming_mug: {
     path: 'pets/steaming_mug.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
