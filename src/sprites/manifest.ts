@@ -41,7 +41,7 @@ export const SPRITE_MANIFEST = {
   },
   shiba_pup: {
     path: 'pets/shiba_pup.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
