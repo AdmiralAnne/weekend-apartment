@@ -77,7 +77,7 @@ export const SPRITE_MANIFEST = {
   },
   goldfish_bowl: {
     path: 'pets/goldfish_bowl.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,

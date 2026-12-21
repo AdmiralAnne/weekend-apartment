@@ -305,7 +305,7 @@ export function TowerExteriorView({
                         key={uId}
                         type="button"
                         onClick={() => onClaimUnit(uId)}
-                        className="relative h-[94px] bg-[#363230] hover:bg-[#413C39] active:brightness-95 p-2 flex flex-col justify-between text-left transition-colors focus-ring cursor-pointer"
+                        className="relative h-[100px] bg-[#363230] hover:bg-[#413C39] active:brightness-95 p-2 flex flex-col justify-between text-left transition-colors focus-ring cursor-pointer"
                         style={{
                           backgroundImage:
                             'repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 4px, transparent 4px 10px)',
@@ -347,7 +347,7 @@ export function TowerExteriorView({
                       key={uId}
                       type="button"
                       onClick={() => onVisitUnit(unit)}
-                      className="relative h-[94px] p-2 flex flex-col justify-between text-left overflow-hidden active:brightness-95 transition-all focus-ring cursor-pointer"
+                      className="relative h-[100px] p-2 flex flex-col justify-between text-left overflow-hidden active:brightness-95 transition-all focus-ring cursor-pointer"
                       style={{
                         backgroundColor: unit.palette.wall,
                         color: wallText,
@@ -372,7 +372,7 @@ export function TowerExteriorView({
 
                       {/* Night/Dusk/Storm window pane glow */}
                       <div
-                        className="absolute right-2 top-4 w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden"
+                        className="absolute right-2 top-[13px] w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden"
                         style={{
                           backgroundColor:
                             atmosphere === 'DAY'
@@ -439,8 +439,12 @@ export function TowerExteriorView({
                         )}
                       </div>
 
-                      {/* Owner name + tiny pet */}
-                      <div className="relative z-10 flex items-end justify-between gap-1 pb-2">
+                      {/* Owner name */}
+                      <div
+                        className={`relative z-10 flex items-end justify-between gap-1 pb-2 ${
+                          unit.pet !== 'none' ? 'pr-[38px]' : ''
+                        }`}
+                      >
                         <div className="min-w-0">
                           <p className="font-bold text-[14px] leading-tight truncate">{unit.ownerName}</p>
                           {unit.status && (
@@ -449,12 +453,14 @@ export function TowerExteriorView({
                             </p>
                           )}
                         </div>
-                        {unit.pet !== 'none' && (
-                          <div className="shrink-0 -mb-0.5">
-                            <PetSprite pet={unit.pet} size={32} />
-                          </div>
-                        )}
                       </div>
+
+                      {/* Exterior pet sprite grounded cleanly 2px above the 12px baseboard */}
+                      {unit.pet !== 'none' && (
+                        <div className="pointer-events-none absolute right-2 bottom-[14px] z-10 w-8 h-8">
+                          <PetSprite pet={unit.pet} size={32} />
+                        </div>
+                      )}
                     </button>
                   );
                 })}
