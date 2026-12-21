@@ -23,7 +23,7 @@ export const SPRITE_MANIFEST = {
   // === PETS / COMPANIONS (14) ===
   orange_tabby: {
     path: 'pets/orange_tabby.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
@@ -32,7 +32,7 @@ export const SPRITE_MANIFEST = {
   },
   black_cat: {
     path: 'pets/black_cat.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
