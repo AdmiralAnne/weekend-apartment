@@ -59,7 +59,7 @@ export const SPRITE_MANIFEST = {
   },
   sleepy_frog: {
     path: 'pets/sleepy_frog.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
