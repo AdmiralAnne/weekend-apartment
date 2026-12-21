@@ -1,0 +1,1008 @@
+import { useEffect, useState } from 'react';
+import type { AtmosphereMode, PetType, StormStrike } from '../lib/types';
+import { PET_TO_SPRITE_ID } from '../sprites/manifest';
+import { SpriteSlot } from './SpriteSlot';
+
+export function usePixelFrame(intervalMs = 680): number {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  return frame;
+}
+
+export function getSkyConfig(mode: AtmosphereMode) {
+  switch (mode) {
+    case 'DUSK':
+      return {
+        bg: '#F2B588',
+        band: '#D9866C',
+        deep: '#6D4C6E',
+        windowGlass: '#C98A7A',
+        text: '#1C1917',
+        headerBg: '#F6E7D1',
+        starOpacity: 0.4,
+      };
+    case 'NIGHT':
+      return {
+        bg: '#222034',
+        band: '#2F2C4A',
+        deep: '#191726',
+        windowGlass: '#26243D',
+        text: '#F6F1E3',
+        headerBg: '#F6F1E3',
+        starOpacity: 1,
+      };
+    case 'RAIN':
+      return {
+        bg: '#8C9AA8',
+        band: '#6F7E8D',
+        deep: '#556270',
+        windowGlass: '#6A7B8C',
+        text: '#1C1917',
+        headerBg: '#EAECEF',
+        starOpacity: 0,
+      };
+    case 'SNOW':
+      return {
+        bg: '#B9CBE0',
+        band: '#8DA4BF',
+        deep: '#5F7796',
+        windowGlass: '#9BB4CF',
+        text: '#1C1917',
+        headerBg: '#EDF3F8',
+        starOpacity: 0.25,
+      };
+    case 'STORM':
+      return {
+        bg: '#2F3654',
+        band: '#252B45',
+        deep: '#171B2E',
+        windowGlass: '#2D3452',
+        text: '#F6F1E3',
+        headerBg: '#E7E9F0',
+        starOpacity: 0,
+      };
+    case 'DAY':
+    default:
+      return {
+        bg: '#E8F2F8',
+        band: '#CBE2F2',
+        deep: '#9EC6E3',
+        windowGlass: '#B9D6E8',
+        text: '#1C1917',
+        headerBg: '#F6F1E3',
+        starOpacity: 0,
+      };
+  }
+}
+
+export function getRoomWeatherTint(mode: AtmosphereMode): string {
+  switch (mode) {
+    case 'DUSK':
+      return 'rgba(229, 134, 86, 0.14)';
+    case 'NIGHT':
+      return 'rgba(28, 25, 56, 0.24)';
+    case 'RAIN':
+      return 'rgba(65, 86, 108, 0.14)';
+    case 'SNOW':
+      return 'rgba(165, 200, 232, 0.16)';
+    case 'STORM':
+      return 'rgba(26, 32, 62, 0.28)';
+    case 'DAY':
+    default:
+      return 'rgba(255, 245, 214, 0.08)';
+  }
+}
+
+function PixelLightningBolt({ variant, compact }: { variant: 0 | 1 | 2; compact: boolean }) {
+  const height = compact ? 74 : 170;
+  const width = compact ? 22 : 34;
+  // 3 crisp stepped 1-2px jagged bolt shapes (crisp integer rects)
+  const segments =
+    variant === 0
+      ? [
+          [7, 0, 2, 5], [6, 5, 2, 5], [8, 9, 2, 4], [7, 13, 2, 6],
+          [5, 19, 2, 5], [7, 23, 2, 6], [6, 29, 1, 7], [9, 14, 1, 4],
+        ]
+      : variant === 1
+      ? [
+          [8, 0, 2, 4], [9, 4, 2, 5], [7, 8, 2, 5], [6, 13, 2, 5],
+          [8, 17, 2, 5], [6, 22, 2, 6], [5, 28, 1, 8], [4, 15, 1, 5],
+        ]
+      : [
+          [6, 0, 2, 6], [8, 5, 2, 5], [7, 10, 2, 4], [9, 14, 2, 5],
+          [7, 19, 2, 6], [8, 25, 1, 6], [7, 31, 1, 5], [10, 18, 1, 4],
+        ];
+
+  return (
+    <svg
+      className="pixel-art animate-storm-bolt"
+      width={width}
+      height={height}
+      viewBox="0 0 14 36"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Subtle pale slate-blue glow halo behind bolt */}
+      {segments.map(([x, y, w, h], i) => (
+        <rect key={`g-${i}`} x={x - 1} y={y} width={w + 2} height={h} fill="#B8D4F5" opacity="0.45" />
+      ))}
+      {/* Crisp pale-cream lightning core */}
+      {segments.map(([x, y, w, h], i) => (
+        <rect key={`c-${i}`} x={x} y={y} width={w} height={h} fill="#FFFDF0" />
+      ))}
+    </svg>
+  );
+}
+
+export function SkyBackdrop({
+  mode,
+  compact = false,
+  insideWindow = false,
+  stormStrike = null,
+}: {
+  mode: AtmosphereMode;
+  compact?: boolean;
+  insideWindow?: boolean;
+  stormStrike?: StormStrike | null;
+}) {
+  const sky = getSkyConfig(mode);
+  const rainCount = mode === 'STORM' ? (compact ? 22 : 34) : compact ? 10 : 18;
+  const rainDrops = Array.from({ length: rainCount }, (_, i) => ({
+    left: `${(i * 17 + 4) % 98}%`,
+    top: `${(i * 21) % 55}%`,
+    dur:
+      mode === 'STORM'
+        ? `${(0.36 + (i % 4) * 0.045).toFixed(2)}s`
+        : `${(0.78 + (i % 4) * 0.12).toFixed(2)}s`,
+    delay: `${((i % 7) * (mode === 'STORM' ? 0.065 : 0.11)).toFixed(2)}s`,
+    h: mode === 'STORM' ? (compact ? 15 : 22) : compact ? 10 : 14,
+  }));
+
+  const snowCount = compact ? 14 : 26;
+  const snowFlakes = Array.from({ length: snowCount }, (_, i) => ({
+    left: `${(i * 13 + 3) % 96}%`,
+    top: `${(i * 19) % 45}%`,
+    dur: `${(compact ? 3.8 : 5.4) + (i % 5) * 0.65}s`,
+    delay: `${-((i * 0.7) % 5)}s`,
+    size: i % 3 === 0 ? 4 : 3,
+  }));
+
+  return (
+    <div
+      className="absolute inset-0 overflow-hidden pointer-events-none select-none transition-colors duration-300"
+      style={{
+        background: `linear-gradient(180deg, ${sky.deep} 0%, ${sky.band} 44%, ${sky.bg} 100%)`,
+      }}
+      aria-hidden="true"
+    >
+      {/* Synced pixel-stepped lightning flash & distant jagged bolt */}
+      {mode === 'STORM' && stormStrike && (
+        <>
+          <div
+            key={`flash-${stormStrike.id}`}
+            className={`absolute inset-0 pointer-events-none ${
+              stormStrike.kind === 'close' ? 'animate-storm-flash-double' : 'animate-storm-flash-single'
+            }`}
+            style={{
+              backgroundColor: stormStrike.kind === 'close' ? '#FFF8DF' : '#DCE8FF',
+            }}
+          />
+          <div
+            key={`bolt-${stormStrike.id}`}
+            className="absolute top-0 pointer-events-none -translate-x-1/2"
+            style={{ left: `${stormStrike.xPct}%` }}
+          >
+            <PixelLightningBolt variant={stormStrike.variant} compact={compact} />
+          </div>
+        </>
+      )}
+
+      {/* Pixel stars */}
+      {sky.starOpacity > 0 && (
+        <div className="absolute inset-0" style={{ opacity: sky.starOpacity }}>
+          {[
+            [8, 12], [22, 24], [37, 9], [52, 28], [67, 14], [81, 22], [91, 11],
+            [15, 42], [44, 38], [73, 40], [88, 48], [28, 52],
+          ].map(([x, y], idx) => (
+            <span
+              key={idx}
+              className="absolute bg-[#FFF7D6] animate-twinkle"
+              style={{
+                left: `${x}%`,
+                top: `${y}%`,
+                width: idx % 3 === 0 ? '4px' : '3px',
+                height: idx % 3 === 0 ? '4px' : '3px',
+                animationDelay: `${idx * 0.25}s`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Sun / Moon */}
+      {mode === 'DAY' && (
+        <>
+          <svg
+            className="absolute right-4 top-3 pixel-art"
+            width={compact ? 26 : 36}
+            height={compact ? 26 : 36}
+            viewBox="0 0 12 12"
+            shapeRendering="crispEdges"
+          >
+            <rect x="4" y="1" width="4" height="10" fill="#F4C97A" />
+            <rect x="1" y="4" width="10" height="4" fill="#F4C97A" />
+            <rect x="2" y="2" width="8" height="8" fill="#FBE6A2" />
+            <rect x="3" y="3" width="6" height="6" fill="#FFE680" />
+          </svg>
+          {insideWindow && (
+            <div
+              className="absolute inset-0 opacity-25 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(125deg, transparent 15%, rgba(255,248,204,0.85) 36%, transparent 56%)',
+              }}
+            />
+          )}
+        </>
+      )}
+
+      {mode === 'DUSK' && (
+        <svg
+          className="absolute right-6 top-6 pixel-art"
+          width={compact ? 30 : 42}
+          height={compact ? 30 : 42}
+          viewBox="0 0 12 12"
+          shapeRendering="crispEdges"
+        >
+          <rect x="3" y="2" width="6" height="8" fill="#FFD185" />
+          <rect x="2" y="3" width="8" height="6" fill="#FFD185" />
+          <rect x="4" y="4" width="4" height="4" fill="#FFF0B8" />
+        </svg>
+      )}
+
+      {mode === 'NIGHT' && (
+        <svg
+          className="absolute right-5 top-3 pixel-art"
+          width={compact ? 24 : 34}
+          height={compact ? 24 : 34}
+          viewBox="0 0 12 12"
+          shapeRendering="crispEdges"
+        >
+          <rect x="4" y="1" width="4" height="10" fill="#FFF2B8" />
+          <rect x="3" y="2" width="5" height="8" fill="#FFF2B8" />
+          <rect x="6" y="2" width="4" height="8" fill={sky.deep} />
+          <rect x="5" y="3" width="4" height="6" fill={sky.deep} />
+        </svg>
+      )}
+
+      {/* Distant pixel skyline silhouettes (night & dusk & storm window depth) */}
+      {(mode === 'NIGHT' || mode === 'STORM' || insideWindow) && (
+        <div className="absolute inset-x-0 bottom-0 h-[36%] flex items-end justify-between px-1 opacity-85 pointer-events-none">
+          {[
+            { w: 18, h: 48, lit: [1, 3] },
+            { w: 22, h: 68, lit: [0, 2, 4] },
+            { w: 16, h: 42, lit: [1] },
+            { w: 26, h: 78, lit: [1, 3, 5] },
+            { w: 20, h: 52, lit: [0, 2] },
+            { w: 24, h: 64, lit: [2, 4] },
+          ].map((b, i) => (
+            <div
+              key={i}
+              className="relative flex-1 mx-[1px]"
+              style={{
+                height: `${b.h}%`,
+                backgroundColor:
+                  mode === 'NIGHT'
+                    ? '#161424'
+                    : mode === 'STORM'
+                    ? '#15192B'
+                    : mode === 'DUSK'
+                    ? '#523850'
+                    : mode === 'SNOW'
+                    ? '#5B708A'
+                    : mode === 'RAIN'
+                    ? '#4B5866'
+                    : '#8CB0CA',
+              }}
+            >
+              {(mode === 'NIGHT' || mode === 'DUSK' || mode === 'STORM') && (
+                <div className="grid grid-cols-2 gap-[3px] p-[4px]">
+                  {[0, 1, 2, 3, 4, 5].map((wi) => (
+                    <span
+                      key={wi}
+                      className={`h-[3px] w-full ${b.lit.includes(wi) ? 'animate-twinkle' : ''}`}
+                      style={{
+                        backgroundColor: b.lit.includes(wi)
+                          ? mode === 'DUSK'
+                            ? '#FFD185'
+                            : '#FFE194'
+                          : 'transparent',
+                        animationDelay: `${(i * 0.4 + wi * 0.35).toFixed(2)}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              {/* Quiet distant blinking skyline beacon dots (NIGHT & STORM only) */}
+              {(mode === 'NIGHT' || mode === 'STORM') && (i === 1 || i === 3 || i === 5) && (
+                <span
+                  className="absolute -top-[4px] left-1/2 -translate-x-1/2 w-[3px] h-[3px] animate-skyline-beacon"
+                  style={{
+                    backgroundColor: i === 3 ? '#D9534F' : '#E8A849',
+                    ['--beacon-dur' as string]: i === 1 ? '4.8s' : i === 3 ? '5.6s' : '6.4s',
+                    ['--beacon-delay' as string]: `${i * 0.9}s`,
+                  }}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Drifting pixel clouds */}
+      {mode !== 'NIGHT' && (
+        <>
+          <svg
+            className="absolute left-3 top-4 pixel-art cloud-drift opacity-85"
+            width={compact ? 42 : 58}
+            height={compact ? 16 : 22}
+            viewBox="0 0 24 10"
+            shapeRendering="crispEdges"
+          >
+            <rect
+              x="5"
+              y="2"
+              width="7"
+              height="3"
+              fill={mode === 'STORM' ? '#495270' : mode === 'RAIN' ? '#C4CDD6' : mode === 'SNOW' ? '#EBF2F7' : '#FFFDF7'}
+            />
+            <rect
+              x="11"
+              y="3"
+              width="5"
+              height="3"
+              fill={mode === 'STORM' ? '#495270' : mode === 'RAIN' ? '#C4CDD6' : mode === 'SNOW' ? '#EBF2F7' : '#FFFDF7'}
+            />
+            <rect
+              x="2"
+              y="5"
+              width="18"
+              height="4"
+              fill={mode === 'STORM' ? '#363E59' : mode === 'RAIN' ? '#B2BEC9' : mode === 'SNOW' ? '#DCE6F0' : '#FFFDF7'}
+            />
+            <rect
+              x="4"
+              y="8"
+              width="14"
+              height="1"
+              fill={mode === 'STORM' ? '#262C42' : mode === 'RAIN' ? '#8F9EAD' : mode === 'SNOW' ? '#BCCBDB' : '#E6DCC8'}
+            />
+          </svg>
+          {!compact && (
+            <svg
+              className="absolute right-14 top-12 pixel-art cloud-drift opacity-75"
+              width="48"
+              height="18"
+              viewBox="0 0 24 10"
+              shapeRendering="crispEdges"
+              style={{ animationDelay: '-7s' }}
+            >
+              <rect
+                x="6"
+                y="3"
+                width="8"
+                height="2"
+                fill={mode === 'STORM' ? '#3E4766' : mode === 'RAIN' ? '#B8C3CE' : mode === 'SNOW' ? '#E2EBF2' : '#FFFDF7'}
+              />
+              <rect
+                x="3"
+                y="5"
+                width="16"
+                height="4"
+                fill={mode === 'STORM' ? '#2F3652' : mode === 'RAIN' ? '#A4B2BF' : mode === 'SNOW' ? '#CEDBE8' : '#FFFDF7'}
+              />
+            </svg>
+          )}
+        </>
+      )}
+
+      {/* Diagonal pixel rain streaks (steeper & faster in STORM) */}
+      {(mode === 'RAIN' || mode === 'STORM') && (
+        <div className="absolute inset-0 overflow-hidden">
+          {rainDrops.map((d, i) => (
+            <span
+              key={i}
+              className={`absolute ${
+                mode === 'STORM'
+                  ? 'rain-streak-storm bg-[#D2E2F7]'
+                  : 'rain-streak bg-[#DCE7F2]'
+              }`}
+              style={{
+                left: d.left,
+                top: d.top,
+                width: '2px',
+                height: `${d.h}px`,
+                transform: mode === 'STORM' ? 'rotate(29deg)' : 'rotate(18deg)',
+                ['--rain-dur' as string]: d.dur,
+                ['--rain-delay' as string]: d.delay,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Sliding glass raindrops inside window */}
+      {insideWindow && (mode === 'RAIN' || mode === 'STORM') && (
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          {[14, 29, 48, 63, 79, 88].map((leftPct, i) => (
+            <span
+              key={i}
+              className="absolute top-2 w-[2px] h-2 bg-[#EBF5FF]/80 animate-rain-glass"
+              style={{
+                left: `${leftPct}%`,
+                ['--glass-dur' as string]: `${2.0 + (i % 3) * 0.55}s`,
+                ['--glass-delay' as string]: `${i * 0.45}s`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Swaying pixel snowflakes */}
+      {mode === 'SNOW' && (
+        <div className="absolute inset-0 overflow-hidden">
+          {snowFlakes.map((s, i) => (
+            <span
+              key={i}
+              className={`absolute bg-[#FFFDF7] ${compact ? 'snow-flake' : 'snow-flake-tall'}`}
+              style={{
+                left: s.left,
+                top: s.top,
+                width: `${s.size}px`,
+                height: `${s.size}px`,
+                boxShadow: '0 0 0 1px rgba(28,25,23,0.12)',
+                ['--snow-dur' as string]: s.dur,
+                ['--snow-delay' as string]: s.delay,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Delicate snow dusting along bottom sill of window */}
+      {insideWindow && mode === 'SNOW' && (
+        <div
+          className="absolute inset-x-0 bottom-0 h-2 bg-[#FFFDF7] border-t border-[#C4D6E8]"
+          style={{
+            backgroundImage: 'repeating-linear-gradient(90deg, #FFFDF7 0 14px, #EBF3FA 14px 20px)',
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetType; size?: number; frame?: number }) {
+  const internalFrame = usePixelFrame(700);
+  const f = externalFrame ?? internalFrame;
+
+  if (pet === 'none') return null;
+
+  const pixelStyle = { imageRendering: 'pixelated' as const };
+  const spriteId = PET_TO_SPRITE_ID[pet];
+
+  const renderProceduralPet = () => {
+    switch (pet) {
+    /* ===== CRITTERS (9) ===== */
+    case 'cat':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Orange Tabby Cat">
+          {/* Body */}
+          <rect x="3" y="9" width="10" height="5" fill="#1C1917" />
+          <rect x="4" y="10" width="8" height="3" fill="#E39B5A" />
+          <rect x="6" y="10" width="2" height="2" fill="#C4793B" />
+          <rect x="9" y="10" width="1" height="2" fill="#C4793B" />
+          {/* Tail twitch */}
+          <rect x="12" y={f === 0 ? 11 : 10} width="3" height="2" fill="#1C1917" />
+          <rect x="13" y={f === 0 ? 12 : 11} width="1" height="1" fill="#E39B5A" />
+          {/* Head + subtle ear twitch */}
+          <rect x="2" y="6" width="6" height="5" fill="#1C1917" />
+          <rect x="3" y={f === 0 ? 5 : 4} width="1" height={f === 0 ? 2 : 3} fill="#1C1917" />
+          <rect x="6" y="5" width="1" height="2" fill="#1C1917" />
+          <rect x="3" y="7" width="4" height="3" fill="#E39B5A" />
+          <rect x="3" y="7" width="2" height="1" fill="#F2B87E" />
+          {/* Eyes closed */}
+          <rect x="4" y="8" width="1" height="1" fill="#1C1917" />
+          <rect x="6" y="8" width="1" height="1" fill="#1C1917" />
+          {/* Drifting pixel zZz */}
+          {f === 0 ? (
+            <>
+              <rect x="8" y="4" width="2" height="1" fill="#1C1917" />
+              <rect x="9" y="5" width="1" height="1" fill="#1C1917" />
+              <rect x="8" y="6" width="2" height="1" fill="#1C1917" />
+            </>
+          ) : (
+            <>
+              <rect x="10" y="1" width="3" height="1" fill="#1C1917" />
+              <rect x="11" y="2" width="1" height="1" fill="#1C1917" />
+              <rect x="10" y="3" width="3" height="1" fill="#1C1917" />
+              <rect x="8" y="4" width="2" height="1" fill="#1C1917" opacity="0.55" />
+            </>
+          )}
+        </svg>
+      );
+
+    case 'black_cat':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Black Cat">
+          {/* Tail */}
+          <rect x="11" y={f === 0 ? 7 : 6} width="2" height="5" fill="#1C1917" />
+          <rect x="12" y={f === 0 ? 6 : 5} width="2" height="2" fill="#1C1917" />
+          {/* Body */}
+          <rect x="4" y="8" width="8" height="6" fill="#1C1917" />
+          <rect x="5" y="9" width="6" height="4" fill="#322E38" />
+          {/* Head */}
+          <rect x="3" y="4" width="7" height="5" fill="#1C1917" />
+          <rect x="3" y="2" width="2" height="2" fill="#1C1917" />
+          <rect x="8" y="2" width="2" height="2" fill="#1C1917" />
+          <rect x="4" y="5" width="5" height="3" fill="#3B3544" />
+          <rect x="4" y="5" width="2" height="1" fill="#524A5E" />
+          {/* Golden blinking eyes */}
+          <rect x="4" y="6" width="2" height="1" fill={f === 0 ? '#FFE194' : '#1C1917'} />
+          <rect x="7" y="6" width="2" height="1" fill={f === 0 ? '#FFE194' : '#1C1917'} />
+          {/* Collar */}
+          <rect x="4" y="8" width="6" height="1" fill="#D9534F" />
+          <rect x="6" y="9" width="1" height="1" fill="#FFE194" />
+        </svg>
+      );
+
+    case 'shiba':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Shiba Pup">
+          {/* Tail wag */}
+          <rect x="12" y={f === 0 ? 7 : 6} width="2" height="3" fill="#1C1917" />
+          <rect x="12" y={f === 0 ? 8 : 7} width="1" height="2" fill="#E8A95E" />
+          <rect x="14" y={f === 0 ? 7 : 5} width="1" height="1" fill="#FAF2E4" />
+          {/* Body */}
+          <rect x="4" y="9" width="8" height="5" fill="#1C1917" />
+          <rect x="5" y="10" width="6" height="3" fill="#E8A95E" />
+          <rect x="5" y="11" width="3" height="2" fill="#FAF2E4" />
+          {/* Head + subtle ear twitch */}
+          <rect x="2" y="4" width="7" height="6" fill="#1C1917" />
+          <rect x="2" y={f === 0 ? 2 : 1} width="2" height={f === 0 ? 2 : 3} fill="#1C1917" />
+          <rect x="7" y="2" width="2" height="2" fill="#1C1917" />
+          <rect x="3" y="5" width="5" height="4" fill="#E8A95E" />
+          <rect x="4" y="7" width="3" height="2" fill="#FAF2E4" />
+          <rect x="4" y="6" width="1" height="1" fill="#1C1917" />
+          <rect x="6" y="6" width="1" height="1" fill="#1C1917" />
+          {/* Happy tongue */}
+          <rect x="5" y="8" width="1" height={f === 0 ? 1 : 2} fill="#D9534F" />
+          {/* Collar */}
+          <rect x="4" y="9" width="5" height="1" fill="#D9534F" />
+        </svg>
+      );
+
+    case 'bunny':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Lop-Eared Bunny">
+          {/* Body */}
+          <rect x="4" y="9" width="8" height="5" fill="#1C1917" />
+          <rect x="5" y="10" width="6" height="3" fill="#F2EBE0" />
+          <rect x="5" y="10" width="2" height="1" fill="#FFFDF7" />
+          {/* Cotton tail */}
+          <rect x="12" y={f === 0 ? 11 : 10} width="2" height="2" fill="#1C1917" />
+          <rect x="12" y="11" width="1" height="1" fill="#FFFDF7" />
+          {/* Head */}
+          <rect x="3" y="4" width="7" height="6" fill="#1C1917" />
+          <rect x="4" y="5" width="5" height="4" fill="#F2EBE0" />
+          <rect x="4" y="5" width="2" height="1" fill="#FFFDF7" />
+          {/* Lop ears (gentle twitch) */}
+          <rect x="2" y={f === 0 ? 5 : 6} width="2" height="4" fill="#1C1917" />
+          <rect x="2" y={f === 0 ? 6 : 7} width="1" height="2" fill="#E3C8C2" />
+          <rect x="9" y={f === 0 ? 5 : 4} width="2" height="4" fill="#1C1917" />
+          <rect x="10" y={f === 0 ? 6 : 5} width="1" height="2" fill="#E3C8C2" />
+          {/* Eyes & pink nose */}
+          <rect x="5" y="6" width="1" height="1" fill="#1C1917" />
+          <rect x="7" y="6" width="1" height="1" fill="#1C1917" />
+          <rect x="6" y="7" width="1" height="1" fill="#E5989B" />
+        </svg>
+      );
+
+    case 'frog':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Sleepy Frog">
+          {/* Eye bumps */}
+          <rect x="3" y="5" width="3" height="3" fill="#1C1917" />
+          <rect x="10" y="5" width="3" height="3" fill="#1C1917" />
+          <rect x="4" y="6" width="1" height="1" fill="#8CC077" />
+          <rect x="11" y="6" width="1" height="1" fill="#8CC077" />
+          {/* Sleepy eyelids */}
+          <rect x="4" y={f === 0 ? 6 : 7} width="1" height="1" fill="#1C1917" />
+          <rect x="11" y={f === 0 ? 6 : 7} width="1" height="1" fill="#1C1917" />
+          {/* Body */}
+          <rect x="2" y="7" width="12" height="6" fill="#1C1917" />
+          <rect x="3" y="8" width="10" height="4" fill="#6AA85E" />
+          <rect x="4" y="8" width="4" height="1" fill="#92C982" />
+          {/* Belly */}
+          <rect x="5" y="10" width="6" height="2" fill="#E8E4B7" />
+          {/* Rosy cheeks */}
+          <rect x="3" y="9" width="1" height="1" fill="#E5989B" />
+          <rect x="12" y="9" width="1" height="1" fill="#E5989B" />
+          {/* Feet */}
+          <rect x="2" y="13" width="3" height="1" fill="#1C1917" />
+          <rect x="11" y="13" width="3" height="1" fill="#1C1917" />
+          {/* Crisp integer-pixel sleepy bubble */}
+          {f === 1 && (
+            <>
+              <rect x="12" y="2" width="3" height="3" fill="#1C1917" />
+              <rect x="13" y="3" width="1" height="1" fill="#CBE7F2" />
+            </>
+          )}
+        </svg>
+      );
+
+    case 'capybara':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Capybara">
+          {/* Yuzu citrus on head */}
+          <rect x="4" y={f === 0 ? 3 : 2} width="3" height="3" fill="#1C1917" />
+          <rect x="5" y={f === 0 ? 4 : 3} width="1" height="1" fill="#F29E38" />
+          <rect x="6" y={f === 0 ? 2 : 1} width="1" height="1" fill="#5A7D5B" />
+          {/* Slow drifting pixel zZz */}
+          {f === 0 ? (
+            <>
+              <rect x="11" y="4" width="2" height="1" fill="#1C1917" />
+              <rect x="12" y="5" width="1" height="1" fill="#1C1917" />
+              <rect x="11" y="6" width="2" height="1" fill="#1C1917" />
+            </>
+          ) : (
+            <>
+              <rect x="12" y="1" width="3" height="1" fill="#1C1917" />
+              <rect x="13" y="2" width="1" height="1" fill="#1C1917" />
+              <rect x="12" y="3" width="3" height="1" fill="#1C1917" />
+            </>
+          )}
+          {/* Body */}
+          <rect x="3" y="8" width="11" height="6" fill="#1C1917" />
+          <rect x="4" y="9" width="9" height="4" fill="#A67C52" />
+          <rect x="5" y="9" width="6" height="1" fill="#BF956B" />
+          {/* Head / snout */}
+          <rect x="2" y="5" width="7" height="5" fill="#1C1917" />
+          <rect x="3" y="6" width="5" height="3" fill="#A67C52" />
+          <rect x="2" y="7" width="2" height="2" fill="#7D5A3B" />
+          {/* Chill closed eye */}
+          <rect x="5" y="7" width="2" height="1" fill="#1C1917" />
+          {/* Ear (gentle twitch) */}
+          <rect x="7" y={f === 0 ? 4 : 3} width="2" height="2" fill="#1C1917" />
+          <rect x="8" y={f === 0 ? 5 : 4} width="1" height="1" fill="#8C6643" />
+          {/* Paws */}
+          <rect x="4" y="13" width="2" height="1" fill="#5C4028" />
+          <rect x="10" y="13" width="2" height="1" fill="#5C4028" />
+        </svg>
+      );
+
+    case 'goldfish':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Goldfish Bowl">
+          <rect x="3" y="5" width="10" height="9" fill="#1C1917" />
+          <rect x="4" y="4" width="8" height="2" fill="#1C1917" />
+          <rect x="4" y="6" width="8" height="7" fill="#CBE7F2" />
+          <rect x="5" y="5" width="6" height="1" fill="#EBF7FC" />
+          <rect x="4" y="11" width="8" height="2" fill="#C9B08A" />
+          <rect x="10" y="8" width="1" height="4" fill="#5A7D5B" />
+          <rect x="9" y="9" width="1" height="2" fill="#779E74" />
+          <rect x={f === 0 ? 5 : 6} y={f === 0 ? 8 : 7} width="3" height="2" fill="#EB7B3D" />
+          <rect x={f === 0 ? 4 : 5} y={f === 0 ? 8 : 7} width="1" height="2" fill="#F29E5E" />
+          <rect x={f === 0 ? 7 : 8} y={f === 0 ? 8 : 7} width="1" height="1" fill="#1C1917" />
+          {/* Tiny rising pixel water bubble */}
+          {f === 0 ? (
+            <>
+              <rect x="8" y="6" width="1" height="1" fill="#FFFFFF" />
+              <rect x="9" y="4" width="1" height="1" fill="#CBE7F2" />
+            </>
+          ) : (
+            <>
+              <rect x="9" y="5" width="1" height="1" fill="#FFFFFF" />
+              <rect x="8" y="2" width="1" height="1" fill="#FFFFFF" />
+              <rect x="7" y="1" width="1" height="1" fill="#CBE7F2" />
+            </>
+          )}
+        </svg>
+      );
+
+    case 'bird':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Tiny Bird">
+          {/* Perch */}
+          <rect x="3" y="13" width="10" height="1" fill="#7D5A44" />
+          {/* Body + quick hop/head bob */}
+          <rect x="4" y={f === 0 ? 6 : 4} width="7" height="6" fill="#1C1917" />
+          <rect x="5" y={f === 0 ? 7 : 5} width="5" height="4" fill="#6DA4C4" />
+          <rect x="6" y={f === 0 ? 9 : 7} width="3" height="2" fill="#FAF2E4" />
+          <rect x="6" y={f === 0 ? 8 : 5} width="3" height="2" fill="#467696" />
+          <rect x="3" y={f === 0 ? 7 : 5} width="1" height="2" fill="#E8A849" />
+          <rect x="5" y={f === 0 ? 7 : 5} width="1" height="1" fill="#1C1917" />
+          <rect x="11" y={f === 0 ? 7 : 5} width="2" height="2" fill="#467696" />
+          <rect x="6" y={f === 0 ? 12 : 10} width="1" height={f === 0 ? 1 : 2} fill="#1C1917" />
+          <rect x="9" y={f === 0 ? 12 : 10} width="1" height={f === 0 ? 1 : 2} fill="#1C1917" />
+        </svg>
+      );
+
+    case 'bat':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Night Bat">
+          {/* Soft wing flutter */}
+          <rect x="1" y={f === 0 ? 7 : 4} width="4" height="4" fill="#1C1917" />
+          <rect x="2" y={f === 0 ? 8 : 5} width="2" height="2" fill="#5D4E75" />
+          <rect x="0" y={f === 0 ? 8 : 3} width="1" height="2" fill="#1C1917" />
+          <rect x="11" y={f === 0 ? 7 : 4} width="4" height="4" fill="#1C1917" />
+          <rect x="12" y={f === 0 ? 8 : 5} width="2" height="2" fill="#5D4E75" />
+          <rect x="15" y={f === 0 ? 8 : 3} width="1" height="2" fill="#1C1917" />
+          {/* Body */}
+          <rect x="5" y={f === 0 ? 6 : 5} width="6" height="6" fill="#1C1917" />
+          <rect x="5" y={f === 0 ? 4 : 3} width="2" height="2" fill="#1C1917" />
+          <rect x="9" y={f === 0 ? 4 : 3} width="2" height="2" fill="#1C1917" />
+          <rect x="6" y={f === 0 ? 7 : 6} width="4" height="4" fill="#4B3E63" />
+          {/* Cute glowing eyes + tiny fang */}
+          <rect x="6" y={f === 0 ? 8 : 7} width="1" height="1" fill="#FFE194" />
+          <rect x="9" y={f === 0 ? 8 : 7} width="1" height="1" fill="#FFE194" />
+          <rect x="7" y={f === 0 ? 10 : 9} width="1" height="1" fill="#FFFDF7" />
+        </svg>
+      );
+
+    /* ===== DESK BUDDIES (5) ===== */
+    case 'monstera':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Monstera Plant">
+          <rect x="2" y={f === 0 ? 4 : 3} width="5" height="4" fill="#1C1917" />
+          <rect x="3" y={f === 0 ? 5 : 4} width="3" height="2" fill="#4E7A50" />
+          <rect x="8" y={f === 0 ? 2 : 3} width="6" height="5" fill="#1C1917" />
+          <rect x="9" y={f === 0 ? 3 : 4} width="4" height="3" fill="#689B67" />
+          <rect x="10" y={f === 0 ? 4 : 5} width="1" height="1" fill="#365938" />
+          <rect x="6" y="7" width="1" height="3" fill="#365938" />
+          <rect x="9" y="7" width="1" height="3" fill="#365938" />
+          <rect x="4" y="10" width="8" height="1" fill="#1C1917" />
+          <rect x="5" y="11" width="6" height="4" fill="#1C1917" />
+          <rect x="6" y="11" width="4" height="3" fill="#C46246" />
+          <rect x="5" y="10" width="6" height="1" fill="#D97B5E" />
+        </svg>
+      );
+
+    case 'cactus':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Flowering Cactus">
+          {/* Flower bob */}
+          <rect x="6" y={f === 0 ? 2 : 1} width="4" height="3" fill="#1C1917" />
+          <rect x="7" y={f === 0 ? 2 : 1} width="2" height="2" fill="#E57A8A" />
+          <rect x="7" y={f === 0 ? 3 : 2} width="1" height="1" fill="#FFE194" />
+          {/* Cactus arms + body */}
+          <rect x="5" y="4" width="6" height="7" fill="#1C1917" />
+          <rect x="6" y="5" width="4" height="5" fill="#5A8C56" />
+          <rect x="6" y="5" width="1" height="4" fill="#82B57B" />
+          <rect x="3" y="6" width="2" height="3" fill="#1C1917" />
+          <rect x="4" y="7" width="1" height="1" fill="#5A8C56" />
+          <rect x="11" y="5" width="2" height="4" fill="#1C1917" />
+          <rect x="11" y="6" width="1" height="2" fill="#5A8C56" />
+          {/* Terracotta pot */}
+          <rect x="4" y="10" width="8" height="1" fill="#1C1917" />
+          <rect x="5" y="11" width="6" height="4" fill="#1C1917" />
+          <rect x="6" y="11" width="4" height="3" fill="#C46246" />
+        </svg>
+      );
+
+    case 'bonsai':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Pixel Bonsai">
+          {/* Canopy */}
+          <rect x="2" y={f === 0 ? 4 : 3} width="7" height="4" fill="#1C1917" />
+          <rect x="3" y={f === 0 ? 5 : 4} width="5" height="2" fill="#5A7D5B" />
+          <rect x="4" y={f === 0 ? 5 : 4} width="2" height="1" fill="#88B084" />
+          <rect x="7" y={f === 0 ? 2 : 3} width="7" height="4" fill="#1C1917" />
+          <rect x="8" y={f === 0 ? 3 : 4} width="5" height="2" fill="#689B67" />
+          <rect x="9" y={f === 0 ? 3 : 4} width="2" height="1" fill="#9BC297" />
+          {/* Gnarled trunk */}
+          <rect x="6" y="7" width="2" height="4" fill="#1C1917" />
+          <rect x="8" y="6" width="2" height="2" fill="#1C1917" />
+          <rect x="7" y="7" width="1" height="3" fill="#8C6245" />
+          {/* Shallow ceramic tray */}
+          <rect x="3" y="11" width="10" height="3" fill="#1C1917" />
+          <rect x="4" y="12" width="8" height="1" fill="#3B6978" />
+          <rect x="4" y="14" width="2" height="1" fill="#1C1917" />
+          <rect x="10" y="14" width="2" height="1" fill="#1C1917" />
+        </svg>
+      );
+
+    case 'mug':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Steaming Tea Mug">
+          {/* Gentle curling steam pixels */}
+          {f === 0 ? (
+            <>
+              <rect x="5" y="4" width="1" height="2" fill="#FFFDF7" />
+              <rect x="6" y="2" width="1" height="2" fill="#EFE7D4" />
+              <rect x="8" y="3" width="1" height="2" fill="#FFFDF7" />
+              <rect x="9" y="1" width="1" height="2" fill="#EFE7D4" />
+            </>
+          ) : (
+            <>
+              <rect x="6" y="4" width="1" height="2" fill="#FFFDF7" />
+              <rect x="5" y="2" width="1" height="2" fill="#EFE7D4" />
+              <rect x="9" y="3" width="1" height="2" fill="#FFFDF7" />
+              <rect x="8" y="1" width="1" height="2" fill="#EFE7D4" />
+            </>
+          )}
+          <rect x="3" y="7" width="8" height="7" fill="#1C1917" />
+          <rect x="11" y="8" width="2" height="4" fill="#1C1917" />
+          <rect x="11" y="9" width="1" height="2" fill="#EFE7D4" />
+          <rect x="4" y="8" width="6" height="5" fill="#F6F1E3" />
+          <rect x="4" y="8" width="6" height="1" fill="#6E4736" />
+          <rect x="5" y="10" width="4" height="1" fill="#C46246" />
+          <rect x="2" y="14" width="10" height="1" fill="#1C1917" />
+        </svg>
+      );
+
+    case 'lava_lamp':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Mini Lava Lamp">
+          {/* Cap */}
+          <rect x="6" y="2" width="4" height="2" fill="#1C1917" />
+          <rect x="7" y="2" width="2" height="1" fill="#9E9589" />
+          {/* Glass body */}
+          <rect x="5" y="4" width="6" height="7" fill="#1C1917" />
+          <rect x="6" y="5" width="4" height="5" fill="#3B2E58" />
+          {/* Slow rising warm pixel blob */}
+          <rect x="7" y={f === 0 ? 8 : 5} width="2" height="2" fill="#F2796B" />
+          <rect x="6" y={f === 0 ? 6 : 8} width="2" height="2" fill="#FFE194" />
+          <rect x="8" y={f === 0 ? 5 : 9} width="1" height="1" fill="#FFE194" />
+          {/* Base */}
+          <rect x="4" y="11" width="8" height="4" fill="#1C1917" />
+          <rect x="5" y="12" width="6" height="2" fill="#7D756C" />
+          <rect x="5" y="12" width="2" height="1" fill="#B5ADA2" />
+        </svg>
+      );
+      }
+  };
+
+  return (
+    <SpriteSlot
+      id={spriteId}
+      width={size}
+      height={size}
+      frame={externalFrame}
+      fallback={renderProceduralPet()}
+    />
+  );
+}
+
+export function PixelStar({ filled, size = 18 }: { filled: boolean; size?: number }) {
+  return (
+    <SpriteSlot
+      id={filled ? 'icon_star_filled' : 'icon_star_empty'}
+      width={size}
+      height={size}
+      fallback={
+        <svg className="pixel-art shrink-0" width={size} height={size} viewBox="0 0 10 10" shapeRendering="crispEdges">
+          <path
+            d="M4 1h2v2h3v2H7v2h1v2H6V8H4v1H2V7h1V5H1V3h3V1z"
+            fill={filled ? '#E8A849' : '#DFD8C8'}
+            stroke="#1C1917"
+            strokeWidth="0.6"
+          />
+        </svg>
+      }
+    />
+  );
+}
+
+export function PixelEnvelope({ size = 16, hasUnread = false }: { size?: number; hasUnread?: boolean }) {
+  return (
+    <SpriteSlot
+      id="envelope_badge"
+      width={size}
+      height={Math.max(10, Math.round((size * 10) / 14))}
+      fallback={
+        <svg className="pixel-art shrink-0" width={size} height={size} viewBox="0 0 14 10" shapeRendering="crispEdges">
+          <rect x="0" y="0" width="14" height="10" fill="#1C1917" />
+          <rect x="1" y="1" width="12" height="8" fill={hasUnread ? '#FFE194' : '#FAF6EE'} />
+          <rect x="2" y="2" width="2" height="1" fill="#1C1917" />
+          <rect x="4" y="3" width="2" height="1" fill="#1C1917" />
+          <rect x="6" y="4" width="2" height="1" fill="#1C1917" />
+          <rect x="8" y="3" width="2" height="1" fill="#1C1917" />
+          <rect x="10" y="2" width="2" height="1" fill="#1C1917" />
+          {hasUnread && <rect x="6" y="4" width="2" height="2" fill="#D9534F" />}
+        </svg>
+      }
+    />
+  );
+}
+
+export function PixelReactionIcon({ kind, size = 16 }: { kind: 'heart' | 'sparkle' | 'laugh'; size?: number }) {
+  if (kind === 'heart') {
+    return (
+      <SpriteSlot
+        id="icon_heart"
+        width={size}
+        height={size}
+        fallback={
+          <svg className="pixel-art shrink-0" width={size} height={size} viewBox="0 0 11 10" shapeRendering="crispEdges">
+            <path
+              d="M2 1h2v1h1v1h1V2h1V1h2v1h1v3H9v1H8v1H7v1H6v1H5V8H4V7H3V6H2V5H1V2h1V1z"
+              fill="#D9534F"
+              stroke="#1C1917"
+              strokeWidth="0.6"
+            />
+          </svg>
+        }
+      />
+    );
+  }
+  if (kind === 'sparkle') {
+    return (
+      <SpriteSlot
+        id="icon_sparkle"
+        width={size}
+        height={size}
+        fallback={
+          <svg className="pixel-art shrink-0" width={size} height={size} viewBox="0 0 11 11" shapeRendering="crispEdges">
+            <rect x="5" y="1" width="1" height="9" fill="#E8A849" />
+            <rect x="1" y="5" width="9" height="1" fill="#E8A849" />
+            <rect x="4" y="4" width="3" height="3" fill="#FFE680" />
+            <rect x="5" y="5" width="1" height="1" fill="#FFFDF7" />
+          </svg>
+        }
+      />
+    );
+  }
+  return (
+    <SpriteSlot
+      id="icon_laugh"
+      width={size}
+      height={size}
+      fallback={
+        <svg className="pixel-art shrink-0" width={size} height={size} viewBox="0 0 11 11" shapeRendering="crispEdges">
+          <rect x="2" y="1" width="7" height="9" fill="#1C1917" />
+          <rect x="1" y="2" width="9" height="7" fill="#1C1917" />
+          <rect x="2" y="2" width="7" height="7" fill="#FFE194" />
+          <rect x="3" y="4" width="2" height="1" fill="#1C1917" />
+          <rect x="6" y="4" width="2" height="1" fill="#1C1917" />
+          <rect x="3" y="6" width="5" height="2" fill="#1C1917" />
+          <rect x="4" y="7" width="3" height="1" fill="#D9534F" />
+        </svg>
+      }
+    />
+  );
+}
+
+export function PixelTowerLogo({ size = 48 }: { size?: number }) {
+  return (
+    <svg className="pixel-art shrink-0" width={size} height={size} viewBox="0 0 24 24" shapeRendering="crispEdges" aria-hidden="true">
+      {/* String lights */}
+      <rect x="4" y="2" width="16" height="1" fill="#1C1917" />
+      <rect x="6" y="3" width="2" height="2" fill="#FFE194" />
+      <rect x="11" y="3" width="2" height="2" fill="#D9534F" />
+      <rect x="16" y="3" width="2" height="2" fill="#FFE194" />
+      {/* Building body */}
+      <rect x="4" y="5" width="16" height="17" fill="#1C1917" />
+      <rect x="5" y="6" width="14" height="15" fill="#F6F1E3" />
+      {/* Roof parapet */}
+      <rect x="3" y="5" width="18" height="2" fill="#2D5D9B" />
+      <rect x="3" y="5" width="18" height="1" fill="#1C1917" />
+      {/* Windows */}
+      <rect x="7" y="8" width="4" height="3" fill="#FFE194" />
+      <rect x="13" y="8" width="4" height="3" fill="#DCE5CE" />
+      <rect x="7" y="13" width="4" height="3" fill="#F7DFCF" />
+      <rect x="13" y="13" width="4" height="3" fill="#FFE194" />
+      {/* Door */}
+      <rect x="10" y="18" width="4" height="4" fill="#C46246" />
+      <rect x="13" y="20" width="1" height="1" fill="#FFE194" />
+      {/* Shrubs */}
+      <rect x="1" y="20" width="3" height="2" fill="#5A7D5B" />
+      <rect x="20" y="20" width="3" height="2" fill="#5A7D5B" />
+      {/* Ground */}
+      <rect x="0" y="22" width="24" height="2" fill="#1C1917" />
+    </svg>
+  );
+}

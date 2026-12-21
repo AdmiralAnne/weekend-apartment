@@ -1,0 +1,1808 @@
+import { useEffect, useState } from 'react';
+import { X, Trash2, RefreshCw, Check, Pencil, Plus, Play, Pause, Receipt, Volume2 } from 'lucide-react';
+import { playBlip, playPaperSlide } from '../lib/sound';
+import { sanitizeDisplayName } from '../lib/towerService';
+import {
+  formatMessageTimestamp,
+  NOTE_PROMPTS,
+  PET_OPTIONS,
+  resolveVibeTrackId,
+  STATUS_PRESETS,
+  VIBE_TRACKS,
+  type AtmosphereMode,
+  type GameItem,
+  type HotspotId,
+  type PetType,
+  type PrivateNote,
+  type RentCategory,
+  type ShelfItem,
+  type ShelfKind,
+  type Unit,
+  type VibeTrackId,
+} from '../lib/types';
+import { PetSprite, PixelEnvelope, PixelStar, SkyBackdrop } from './PixelArt';
+
+/* ---------- Display Name Sheet ---------- */
+export function DisplayNameSheet({
+  actionLabel,
+  initialName,
+  onConfirm,
+  onClose,
+}: {
+  actionLabel: string;
+  initialName: string;
+  onConfirm: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(initialName);
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = sanitizeDisplayName(name);
+    if (clean.length < 2) {
+      setError('Use 2–14 characters.');
+      return;
+    }
+    playBlip(580);
+    onConfirm(clean);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1C1917]/60 p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-[400px] bg-[#F6F1E3] zine-card p-5 animate-sheet-in">
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <div>
+            <p className="font-pixel text-[10px] text-[#6B625A] mb-1">WELCOME NEIGHBOR</p>
+            <h2 className="font-pixel text-[14px] leading-snug">PICK A NAME</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="zine-btn-sm bg-[#EFE7D4] min-w-[44px] min-h-[44px] flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <p className="text-[15px] text-[#4E4944] mb-3.5 leading-snug">
+          No account or password needed. Enter a short name to {actionLabel}.
+        </p>
+
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <input
+            type="text"
+            maxLength={14}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError(null);
+            }}
+            placeholder="e.g. Sam"
+            className="zine-input w-full px-3 py-2.5 text-[17px] min-h-[48px]"
+            autoFocus
+          />
+          {error && (
+            <p className="text-[14px] text-[#A32F2B] font-bold whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[12px] min-h-[48px] w-full"
+          >
+            CONTINUE
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Host Menu Sheet ---------- */
+const DEFAULT_RENT_PROMPT = 'Rent is due! Drop 1 rec to pay.';
+
+export function HostMenuSheet({
+  units,
+  towerCode,
+  hostUid,
+  sentNotes,
+  confirmUnit,
+  collectRentOpen,
+  onOpenCollectRent,
+  onCancelCollectRent,
+  onCollectRent,
+  onRequestEvict,
+  onCancelEvict,
+  onEvict,
+  onClose,
+}: {
+  units: Unit[];
+  towerCode: string;
+  hostUid: string;
+  sentNotes: PrivateNote[];
+  confirmUnit: Unit | null;
+  collectRentOpen: boolean;
+  onOpenCollectRent: () => void;
+  onCancelCollectRent: () => void;
+  onCollectRent: (targetUnits: Unit[], promptBody: string) => Promise<void>;
+  onRequestEvict: (unit: Unit) => void;
+  onCancelEvict: () => void;
+  onEvict: (unit: Unit) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [evictError, setEvictError] = useState<string | null>(null);
+  const [selectedUnitIds, setSelectedUnitIds] = useState<Set<string>>(new Set());
+  const [rentPrompt, setRentPrompt] = useState(DEFAULT_RENT_PROMPT);
+  const [rentError, setRentError] = useState<string | null>(null);
+
+  const occupied = units.filter((u) => u.occupied);
+  const rentSlipsSent = sentNotes.filter((n) => n.kind === 'rent');
+  const paidRentCount = rentSlipsSent.filter((n) => n.rentStatus === 'paid').length;
+  const dueUnitIds = new Set(
+    rentSlipsSent.filter((n) => n.rentStatus === 'due').map((n) => n.unitId)
+  );
+
+  useEffect(() => {
+    if (!confirmUnit) {
+      setEvictError(null);
+      setBusy(false);
+    }
+  }, [confirmUnit]);
+
+  useEffect(() => {
+    if (collectRentOpen) {
+      const defaults = occupied
+        .filter((u) => u.ownerUid !== hostUid && !dueUnitIds.has(u.unitId))
+        .map((u) => u.unitId);
+      setSelectedUnitIds(new Set(defaults));
+      setRentPrompt(DEFAULT_RENT_PROMPT);
+      setRentError(null);
+      setBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collectRentOpen]);
+
+  async function confirmEvict() {
+    if (!confirmUnit) return;
+    setEvictError(null);
+    setBusy(true);
+    try {
+      await onEvict(confirmUnit);
+    } catch (err) {
+      setEvictError(err instanceof Error ? err.message : 'Could not reset unit. Check your connection.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleUnitSelection(unitId: string) {
+    playBlip(520, 0.03);
+    setSelectedUnitIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(unitId)) next.delete(unitId);
+      else next.add(unitId);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    playBlip(520, 0.035);
+    if (selectedUnitIds.size === occupied.length) {
+      setSelectedUnitIds(new Set());
+    } else {
+      setSelectedUnitIds(new Set(occupied.map((u) => u.unitId)));
+    }
+  }
+
+  async function submitCollectRent(e: React.FormEvent) {
+    e.preventDefault();
+    setRentError(null);
+    const targets = occupied.filter((u) => selectedUnitIds.has(u.unitId));
+    if (targets.length === 0) {
+      setRentError('Select at least one occupied unit.');
+      return;
+    }
+    const cleanPrompt = rentPrompt.trim().slice(0, 100);
+    if (!cleanPrompt) {
+      setRentError('Enter a short rent prompt.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await onCollectRent(targets, cleanPrompt);
+    } catch (err) {
+      setRentError(err instanceof Error ? err.message : 'Could not send rent slips.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1C1917]/60 p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-[410px] bg-[#F6F1E3] zine-card p-5 animate-sheet-in max-h-[82dvh] flex flex-col">
+        <div className="flex items-start justify-between gap-2 pb-3 border-b-2 border-[#1C1917]">
+          <div>
+            <p className="font-pixel text-[10px] text-[#6B625A]">SUPERINTENDENT · {towerCode}</p>
+            <h2 className="font-pixel text-[14px] mt-1">
+              {collectRentOpen ? 'COLLECT RENT' : 'HOST MENU'}
+            </h2>
+            <p className="text-[11px] text-[#5C554F] mt-1">
+              Landlord / Host verified · UID {hostUid.slice(0, 6)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="zine-btn-sm bg-[#EFE7D4] min-w-[44px] min-h-[44px] flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto zine-scroll py-3 flex-1">
+          {collectRentOpen ? (
+            <form onSubmit={submitCollectRent} className="flex flex-col gap-3">
+              {rentSlipsSent.length > 0 && (
+                <div className="bg-[#EFE7D4] border-2 border-[#1C1917] px-3 py-2 flex items-center justify-between text-[12px]">
+                  <span className="font-bold">RENT LEDGER</span>
+                  <span className="font-pixel text-[10px] tabular-nums">
+                    {paidRentCount} / {rentSlipsSent.length} PAID
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="rent-prompt" className="block font-pixel text-[9px] text-[#5C554F] mb-1">
+                  RENT SLIP MESSAGE
+                </label>
+                <input
+                  id="rent-prompt"
+                  type="text"
+                  maxLength={100}
+                  value={rentPrompt}
+                  onChange={(e) => {
+                    setRentPrompt(e.target.value);
+                    setRentError(null);
+                  }}
+                  placeholder={DEFAULT_RENT_PROMPT}
+                  className="zine-input w-full px-2.5 py-2 text-[14px] min-h-[42px]"
+                />
+                <p className="text-[11px] text-[#6B625A] text-right mt-0.5 tabular-nums">
+                  {rentPrompt.length}/100
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-pixel text-[9px] text-[#5C554F]">
+                  SELECT UNITS ({selectedUnitIds.size}/{occupied.length})
+                </span>
+                {occupied.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    className="font-pixel text-[9px] underline text-[#1C1917] min-h-[30px]"
+                  >
+                    {selectedUnitIds.size === occupied.length ? 'Clear All' : 'Select All'}
+                  </button>
+                )}
+              </div>
+
+              {occupied.length === 0 ? (
+                <p className="text-[14px] text-center text-[#6B625A] py-4">
+                  No occupied apartments to bill yet.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {occupied.map((u) => {
+                    const checked = selectedUnitIds.has(u.unitId);
+                    const isHostOwn = u.ownerUid === hostUid;
+                    const alreadyDue = dueUnitIds.has(u.unitId);
+                    return (
+                      <label
+                        key={u.unitId}
+                        className={`flex items-center justify-between gap-2 border-2 border-[#1C1917] px-3 py-2 cursor-pointer select-none ${
+                          checked ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleUnitSelection(u.unitId)}
+                            className="w-4 h-4 accent-[#1C1917] shrink-0"
+                          />
+                          <span className="font-pixel text-[10px] shrink-0">{u.unitId}</span>
+                          <span className="text-[14px] truncate">{u.ownerName}</span>
+                          {isHostOwn && (
+                            <span className="font-pixel text-[7px] bg-[#EFE7D4] border border-[#1C1917] px-1 py-0.5 shrink-0">
+                              YOU
+                            </span>
+                          )}
+                        </div>
+                        {alreadyDue && (
+                          <span className="font-pixel text-[7px] bg-[#F7DFCF] text-[#8C2D28] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
+                            Already due
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              {rentError && (
+                <p
+                  className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 whitespace-pre-wrap break-all overflow-x-auto"
+                  role="alert"
+                >
+                  {rentError}
+                </p>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onCancelCollectRent}
+                  className="zine-btn-sm bg-[#F6F1E3] font-pixel text-[10px] px-3 min-h-[44px] flex-1"
+                >
+                  BACK
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy || occupied.length === 0}
+                  className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-3 min-h-[44px] flex-1"
+                >
+                  {busy ? 'SENDING...' : `SEND (${selectedUnitIds.size})`}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              {/* Collect Rent primary Host action */}
+              <div className="bg-[#FAF0CA] zine-card-sm p-3 mb-3 flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="font-pixel text-[10px] text-[#1C1917]">RENT SLIPS</p>
+                  <p className="text-[12px] text-[#4E4944] mt-0.5 leading-snug">
+                    {rentSlipsSent.length > 0
+                      ? `${paidRentCount} / ${rentSlipsSent.length} paid · Send a rec prompt`
+                      : 'Ask tenants for 1 rec to pay rent'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBlip(560, 0.045);
+                    onOpenCollectRent();
+                  }}
+                  className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[9px] px-2.5 min-h-[40px] inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                >
+                  <Receipt className="w-3.5 h-3.5 shrink-0" />
+                  <span>COLLECT RENT</span>
+                </button>
+              </div>
+
+              <p className="text-[14px] text-[#4E4944] mb-3 leading-snug">
+                If a friend switched phones or lost their browser session, you can reset their unit back to FOR RENT.
+              </p>
+              <p className="text-[13px] bg-[#EFE7D4] border-2 border-[#1C1917] p-2.5 mb-3 leading-snug">
+                Privacy note: Evicting a unit does <strong>not</strong> expose anyone&apos;s private under-the-door notes.
+              </p>
+
+              {evictError && (
+                <p className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+                  {evictError}
+                </p>
+              )}
+
+              {confirmUnit ? (
+                <div className="bg-[#F7DFCF] zine-card-sm p-3.5">
+                  <p className="font-pixel text-[11px] mb-1.5">RESET UNIT {confirmUnit.unitId}?</p>
+                  <p className="text-[14px] mb-3 leading-snug">
+                    This frees {confirmUnit.ownerName}&apos;s apartment back to FOR RENT so it can be claimed again.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setEvictError(null);
+                        onCancelEvict();
+                      }}
+                      className="zine-btn-sm bg-[#F6F1E3] font-pixel text-[10px] px-3 min-h-[44px] flex-1"
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={confirmEvict}
+                      className="zine-btn-sm bg-[#D9534F] text-[#FFFDF7] font-pixel text-[10px] px-3 min-h-[44px] flex-1"
+                    >
+                      {busy ? 'RESETTING...' : 'FORCE VACATE'}
+                    </button>
+                  </div>
+                </div>
+              ) : occupied.length === 0 ? (
+                <p className="text-[15px] text-center text-[#6B625A] py-5">All 8 units are currently vacant.</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {occupied.map((u) => (
+                    <div
+                      key={u.unitId}
+                      className="flex items-center justify-between gap-2 bg-[#FFFDF7] border-2 border-[#1C1917] px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-pixel text-[11px] mr-2">{u.unitId}</span>
+                        <span className="text-[15px] truncate">{u.ownerName}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playBlip(440);
+                          setEvictError(null);
+                          onRequestEvict(u);
+                        }}
+                        className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] font-pixel text-[10px] px-3 min-h-[40px] shrink-0"
+                      >
+                        VACATE
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Hotspot Modal ---------- */
+const SHELF_KINDS: ShelfKind[] = ['BOOK', 'FILM', 'SHOW', 'ANIME'];
+const RENT_CATEGORIES: RentCategory[] = ['movie', 'book', 'game', 'music'];
+
+export function HotspotModal({
+  hotspot,
+  unit,
+  isOwner,
+  atmosphere,
+  inboxNotes,
+  sentNotes,
+  knockBusy,
+  lofiPlaying,
+  lofiVolume = 85,
+  onChangeLofiVolume,
+  onToggleLofi,
+  onSelectVibeTrack,
+  onKnock,
+  onSlipNote,
+  onPayRent,
+  onMarkRead,
+  onDeleteNote,
+  onSaveGames,
+  onSaveShelf,
+  onSaveStatus,
+  onSavePet,
+  onClose,
+}: {
+  hotspot: HotspotId;
+  unit: Unit;
+  isOwner: boolean;
+  atmosphere: AtmosphereMode;
+  inboxNotes: PrivateNote[];
+  sentNotes: PrivateNote[];
+  knockBusy: boolean;
+  lofiPlaying: boolean;
+  lofiVolume?: number;
+  onChangeLofiVolume?: (pct: number) => void;
+  onToggleLofi: () => void;
+  onSelectVibeTrack: (trackId: VibeTrackId) => Promise<void>;
+  onKnock: () => Promise<void>;
+  onSlipNote: (prompt: string, body: string) => Promise<boolean>;
+  onPayRent?: (noteId: string, category: RentCategory, answer: string) => Promise<void>;
+  onMarkRead: (note: PrivateNote) => Promise<void>;
+  onDeleteNote: (noteId: string) => Promise<void>;
+  onSaveGames: (games: GameItem[]) => Promise<void>;
+  onSaveShelf: (shelf: ShelfItem[]) => Promise<void>;
+  onSaveStatus: (status: string) => Promise<void>;
+  onSavePet: (pet: PetType) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [mailTab, setMailTab] = useState<'inbox' | 'sent'>('inbox');
+  const [promptIdx, setPromptIdx] = useState(() =>
+    Math.floor(Math.random() * NOTE_PROMPTS.length)
+  );
+  const [noteBody, setNoteBody] = useState('');
+  const [sending, setSending] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [sentSuccess, setSentSuccess] = useState(false);
+
+  // Per-note inline Rent Payment drafts
+  const [rentDraftCat, setRentDraftCat] = useState<Record<string, RentCategory>>({});
+  const [rentDraftAns, setRentDraftAns] = useState<Record<string, string>>({});
+  const [rentPayingId, setRentPayingId] = useState<string | null>(null);
+  const [rentPayError, setRentPayError] = useState<Record<string, string>>({});
+
+  // Inline CRUD state (shared across desk/shelf)
+  const [editingIndex, setEditingIndex] = useState<number | 'new' | null>(null);
+  const [crudBusy, setCrudBusy] = useState(false);
+  const [crudError, setCrudError] = useState<string | null>(null);
+
+  // Games draft
+  const [gameTitle, setGameTitle] = useState('');
+  const [gameNote, setGameNote] = useState('');
+  const [gamePlaying, setGamePlaying] = useState(false);
+
+  // Shelf draft
+  const [shelfTitle, setShelfTitle] = useState('');
+  const [shelfKind, setShelfKind] = useState<ShelfKind>('BOOK');
+  const [shelfRating, setShelfRating] = useState(4);
+
+  // Windowsill status draft
+  const [statusInput, setStatusInput] = useState(unit.status);
+
+  useEffect(() => {
+    setEditingIndex(null);
+    setCrudError(null);
+    setCrudBusy(false);
+    setGameTitle('');
+    setGameNote('');
+    setGamePlaying(false);
+    setShelfTitle('');
+    setShelfKind('BOOK');
+    setShelfRating(4);
+    setStatusInput(unit.status);
+    setNoteError(null);
+  }, [hotspot, unit.unitId]);
+
+  useEffect(() => {
+    setStatusInput(unit.status);
+  }, [unit.status]);
+
+  const currentPrompt = NOTE_PROMPTS[promptIdx].replace('{unitId}', unit.unitId);
+  const myRoomInbox = inboxNotes.filter((n) => n.unitId === unit.unitId);
+  const unreadCount = myRoomInbox.filter((n) => !n.isRead).length;
+
+  function cancelInlineEdit() {
+    setEditingIndex(null);
+    setCrudError(null);
+  }
+
+  /* ----- Games CRUD ----- */
+  function startAddGame() {
+    playBlip(560, 0.04);
+    setCrudError(null);
+    setGameTitle('');
+    setGameNote('');
+    setGamePlaying(unit.games.length === 0);
+    setEditingIndex('new');
+  }
+
+  function startEditGame(idx: number) {
+    const g = unit.games[idx];
+    if (!g) return;
+    playBlip(540, 0.04);
+    setCrudError(null);
+    setGameTitle(g.title);
+    setGameNote(g.note);
+    setGamePlaying(g.playing);
+    setEditingIndex(idx);
+  }
+
+  async function submitGame(e: React.FormEvent) {
+    e.preventDefault();
+    const title = gameTitle.trim().slice(0, 40);
+    if (!title) {
+      setCrudError('Enter a game title.');
+      return;
+    }
+    setCrudError(null);
+    setCrudBusy(true);
+    try {
+      const entry: GameItem = {
+        title,
+        note: gameNote.trim().slice(0, 60),
+        playing: gamePlaying,
+      };
+      let next: GameItem[];
+      if (editingIndex === 'new') {
+        next = entry.playing
+          ? [...unit.games.map((g) => ({ ...g, playing: false })), entry]
+          : [...unit.games, entry];
+      } else if (typeof editingIndex === 'number') {
+        next = unit.games.map((g, i) => {
+          if (i === editingIndex) return entry;
+          return entry.playing ? { ...g, playing: false } : g;
+        });
+      } else {
+        return;
+      }
+      await onSaveGames(next.slice(0, 4));
+      setEditingIndex(null);
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not save game.');
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  async function toggleGamePlaying(idx: number) {
+    setCrudError(null);
+    setCrudBusy(true);
+    try {
+      const currentlyPlaying = unit.games[idx]?.playing;
+      const next = unit.games.map((g, i) => ({
+        ...g,
+        playing: i === idx ? !currentlyPlaying : false,
+      }));
+      await onSaveGames(next);
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not update game.');
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  async function deleteGame(idx: number) {
+    setCrudError(null);
+    setCrudBusy(true);
+    try {
+      const next = unit.games.filter((_, i) => i !== idx);
+      await onSaveGames(next);
+      if (editingIndex === idx) setEditingIndex(null);
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not remove game.');
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  /* ----- Shelf CRUD ----- */
+  function startAddShelf() {
+    playBlip(560, 0.04);
+    setCrudError(null);
+    setShelfTitle('');
+    setShelfKind('BOOK');
+    setShelfRating(4);
+    setEditingIndex('new');
+  }
+
+  function startEditShelf(idx: number) {
+    const s = unit.shelf[idx];
+    if (!s) return;
+    playBlip(540, 0.04);
+    setCrudError(null);
+    setShelfTitle(s.title);
+    setShelfKind(s.kind);
+    setShelfRating(s.rating);
+    setEditingIndex(idx);
+  }
+
+  async function submitShelf(e: React.FormEvent) {
+    e.preventDefault();
+    const title = shelfTitle.trim().slice(0, 40);
+    if (!title) {
+      setCrudError('Enter a title.');
+      return;
+    }
+    setCrudError(null);
+    setCrudBusy(true);
+    try {
+      const entry: ShelfItem = {
+        title,
+        kind: shelfKind,
+        rating: Math.max(1, Math.min(5, shelfRating)),
+      };
+      const next =
+        editingIndex === 'new'
+          ? [...unit.shelf, entry]
+          : unit.shelf.map((s, i) => (i === editingIndex ? entry : s));
+      await onSaveShelf(next.slice(0, 4));
+      setEditingIndex(null);
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not save pick.');
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  async function deleteShelf(idx: number) {
+    setCrudError(null);
+    setCrudBusy(true);
+    try {
+      const next = unit.shelf.filter((_, i) => i !== idx);
+      await onSaveShelf(next);
+      if (editingIndex === idx) setEditingIndex(null);
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not remove pick.');
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  /* ----- Windowsill CRUD ----- */
+  async function saveStatus(nextStatus: string) {
+    setCrudError(null);
+    setCrudBusy(true);
+    try {
+      await onSaveStatus(nextStatus.trim().slice(0, 24));
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not update status.');
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  async function savePet(nextPet: PetType) {
+    setCrudError(null);
+    setCrudBusy(true);
+    try {
+      await onSavePet(nextPet);
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not update companion.');
+    } finally {
+      setCrudBusy(false);
+    }
+  }
+
+  async function handleSendNote(e: React.FormEvent) {
+    e.preventDefault();
+    setNoteError(null);
+    const trimmed = noteBody.trim();
+    if (!trimmed) {
+      setNoteError('Write a quick note before slipping it under the door.');
+      return;
+    }
+    setSending(true);
+    try {
+      const sent = await onSlipNote(currentPrompt, trimmed);
+      if (sent) {
+        playPaperSlide();
+        setNoteBody('');
+        setSentSuccess(true);
+        setTimeout(() => setSentSuccess(false), 2600);
+      }
+    } catch (err) {
+      setNoteError(err instanceof Error ? err.message : 'Could not send note.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const titles: Record<HotspotId, string> = {
+    desk: 'DESK & PC',
+    music: 'LO-FI VIBE PLAYER',
+    shelf: 'BOOKSHELF',
+    window: 'WINDOWSILL',
+    door: isOwner ? 'MAIL SLOT' : 'FRONT DOOR',
+  };
+
+  const petLabel = PET_OPTIONS.find((p) => p.id === unit.pet)?.label || 'None';
+  const currentVibeTrackId = resolveVibeTrackId(unit.vibeTrackId);
+  const currentVibeTrack =
+    VIBE_TRACKS.find((t) => t.id === currentVibeTrackId) ?? VIBE_TRACKS[0];
+  const critters = PET_OPTIONS.filter((p) => p.group === 'critter');
+  const buddies = PET_OPTIONS.filter((p) => p.group === 'buddy');
+  const noneOpt = PET_OPTIONS.find((p) => p.group === 'none');
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-[#1C1917]/55 p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-[410px] bg-[#F6F1E3] zine-card animate-sheet-in max-h-[82dvh] flex flex-col">
+        {/* Header */}
+        <div
+          className="flex items-center justify-between gap-2 px-4 py-3 border-b-2 border-[#1C1917]"
+          style={{ backgroundColor: unit.palette.accent, color: isLightHex(unit.palette.accent) ? '#1C1917' : '#FFFDF7' }}
+        >
+          <div className="min-w-0">
+            <p className="font-pixel text-[10px] opacity-90">
+              {unit.unitId} · {unit.ownerName}
+            </p>
+            <h2 className="font-pixel text-[13px] truncate mt-0.5">{titles[hotspot]}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="zine-btn-sm bg-[#F6F1E3] text-[#1C1917] min-w-[42px] min-h-[42px] flex items-center justify-center shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto zine-scroll p-4 flex-1">
+          {crudError && (
+            <p className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+              {crudError}
+            </p>
+          )}
+
+          {hotspot === 'desk' && (
+            <div className="flex flex-col gap-3">
+              {/* Count + Add bar */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-pixel text-[10px] text-[#5C554F] tabular-nums">
+                  {unit.games.length >= 4 && isOwner
+                    ? '4 / 4 full — remove one to add'
+                    : `${unit.games.length} / 4 GAMES`}
+                </span>
+                {isOwner && editingIndex === null && unit.games.length < 4 && (
+                  <button
+                    type="button"
+                    disabled={crudBusy}
+                    onClick={startAddGame}
+                    className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-2.5 min-h-[38px] inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> ADD GAME
+                  </button>
+                )}
+              </div>
+
+              {/* Inline Add / Edit Form anchored at top */}
+              {isOwner && editingIndex !== null && (
+                <form
+                  onSubmit={submitGame}
+                  className="bg-[#EFE7D4] zine-card-sm p-3 flex flex-col gap-2.5"
+                >
+                  <p className="font-pixel text-[9px] text-[#5C554F]">
+                    {editingIndex === 'new' ? 'NEW GAME' : 'EDIT GAME'}
+                  </p>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    autoFocus
+                    value={gameTitle}
+                    onChange={(e) => {
+                      setGameTitle(e.target.value);
+                      setCrudError(null);
+                    }}
+                    placeholder="Game title"
+                    className="zine-input w-full px-2.5 py-2 text-[15px] min-h-[42px]"
+                  />
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={gameNote}
+                    onChange={(e) => setGameNote(e.target.value)}
+                    placeholder="Short 1-line note (optional)"
+                    className="zine-input w-full px-2.5 py-2 text-[14px] min-h-[42px]"
+                  />
+                  <label className="inline-flex items-center gap-2 text-[14px] cursor-pointer select-none min-h-[34px]">
+                    <input
+                      type="checkbox"
+                      checked={gamePlaying}
+                      onChange={(e) => setGamePlaying(e.target.checked)}
+                      className="w-4 h-4 accent-[#5A7D5B]"
+                    />
+                    <span>Currently playing</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={crudBusy}
+                      onClick={cancelInlineEdit}
+                      className="zine-btn-sm bg-[#F6F1E3] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={crudBusy}
+                      className="zine-btn-sm bg-[#5A7D5B] text-[#FFFDF7] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                    >
+                      {crudBusy ? 'SAVING...' : 'SAVE'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {unit.games.length === 0 ? (
+                editingIndex === null && (
+                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
+                    <p className="text-[15px] text-[#4E4944]">
+                      {isOwner ? 'No favorite games added yet.' : `${unit.ownerName} hasn't listed games yet.`}
+                    </p>
+                  </div>
+                )
+              ) : (
+                unit.games.map((g, idx) => (
+                  <div
+                    key={`${g.title}-${idx}`}
+                    className={`zine-card-sm p-3 ${editingIndex === idx ? 'bg-[#FAF0CA]' : 'bg-[#FFFDF7]'}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-[16px] leading-snug break-words">{g.title}</p>
+                        {g.note && (
+                          <p className="text-[14px] text-[#4E4944] mt-0.5 leading-snug break-words">
+                            {g.note}
+                          </p>
+                        )}
+                      </div>
+                      {!isOwner && g.playing && (
+                        <span className="font-pixel text-[9px] bg-[#DCE5CE] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
+                          PLAYING
+                        </span>
+                      )}
+                    </div>
+
+                    {isOwner && (
+                      <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-[#1C1917]/15">
+                        <button
+                          type="button"
+                          disabled={crudBusy}
+                          onClick={() => toggleGamePlaying(idx)}
+                          className={`font-pixel text-[9px] px-2 min-h-[34px] border border-[#1C1917] whitespace-nowrap ${
+                            g.playing ? 'bg-[#DCE5CE] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#5C554F]'
+                          }`}
+                        >
+                          {g.playing ? 'PLAYING ✓' : 'SET PLAYING'}
+                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={crudBusy}
+                            aria-label={`Edit ${g.title}`}
+                            onClick={() => startEditGame(idx)}
+                            className="zine-btn-sm bg-[#EFE7D4] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={crudBusy}
+                            aria-label={`Delete ${g.title}`}
+                            onClick={() => deleteGame(idx)}
+                            className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {hotspot === 'music' && (
+            <div className="flex flex-col gap-3">
+              {/* Now Playing compact card */}
+              <div className="bg-[#1C1917] text-[#F6F1E3] border-2 border-[#1C1917] p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-pixel text-[9px] text-[#C8C0B4]">
+                    {currentVibeTrackId === 'none'
+                      ? 'ROOM AUDIO'
+                      : lofiPlaying
+                      ? 'NOW PLAYING'
+                      : 'READY TO PLAY'}
+                  </p>
+                  <p className="font-pixel text-[12px] text-[#FFE194] truncate mt-0.5">
+                    {currentVibeTrack.title}
+                  </p>
+                  <p className="text-[12px] text-[#D8D0C4] truncate mt-0.5">
+                    {currentVibeTrack.subtitle}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={currentVibeTrackId === 'none'}
+                  onClick={onToggleLofi}
+                  aria-label={lofiPlaying ? 'Pause loop' : 'Play loop'}
+                  className={`min-w-[46px] min-h-[46px] border-2 border-[#F6F1E3] flex items-center justify-center shrink-0 ${
+                    currentVibeTrackId === 'none'
+                      ? 'bg-[#3B3734] text-[#8E857D] cursor-not-allowed'
+                      : lofiPlaying
+                      ? 'bg-[#E8A849] text-[#1C1917]'
+                      : 'bg-[#F6F1E3] text-[#1C1917]'
+                  }`}
+                >
+                  {lofiPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+                </button>
+              </div>
+
+              {/* Compact Lo-Fi Volume control */}
+              {onChangeLofiVolume && (
+                <div className="bg-[#FFFDF7] zine-card-sm p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-pixel text-[9px] text-[#5C554F] inline-flex items-center gap-1">
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>LO-FI VOLUME</span>
+                    </span>
+                    <span className="font-pixel text-[10px] tabular-nums text-[#1C1917]">
+                      {lofiVolume}%
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={lofiVolume}
+                      onChange={(e) => onChangeLofiVolume(Number(e.target.value))}
+                      aria-label="Lo-Fi music volume"
+                      className="flex-1 accent-[#1C1917] h-6 cursor-pointer"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { label: 'LOW', value: 35 },
+                      { label: 'MED', value: 65 },
+                      { label: 'HIGH', value: 85 },
+                    ].map((preset) => {
+                      const active = lofiVolume === preset.value;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            playBlip(520, 0.03);
+                            onChangeLofiVolume(preset.value);
+                          }}
+                          className={`font-pixel text-[9px] min-h-[32px] border-2 border-[#1C1917] ${
+                            active ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {isOwner ? (
+                <div className="flex flex-col gap-2">
+                  <p className="font-pixel text-[10px] text-[#5C554F]">
+                    PICK THIS ROOM&apos;S VIBE LOOP
+                  </p>
+                  {VIBE_TRACKS.map((track) => {
+                    const selected = track.id === currentVibeTrackId;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        disabled={crudBusy}
+                        onClick={async () => {
+                          setCrudError(null);
+                          setCrudBusy(true);
+                          try {
+                            await onSelectVibeTrack(track.id);
+                          } catch (err) {
+                            setCrudError(err instanceof Error ? err.message : 'Could not switch track.');
+                          } finally {
+                            setCrudBusy(false);
+                          }
+                        }}
+                        className={`text-left zine-card-sm p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                          selected ? 'bg-[#FFE194]' : 'bg-[#FFFDF7] hover:bg-[#FAF0CA]'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-[14px] leading-tight truncate">
+                            {track.title}
+                          </p>
+                          <p className="text-[12px] text-[#5C554F] truncate mt-0.5">
+                            {track.subtitle}
+                          </p>
+                        </div>
+                        <span
+                          className={`font-pixel text-[9px] px-2 py-1 border border-[#1C1917] shrink-0 whitespace-nowrap ${
+                            selected ? 'bg-[#1C1917] text-[#FFE194]' : 'bg-[#EFE7D4] text-[#1C1917]'
+                          }`}
+                        >
+                          {selected ? 'SET ✓' : 'USE'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-3.5 text-center">
+                  <p className="text-[14px] text-[#4E4944] leading-snug">
+                    Built-in Web Audio lo-fi loop chosen by <strong>{unit.ownerName}</strong>. Tap play above to listen while you hang out.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {hotspot === 'shelf' && (
+            <div className="flex flex-col gap-3">
+              {/* Count + Add bar */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-pixel text-[10px] text-[#5C554F] tabular-nums">
+                  {unit.shelf.length >= 4 && isOwner
+                    ? '4 / 4 full — remove one to add'
+                    : `${unit.shelf.length} / 4 PICKS`}
+                </span>
+                {isOwner && editingIndex === null && unit.shelf.length < 4 && (
+                  <button
+                    type="button"
+                    disabled={crudBusy}
+                    onClick={startAddShelf}
+                    className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-2.5 min-h-[38px] inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> ADD PICK
+                  </button>
+                )}
+              </div>
+
+              {/* Inline Add / Edit Form anchored at top */}
+              {isOwner && editingIndex !== null && (
+                <form
+                  onSubmit={submitShelf}
+                  className="bg-[#EFE7D4] zine-card-sm p-3 flex flex-col gap-2.5"
+                >
+                  <p className="font-pixel text-[9px] text-[#5C554F]">
+                    {editingIndex === 'new' ? 'NEW PICK' : 'EDIT PICK'}
+                  </p>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    autoFocus
+                    value={shelfTitle}
+                    onChange={(e) => {
+                      setShelfTitle(e.target.value);
+                      setCrudError(null);
+                    }}
+                    placeholder="Title"
+                    className="zine-input w-full px-2.5 py-2 text-[15px] min-h-[42px]"
+                  />
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {SHELF_KINDS.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          playBlip(520, 0.035);
+                          setShelfKind(k);
+                        }}
+                        className={`font-pixel text-[9px] min-h-[36px] border-2 border-[#1C1917] ${
+                          shelfKind === k ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]'
+                        }`}
+                      >
+                        {k}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#FFFDF7] border-2 border-[#1C1917] px-2.5 py-1.5">
+                    <span className="font-pixel text-[9px] text-[#5C554F]">RATING</span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-label={`Rate ${n} out of 5`}
+                          onClick={() => {
+                            playBlip(480 + n * 45, 0.035);
+                            setShelfRating(n);
+                          }}
+                          className="p-1 min-w-[32px] min-h-[32px] flex items-center justify-center"
+                        >
+                          <PixelStar filled={n <= shelfRating} size={20} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={crudBusy}
+                      onClick={cancelInlineEdit}
+                      className="zine-btn-sm bg-[#F6F1E3] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={crudBusy}
+                      className="zine-btn-sm bg-[#5A7D5B] text-[#FFFDF7] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                    >
+                      {crudBusy ? 'SAVING...' : 'SAVE'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {unit.shelf.length === 0 ? (
+                editingIndex === null && (
+                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
+                    <p className="text-[15px] text-[#4E4944]">
+                      {isOwner ? 'The bookshelf is empty.' : 'No books, films, or shows shelved yet.'}
+                    </p>
+                  </div>
+                )
+              ) : (
+                unit.shelf.map((s, idx) => (
+                  <div
+                    key={`${s.title}-${idx}`}
+                    className={`zine-card-sm p-3 ${editingIndex === idx ? 'bg-[#FAF0CA]' : 'bg-[#FFFDF7]'}`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <p className="font-bold text-[16px] leading-snug break-words flex-1">{s.title}</p>
+                      <span className="font-pixel text-[9px] text-[#4E4944] bg-[#EFE7D4] border border-[#1C1917] px-1.5 py-0.5 shrink-0">
+                        {s.kind}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1" aria-label={`${s.rating} out of 5 stars`}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <PixelStar key={n} filled={n <= s.rating} size={17} />
+                        ))}
+                      </div>
+                      {isOwner && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={crudBusy}
+                            aria-label={`Edit ${s.title}`}
+                            onClick={() => startEditShelf(idx)}
+                            className="zine-btn-sm bg-[#EFE7D4] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={crudBusy}
+                            aria-label={`Delete ${s.title}`}
+                            onClick={() => deleteShelf(idx)}
+                            className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {hotspot === 'window' && (
+            <div className="flex flex-col gap-3.5">
+              <div className="relative h-[126px] border-2 border-[#1C1917] overflow-hidden">
+                <SkyBackdrop mode={atmosphere} compact insideWindow />
+                {/* Pixel window panes */}
+                <div className="absolute inset-0 pointer-events-none border-4 border-[#F6F1E3]/15">
+                  <div className="absolute left-1/2 top-0 bottom-0 w-1 -translate-x-1/2 bg-[#1C1917]" />
+                  <div className="absolute top-1/2 left-0 right-0 h-1 -translate-y-1/2 bg-[#1C1917]" />
+                </div>
+                {unit.pet !== 'none' && (
+                  <div className="absolute bottom-2 right-4 z-10 flex flex-col items-center">
+                    <PetSprite pet={unit.pet} size={64} />
+                    <span
+                      className="w-12 h-[4px] -mt-[3px] bg-[#1C1917]/25 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {isOwner ? (
+                <>
+                  {/* Door Status editor */}
+                  <div className="bg-[#FFFDF7] zine-card-sm p-3 flex flex-col gap-2.5">
+                    <p className="font-pixel text-[10px] text-[#5C554F]">DOOR STATUS</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {STATUS_PRESETS.map((preset) => {
+                        const active = unit.status === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            disabled={crudBusy}
+                            onClick={() => saveStatus(preset)}
+                            className={`border-2 border-[#1C1917] px-2 py-1 text-[12px] font-bold min-h-[34px] ${
+                              active ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        saveStatus(statusInput);
+                      }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={statusInput}
+                        onChange={(e) => setStatusInput(e.target.value)}
+                        placeholder="Custom status..."
+                        className="zine-input flex-1 px-2.5 py-1.5 text-[14px] min-h-[40px] min-w-0"
+                      />
+                      <button
+                        type="submit"
+                        disabled={crudBusy}
+                        className="zine-btn-sm bg-[#5A7D5B] text-[#FFFDF7] font-pixel text-[10px] px-3 min-h-[40px] shrink-0"
+                      >
+                        SAVE
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* 14 Corner Companion picker grouped cleanly */}
+                  <div className="bg-[#FFFDF7] zine-card-sm p-3 flex flex-col gap-3">
+                    <div>
+                      <p className="font-pixel text-[9px] text-[#5C554F] mb-1.5">CRITTERS (9)</p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {critters.map((opt) => {
+                          const active = unit.pet === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={crudBusy}
+                              onClick={() => savePet(opt.id)}
+                              className={`border-2 border-[#1C1917] p-1.5 flex flex-col items-center justify-center gap-1 min-h-[64px] ${
+                                active ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]' : 'bg-[#EFE7D4]'
+                              }`}
+                            >
+                              <PetSprite pet={opt.id} size={32} />
+                              <span className="text-[10px] font-bold leading-tight text-center truncate w-full">
+                                {opt.shortLabel}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-[#1C1917]/20 pt-2.5">
+                      <p className="font-pixel text-[9px] text-[#5C554F] mb-1.5">DESK BUDDIES (5)</p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {buddies.map((opt) => {
+                          const active = unit.pet === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={crudBusy}
+                              onClick={() => savePet(opt.id)}
+                              className={`border-2 border-[#1C1917] p-1.5 flex flex-col items-center justify-center gap-1 min-h-[64px] ${
+                                active ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]' : 'bg-[#EFE7D4]'
+                              }`}
+                            >
+                              <PetSprite pet={opt.id} size={32} />
+                              <span className="text-[10px] font-bold leading-tight text-center truncate w-full">
+                                {opt.shortLabel}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {noneOpt && (
+                          <button
+                            type="button"
+                            disabled={crudBusy}
+                            onClick={() => savePet(noneOpt.id)}
+                            className={`border-2 border-[#1C1917] p-1.5 flex flex-col items-center justify-center gap-1 min-h-[64px] ${
+                              unit.pet === 'none'
+                                ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]'
+                                : 'bg-[#EFE7D4]'
+                            }`}
+                          >
+                            <span className="font-pixel text-[14px] py-1">Ø</span>
+                            <span className="text-[10px] font-bold leading-tight text-center">
+                              None
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="bg-[#FFFDF7] zine-card-sm p-3">
+                      <p className="font-pixel text-[9px] text-[#6B625A] mb-1">COMPANION</p>
+                      <p className="text-[15px] font-bold">{petLabel}</p>
+                    </div>
+                    <div className="bg-[#FFFDF7] zine-card-sm p-3">
+                      <p className="font-pixel text-[9px] text-[#6B625A] mb-1">OUTSIDE</p>
+                      <p className="text-[15px] font-bold">{atmosphere}</p>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#FFFDF7] zine-card-sm p-3">
+                    <p className="font-pixel text-[9px] text-[#6B625A] mb-1">DOOR STATUS</p>
+                    <p className="text-[16px] font-bold">{unit.status || 'No status posted'}</p>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {hotspot === 'door' && !isOwner && (
+            <div className="flex flex-col gap-4">
+              {/* Knock card */}
+              <div className="bg-[#FFFDF7] zine-card-sm p-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-pixel text-[10px] text-[#6B625A]">VISITOR KNOCKS</p>
+                  <p className="text-[22px] font-pixel mt-0.5 tabular-nums">{unit.knocks}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={knockBusy}
+                  onClick={onKnock}
+                  className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[12px] px-4 min-h-[48px] shrink-0"
+                >
+                  {knockBusy ? 'KNOCK...' : 'KNOCK'}
+                </button>
+              </div>
+
+              {/* Strictly private note form */}
+              <form onSubmit={handleSendNote} className="bg-[#EFE7D4] zine-card-sm p-3.5 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <PixelEnvelope size={16} hasUnread />
+                    <span className="font-pixel text-[10px]">SLIP UNDER DOOR</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playBlip(540);
+                      setPromptIdx((i) => (i + 1) % NOTE_PROMPTS.length);
+                    }}
+                    className="inline-flex items-center gap-1 font-pixel text-[9px] text-[#4E4944] hover:text-[#1C1917] min-h-[34px] px-1"
+                    title="Swap prompt"
+                  >
+                    <RefreshCw className="w-3 h-3" /> PROMPT
+                  </button>
+                </div>
+
+                <p className="text-[14px] italic text-[#3E3934]">{currentPrompt}</p>
+
+                <textarea
+                  rows={3}
+                  maxLength={140}
+                  value={noteBody}
+                  onChange={(e) => {
+                    setNoteBody(e.target.value);
+                    setNoteError(null);
+                  }}
+                  placeholder="Only the tenant can read this..."
+                  className="zine-input w-full p-2.5 text-[15px] resize-none"
+                />
+
+                <div className="flex items-center justify-between text-[13px] text-[#5C554F]">
+                  <span>Strictly private</span>
+                  <span className="tabular-nums">{noteBody.length}/140</span>
+                </div>
+
+                {noteError && (
+                  <p className="text-[14px] text-[#A32F2B] font-bold whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+                    {noteError}
+                  </p>
+                )}
+
+                {sentSuccess && (
+                  <p className="text-[14px] text-[#2D5940] font-bold flex items-center gap-1">
+                    <Check className="w-4 h-4" /> Slipped under {unit.unitId}&apos;s door.
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={sending}
+                  className="zine-btn bg-[#2D5D9B] text-[#FFFDF7] font-pixel text-[11px] min-h-[48px] w-full"
+                >
+                  {sending ? 'SLIPPING...' : 'SLIP UNDER DOOR'}
+                </button>
+              </form>
+            </div>
+          )}
+
+          {hotspot === 'door' && isOwner && (
+            <div className="flex flex-col gap-3">
+              {/* Inbox / Sent segmented tabs */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBlip(520);
+                    setMailTab('inbox');
+                  }}
+                  className={`zine-btn-sm font-pixel text-[10px] min-h-[44px] px-2 ${
+                    mailTab === 'inbox' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
+                  }`}
+                >
+                  INBOX ({unreadCount > 0 ? `${unreadCount} NEW` : myRoomInbox.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBlip(480);
+                    setMailTab('sent');
+                  }}
+                  className={`zine-btn-sm font-pixel text-[10px] min-h-[44px] px-2 ${
+                    mailTab === 'sent' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
+                  }`}
+                >
+                  SENT ({sentNotes.length})
+                </button>
+              </div>
+
+              <p className="text-[13px] text-[#5C554F]">
+                Private mail is visible only to you and the sender.
+              </p>
+
+              {mailTab === 'inbox' && (
+                myRoomInbox.length === 0 ? (
+                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[15px] text-[#4E4944]">
+                    No notes under your door yet.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {myRoomInbox.map((note) => {
+                      const isRent = note.kind === 'rent';
+                      const isRentDue = isRent && note.rentStatus !== 'paid';
+                      const isRentPaid = isRent && note.rentStatus === 'paid';
+                      const draftCat = rentDraftCat[note.id] || 'movie';
+                      const draftAns = rentDraftAns[note.id] || '';
+                      const payErr = rentPayError[note.id];
+                      const paying = rentPayingId === note.id;
+
+                      return (
+                        <div
+                          key={note.id}
+                          className={`zine-card-sm p-3 ${
+                            isRentDue
+                              ? 'bg-[#FBE7CF] border-[#1C1917]'
+                              : isRentPaid
+                              ? 'bg-[#EDF4E7]'
+                              : note.isRead
+                              ? 'bg-[#FFFDF7]'
+                              : 'bg-[#FAF0CA]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                              {isRentDue && (
+                                <span className="font-pixel text-[8px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
+                                  RENT DUE
+                                </span>
+                              )}
+                              {isRentPaid && (
+                                <span className="font-pixel text-[8px] bg-[#5A7D5B] text-[#FFFDF7] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
+                                  PAID ✓
+                                </span>
+                              )}
+                              {!isRent && !note.isRead && (
+                                <span className="w-2.5 h-2.5 bg-[#D9534F] border border-[#1C1917] shrink-0" title="Unread" />
+                              )}
+                              <span className="font-bold text-[14px] truncate">{note.authorName}</span>
+                            </div>
+                            <span className="text-[11px] text-[#5C554F] shrink-0 whitespace-nowrap pt-0.5">
+                              {formatMessageTimestamp(note.createdAt)}
+                            </span>
+                          </div>
+
+                          {!isRent && note.prompt && (
+                            <p className="text-[13px] italic text-[#5C554F] mb-1">{note.prompt}</p>
+                          )}
+
+                          <p className="text-[15px] leading-snug mb-2 break-words">{note.body}</p>
+
+                          {isRentDue && (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!onPayRent) return;
+                                const trimmed = draftAns.trim().slice(0, 120);
+                                if (!trimmed) return;
+                                setRentPayError((prev) => ({ ...prev, [note.id]: '' }));
+                                setRentPayingId(note.id);
+                                try {
+                                  await onPayRent(note.id, draftCat, trimmed);
+                                  setRentDraftAns((prev) => ({ ...prev, [note.id]: '' }));
+                                } catch (err) {
+                                  setRentPayError((prev) => ({
+                                    ...prev,
+                                    [note.id]: err instanceof Error ? err.message : 'Could not pay rent.',
+                                  }));
+                                } finally {
+                                  setRentPayingId(null);
+                                }
+                              }}
+                              className="flex flex-col gap-2 pt-2 border-t border-[#1C1917]/20"
+                            >
+                              <div className="grid grid-cols-4 gap-1">
+                                {RENT_CATEGORIES.map((cat) => (
+                                  <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() => {
+                                      playBlip(520, 0.03);
+                                      setRentDraftCat((prev) => ({ ...prev, [note.id]: cat }));
+                                    }}
+                                    className={`font-pixel text-[8px] min-h-[32px] border border-[#1C1917] uppercase ${
+                                      draftCat === cat ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]'
+                                    }`}
+                                  >
+                                    {cat}
+                                  </button>
+                                ))}
+                              </div>
+                              <input
+                                type="text"
+                                maxLength={120}
+                                value={draftAns}
+                                onChange={(e) => {
+                                  setRentDraftAns((prev) => ({ ...prev, [note.id]: e.target.value }));
+                                  if (payErr) setRentPayError((prev) => ({ ...prev, [note.id]: '' }));
+                                }}
+                                placeholder={`Drop 1 ${draftCat} rec...`}
+                                className="zine-input w-full px-2.5 py-1.5 text-[14px] min-h-[40px]"
+                              />
+                              {payErr && (
+                                <p
+                                  className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-1.5 whitespace-pre-wrap break-all overflow-x-auto"
+                                  role="alert"
+                                >
+                                  {payErr}
+                                </p>
+                              )}
+                              <button
+                                type="submit"
+                                disabled={paying || !draftAns.trim()}
+                                className="zine-btn-sm bg-[#1C1917] text-[#FFE194] font-pixel text-[10px] min-h-[40px] w-full disabled:opacity-45"
+                              >
+                                {paying ? 'PAYING...' : 'PAY RENT'}
+                              </button>
+                            </form>
+                          )}
+
+                          {isRentPaid && (
+                            <div className="bg-[#FFFDF7] border border-[#1C1917] p-2 mb-2">
+                              <p className="font-pixel text-[8px] text-[#3F6340]">
+                                {(note.rentCategory || 'movie').toUpperCase()} · {note.rentAnswer}
+                              </p>
+                              {note.paidAt && (
+                                <p className="text-[11px] text-[#5C554F] mt-0.5">
+                                  Paid {formatMessageTimestamp(note.paidAt)}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {!isRentDue && (
+                            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#1C1917]/20">
+                              {!isRent ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onMarkRead(note)}
+                                  className="font-pixel text-[10px] underline min-h-[38px] px-1"
+                                >
+                                  {note.isRead ? 'MARK UNREAD' : 'MARK READ'}
+                                </button>
+                              ) : (
+                                <span className="font-pixel text-[9px] text-[#3F6340]">RECEIPT</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onDeleteNote(note.id)}
+                                aria-label="Delete note"
+                                className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[40px] min-h-[40px] flex items-center justify-center"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              )}
+
+              {mailTab === 'sent' && (
+                sentNotes.length === 0 ? (
+                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[15px] text-[#4E4944]">
+                    You haven&apos;t slipped any notes under neighbors&apos; doors yet.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {sentNotes.map((note) => {
+                      const isRent = note.kind === 'rent';
+                      const isRentPaid = isRent && note.rentStatus === 'paid';
+                      return (
+                        <div
+                          key={note.id}
+                          className={`zine-card-sm p-3 ${isRentPaid ? 'bg-[#EDF4E7]' : 'bg-[#FFFDF7]'}`}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                              <span className="font-pixel text-[10px] text-[#4E4944]">
+                                TO {note.unitId} · {note.recipientName}
+                              </span>
+                              {isRent && (
+                                <span
+                                  className={`font-pixel text-[7px] px-1.5 py-0.5 border border-[#1C1917] whitespace-nowrap ${
+                                    isRentPaid
+                                      ? 'bg-[#5A7D5B] text-[#FFFDF7]'
+                                      : 'bg-[#D9534F] text-[#FFFDF7]'
+                                  }`}
+                                >
+                                  {isRentPaid ? 'PAID ✓' : 'DUE'}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-[#5C554F] shrink-0 whitespace-nowrap">
+                              {formatMessageTimestamp(note.createdAt)}
+                            </span>
+                          </div>
+                          <p className="text-[15px] leading-snug mb-2 break-words">{note.body}</p>
+                          {isRentPaid && (
+                            <div className="bg-[#FFFDF7] border border-[#1C1917] p-2 mb-2">
+                              <p className="font-pixel text-[8px] text-[#3F6340]">
+                                {(note.rentCategory || 'movie').toUpperCase()} · {note.rentAnswer}
+                              </p>
+                              {note.paidAt && (
+                                <p className="text-[11px] text-[#5C554F] mt-0.5">
+                                  Paid {formatMessageTimestamp(note.paidAt)}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => onDeleteNote(note.id)}
+                              className="font-pixel text-[10px] text-[#7D1F1C] underline min-h-[36px] px-1"
+                            >
+                              DELETE
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function isLightHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.56;
+}

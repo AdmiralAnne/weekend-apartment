@@ -1,0 +1,518 @@
+import {
+  CloudLightning,
+  CloudRain,
+  Copy,
+  Download,
+  MoreHorizontal,
+  Moon,
+  Snowflake,
+  Sun,
+  Sunset,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { getContrastText, mixHex } from '../lib/palettes';
+import type { AtmosphereMode, StormStrike, Tower, Unit, UnitId } from '../lib/types';
+import { WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
+import { PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
+import { SpriteSlot } from './SpriteSlot';
+
+interface TowerExteriorViewProps {
+  tower: Tower;
+  units: Unit[];
+  myUnitId: UnitId | null;
+  unreadCount: number;
+  rentDueCount?: number;
+  newKnockCount: number;
+  rooftopCount: number;
+  atmosphere: AtmosphereMode;
+  stormStrike?: StormStrike | null;
+  muted: boolean;
+  isHost: boolean;
+  showInstall?: boolean;
+  onOpenInstall?: () => void;
+  onCycleAtmosphere: () => void;
+  onToggleMute: () => void;
+  onCopyInvite: () => void;
+  onOpenHostMenu: () => void;
+  onOpenRooftop: () => void;
+  onVisitUnit: (unit: Unit) => void;
+  onClaimUnit: (unitId: UnitId) => void;
+  onClaimNextOpen: () => void;
+  onGoHome: () => void;
+}
+
+export function TowerExteriorView({
+  tower,
+  units,
+  myUnitId,
+  unreadCount,
+  rentDueCount = 0,
+  newKnockCount,
+  rooftopCount,
+  atmosphere,
+  stormStrike = null,
+  muted,
+  isHost,
+  showInstall = false,
+  onOpenInstall,
+  onCycleAtmosphere,
+  onToggleMute,
+  onCopyInvite,
+  onOpenHostMenu,
+  onOpenRooftop,
+  onVisitUnit,
+  onClaimUnit,
+  onClaimNextOpen,
+  onGoHome,
+}: TowerExteriorViewProps) {
+  const occupiedCount = units.filter((u) => u.occupied).length;
+  const hasVacant = occupiedCount < 8;
+  const isDarkSky = atmosphere === 'NIGHT' || atmosphere === 'STORM';
+  const isSnow = atmosphere === 'SNOW';
+
+  const unitMap = new Map(units.map((u) => [u.unitId, u]));
+  const floors: [UnitId, UnitId][] = [
+    ['4A', '4B'],
+    ['3A', '3B'],
+    ['2A', '2B'],
+    ['1A', '1B'],
+  ];
+
+  const AtmoIcon =
+    atmosphere === 'DAY'
+      ? Sun
+      : atmosphere === 'DUSK'
+      ? Sunset
+      : atmosphere === 'NIGHT'
+      ? Moon
+      : atmosphere === 'SNOW'
+      ? Snowflake
+      : atmosphere === 'STORM'
+      ? CloudLightning
+      : CloudRain;
+
+  return (
+    <div className="relative w-full h-full flex flex-col overflow-hidden">
+      <SkyBackdrop mode={atmosphere} stormStrike={stormStrike} />
+
+      {/* Compact Top Header */}
+      <header className="relative z-20 px-2.5 pt-2.5 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0">
+        <button
+          type="button"
+          onClick={onGoHome}
+          className="min-w-0 text-left flex-1 focus-ring"
+          title="Back to lobby"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h1 className="font-pixel text-[11px] leading-tight truncate text-[#1C1917]">
+              {tower.name}
+            </h1>
+            {isHost && (
+              <span
+                className="font-pixel text-[7px] px-1 py-[2px] border border-[#1C1917] bg-[#FFE194] text-[#1C1917] shrink-0 leading-none"
+                title="You are the verified Landlord / Host of this tower"
+              >
+                HOST
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-[#5C554F] mt-0.5 tabular-nums">
+            <span className="font-bold text-[#1C1917]">{occupiedCount} / 8</span>
+            <span aria-hidden="true">·</span>
+            <span>{tower.code}</span>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {showInstall && onOpenInstall && (
+            <button
+              type="button"
+              onClick={onOpenInstall}
+              aria-label="Install app"
+              title="Install app"
+              className="zine-btn-sm bg-[#DCE5CE] text-[#1C1917] font-pixel text-[8px] px-1.5 min-w-[36px] min-h-[38px] flex items-center justify-center gap-1 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden min-[420px]:inline">INSTALL</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onCopyInvite}
+            aria-label="Copy invite link"
+            className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[8px] px-2 min-h-[38px] flex items-center gap-1 whitespace-nowrap"
+          >
+            <Copy className="w-3.5 h-3.5 shrink-0" />
+            <span>INVITE</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onCycleAtmosphere}
+            aria-label={`Atmosphere: ${atmosphere}. Tap to change.`}
+            title={`Sky: ${atmosphere}`}
+            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[38px] flex items-center justify-center"
+          >
+            <SpriteSlot
+              id={WEATHER_TO_SPRITE_ID[atmosphere]}
+              width={16}
+              height={16}
+              fallback={<AtmoIcon className="w-4 h-4" />}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
+            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[38px] flex items-center justify-center"
+          >
+            {muted ? (
+              <SpriteSlot id="icon_sound_off" width={16} height={16} fallback={<VolumeX className="w-4 h-4" />} />
+            ) : (
+              <SpriteSlot id="icon_sound_on" width={16} height={16} fallback={<Volume2 className="w-4 h-4" />} />
+            )}
+          </button>
+
+          {isHost && (
+            <button
+              type="button"
+              onClick={onOpenHostMenu}
+              aria-label="Host menu"
+              className="zine-btn-sm bg-[#EFE7D4] text-[#1C1917] min-w-[36px] min-h-[38px] flex items-center justify-center"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Cutaway Tower Column */}
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-3 pt-2 overflow-y-auto zine-scroll">
+        <div className="w-full max-w-[392px] mx-auto flex flex-col">
+          {/* ROOFTOP (Always Accessible Shared Space) */}
+          <button
+            type="button"
+            onClick={onOpenRooftop}
+            className="group relative w-full text-left focus-ring cursor-pointer"
+            aria-label={`Open Rooftop board (${rooftopCount} notes)`}
+          >
+            {/* String lights above roof (subtle 1px stepped sway in RAIN/STORM) */}
+            <div
+              className={`relative h-7 flex items-end justify-between px-4 -mb-1 ${
+                atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
+              }`}
+            >
+              <SpriteSlot
+                id="string_lights"
+                width={360}
+                height={24}
+                className="w-full h-full object-cover"
+                fallback={
+                  <>
+                    <div className="absolute inset-x-3 top-2 h-[2px] bg-[#1C1917]" />
+                    {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                      <span
+                        key={i}
+                        className="relative z-10 w-2.5 h-2.5 border border-[#1C1917] mb-1"
+                        style={{
+                          backgroundColor: i % 2 === 0 ? '#FFE194' : '#F7B08A',
+                          boxShadow: isDarkSky ? '0 0 8px 2px rgba(255,225,148,0.85)' : 'none',
+                        }}
+                      />
+                    ))}
+                  </>
+                }
+              />
+            </div>
+
+            {/* Terrace deck */}
+            <div className="relative bg-[#C8A984] border-x-2 border-t-2 border-[#1C1917] px-3 py-2.5 flex items-center justify-between gap-2 group-active:translate-y-[1px]">
+              {/* Snow dusting along rooftop parapet (slightly thicker crisp white pixel layer) */}
+              {isSnow && (
+                <div
+                  className="absolute -top-[7px] -inset-x-[2px] h-[10px] bg-[#FFFDF7] border-2 border-[#1C1917] z-20 pointer-events-none"
+                  style={{
+                    backgroundImage: 'repeating-linear-gradient(90deg, #FFFDF7 0 14px, #E4EFF7 14px 20px)',
+                  }}
+                />
+              )}
+
+              {/* At most 1 quiet tiny pixel bird (day/rain/snow) or stray cat (dusk/night/storm) resting on parapet */}
+              <div className="pointer-events-none absolute -top-[20px] right-4 z-20" aria-hidden="true">
+                {atmosphere === 'NIGHT' || atmosphere === 'DUSK' || atmosphere === 'STORM' ? (
+                  <SpriteSlot id="rooftop_cat" width={24} height={24} fallback={<PetSprite pet="black_cat" size={24} />} />
+                ) : (
+                  <SpriteSlot id="rooftop_bird" width={22} height={22} fallback={<PetSprite pet="bird" size={22} />} />
+                )}
+              </div>
+
+              {/* Railing pattern */}
+              <div
+                className="absolute inset-x-0 top-0 h-2 border-b-2 border-[#1C1917] opacity-40"
+                style={{
+                  backgroundImage: 'repeating-linear-gradient(90deg, #1C1917 0 2px, transparent 2px 10px)',
+                }}
+              />
+              <div className="relative z-10 flex items-center gap-2 pt-1 min-w-0">
+                <SpriteSlot
+                  id="rooftop_plant"
+                  width={24}
+                  height={24}
+                  fallback={
+                    <svg className="pixel-art shrink-0" width="24" height="24" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
+                      <rect x="2" y="7" width="8" height="4" fill="#1C1917" />
+                      <rect x="3" y="8" width="6" height="2" fill="#C46246" />
+                      <rect x="4" y="3" width="4" height="4" fill="#5A7D5B" />
+                      <rect x="3" y="4" width="2" height="2" fill="#689B67" />
+                      <rect x="7" y="4" width="2" height="2" fill="#689B67" />
+                    </svg>
+                  }
+                />
+                <div className="min-w-0">
+                  <p className="font-pixel text-[11px] text-[#1C1917]">ROOFTOP</p>
+                  <p className="text-[12px] text-[#2F2924] truncate">
+                    Shared board · Tap to hang out
+                  </p>
+                </div>
+              </div>
+
+              {/* Floating note count bubble */}
+              <div className="relative z-10 bg-[#FFFDF7] zine-card-sm px-2.5 py-1 flex items-center gap-1.5 shrink-0">
+                <span className="font-pixel text-[10px] tabular-nums">{rooftopCount}</span>
+                <span className="font-pixel text-[8px] text-[#5C554F]">
+                  {rooftopCount === 1 ? 'NOTE' : 'NOTES'}
+                </span>
+              </div>
+            </div>
+          </button>
+
+          {/* 4 Residential Floors (4A/4B down to 1A/1B) */}
+          <div className="border-x-2 border-t-2 border-[#1C1917] bg-[#1C1917] flex flex-col gap-[2px] pb-[2px]">
+            {floors.map(([leftId, rightId], floorIdx) => (
+              <div key={leftId} className="grid grid-cols-2 gap-[2px] bg-[#1C1917]">
+                {[leftId, rightId].map((uId) => {
+                  const unit = unitMap.get(uId);
+                  if (!unit) return null;
+                  const isMine = myUnitId === unit.unitId;
+                  const floorNumber = 4 - floorIdx;
+
+                  if (!unit.occupied) {
+                    return (
+                      <button
+                        key={uId}
+                        type="button"
+                        onClick={() => onClaimUnit(uId)}
+                        className="relative h-[94px] bg-[#363230] hover:bg-[#413C39] active:brightness-95 p-2 flex flex-col justify-between text-left transition-colors focus-ring cursor-pointer"
+                        style={{
+                          backgroundImage:
+                            'repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 4px, transparent 4px 10px)',
+                        }}
+                        aria-label={`Unit ${uId} vacant, tap to claim`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="font-pixel text-[10px] bg-[#1C1917] text-[#C8C0B4] px-1.5 py-0.5">
+                            {uId}
+                          </span>
+                          <span className="text-[11px] text-[#8E857D] font-pixel">{floorNumber}F</span>
+                        </div>
+                        <div className="self-center my-auto bg-[#F6F1E3] border-2 border-[#1C1917] px-2.5 py-1 shadow-[2px_2px_0_#1C1917]">
+                          <span className="font-pixel text-[10px] text-[#1C1917] whitespace-nowrap">
+                            FOR RENT
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-[#A89F96] text-center w-full">
+                          {myUnitId ? 'Vacant' : 'Tap to claim'}
+                        </span>
+                      </button>
+                    );
+                  }
+
+                  const wallText = getContrastText(unit.palette.wall);
+                  const lampGlow =
+                    atmosphere === 'NIGHT' || atmosphere === 'STORM'
+                      ? `0 0 18px 2px ${unit.palette.lamp}`
+                      : atmosphere === 'DUSK'
+                      ? `0 0 10px 1px ${unit.palette.lamp}`
+                      : 'none';
+                  const floorBand = mixHex(unit.palette.floor, '#1C1917', 0.08);
+                  const knockText = unit.lastKnockedByName?.trim()
+                    ? `${unit.lastKnockedByName.trim()} knocked!`
+                    : 'KNOCK!';
+
+                  return (
+                    <button
+                      key={uId}
+                      type="button"
+                      onClick={() => onVisitUnit(unit)}
+                      className="relative h-[94px] p-2 flex flex-col justify-between text-left overflow-hidden active:brightness-95 transition-all focus-ring cursor-pointer"
+                      style={{
+                        backgroundColor: unit.palette.wall,
+                        color: wallText,
+                        boxShadow: lampGlow !== 'none' ? `inset 0 0 28px ${unit.palette.lamp}66` : undefined,
+                      }}
+                      aria-label={`Visit ${uId} - ${unit.ownerName}`}
+                    >
+                      {/* Accent top curtain / trim */}
+                      <div
+                        className="absolute inset-x-0 top-0 h-2.5 border-b border-[#1C1917]/50"
+                        style={{ backgroundColor: unit.palette.accent }}
+                      />
+                      {/* Slightly thicker snow eave on exterior units */}
+                      {isSnow && (
+                        <div className="absolute inset-x-0 top-0 h-[6px] bg-[#FFFDF7] border-b border-[#C5D8E8] z-10 pointer-events-none" />
+                      )}
+                      {/* Floor baseboard */}
+                      <div
+                        className="absolute inset-x-0 bottom-0 h-3 border-t border-[#1C1917]/60"
+                        style={{ backgroundColor: floorBand }}
+                      />
+
+                      {/* Night/Dusk/Storm window pane glow */}
+                      <div
+                        className="absolute right-2 top-4 w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden"
+                        style={{
+                          backgroundColor:
+                            atmosphere === 'DAY'
+                              ? '#DCECF5'
+                              : atmosphere === 'RAIN'
+                              ? '#7E8E9E'
+                              : atmosphere === 'SNOW'
+                              ? '#B5CCE0'
+                              : unit.palette.lamp,
+                          boxShadow: lampGlow,
+                        }}
+                      >
+                        <SpriteSlot
+                          id="window_closed"
+                          width={36}
+                          height={32}
+                          className="absolute inset-0 w-full h-full object-cover"
+                          fallback={null}
+                        />
+                        <div className="absolute inset-y-0 left-1/2 w-[1px] bg-[#1C1917]/60" />
+                        <div className="absolute inset-x-0 top-1/2 h-[1px] bg-[#1C1917]/60" />
+                        {isSnow && (
+                          <div className="absolute inset-x-0 bottom-0 h-[4px] bg-[#FFFDF7]" />
+                        )}
+                      </div>
+
+                      {/* Badge row */}
+                      <div className="relative z-10 flex items-center gap-1 pt-1.5 flex-wrap">
+                        <span
+                          className="font-pixel text-[10px] px-1.5 py-0.5 border border-[#1C1917]"
+                          style={{
+                            backgroundColor: isMine ? '#FFE194' : '#FFFDF7',
+                            color: '#1C1917',
+                          }}
+                        >
+                          {uId}
+                        </span>
+                        {isMine && rentDueCount > 0 && (
+                          <span
+                            className="animate-mail-bob inline-flex items-center bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] whitespace-nowrap"
+                            title={`${rentDueCount} rent slip${rentDueCount > 1 ? 's' : ''} due`}
+                          >
+                            RENT DUE
+                          </span>
+                        )}
+                        {isMine && unreadCount > 0 && (
+                          <span
+                            className="animate-mail-bob inline-flex items-center gap-0.5 bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 py-0.5 font-pixel text-[8px]"
+                            title={`${unreadCount} unread private note${unreadCount > 1 ? 's' : ''}`}
+                          >
+                            <SpriteSlot id="mailbox_flag" width={10} height={10} fallback={null} />
+                            <PixelEnvelope size={11} hasUnread />
+                            {unreadCount}
+                          </span>
+                        )}
+                        {isMine && newKnockCount > 0 && (
+                          <span
+                            className="animate-knock-bubble inline-flex items-center gap-0.5 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] max-w-[116px] truncate"
+                            title={knockText}
+                          >
+                            <SpriteSlot id="knock_bubble" width={10} height={9} fallback={null} />
+                            <span className="truncate">{knockText}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Owner name + tiny pet */}
+                      <div className="relative z-10 flex items-end justify-between gap-1 pb-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[14px] leading-tight truncate">{unit.ownerName}</p>
+                          {unit.status && (
+                            <p className="text-[11px] opacity-80 truncate leading-tight">
+                              {unit.status}
+                            </p>
+                          )}
+                        </div>
+                        {unit.pet !== 'none' && (
+                          <div className="shrink-0 -mb-0.5">
+                            <PetSprite pet={unit.pet} size={32} />
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Compact Sidewalk Strip */}
+      <footer className="relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] px-3 py-2.5 shrink-0">
+        <div className="flex items-center justify-between gap-2 max-w-[392px] mx-auto">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {/* Pixel shrubs */}
+            <SpriteSlot
+              id="sidewalk_shrub"
+              width={24}
+              height={18}
+              fallback={
+                <svg className="pixel-art shrink-0" width="24" height="18" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
+                  <rect x="2" y="2" width="8" height="6" fill="#1C1917" />
+                  <rect x="1" y="4" width="10" height="4" fill="#1C1917" />
+                  <rect x="3" y="3" width="6" height="4" fill="#5A7D5B" />
+                  <rect x="2" y="5" width="8" height="2" fill="#466948" />
+                </svg>
+              }
+            />
+            <div className="min-w-0">
+              <p className="text-[13px] text-[#3E3934] truncate">
+                {myUnitId ? `Home: ${myUnitId}` : tower.subtitle || 'Pick a unit to move in'}
+              </p>
+            </div>
+          </div>
+
+          {myUnitId ? (
+            <button
+              type="button"
+              onClick={() => {
+                const mine = unitMap.get(myUnitId);
+                if (mine) onVisitUnit(mine);
+              }}
+              className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[10px] px-3.5 min-h-[44px] whitespace-nowrap shrink-0"
+            >
+              MY ROOM ({myUnitId})
+            </button>
+          ) : hasVacant ? (
+            <button
+              type="button"
+              onClick={onClaimNextOpen}
+              className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-3.5 min-h-[44px] whitespace-nowrap shrink-0"
+            >
+              CLAIM OPEN
+            </button>
+          ) : (
+            <span className="font-pixel text-[10px] text-[#5C554F] shrink-0">FULL (8/8)</span>
+          )}
+        </div>
+      </footer>
+    </div>
+  );
+}

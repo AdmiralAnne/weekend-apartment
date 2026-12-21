@@ -1,0 +1,727 @@
+import {
+  addDoc,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import { DEFAULT_VACANT_PALETTE, THEME_PRESETS } from './palettes';
+import {
+  ALL_UNITS,
+  CODE_ALPHABET,
+  sanitizeHttpsUrl,
+  type GameItem,
+  type MusicItem,
+  type PetType,
+  type ReactionKey,
+  type RentCategory,
+  type RoomPalette,
+  type ShelfItem,
+  type Tower,
+  type Unit,
+  type UnitId,
+  type VibeTrackId,
+} from './types';
+
+export function normalizeTowerCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+}
+
+export function generateTowerCode(): string {
+  let code = '';
+  const bytes = new Uint8Array(4);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < 4; i++) {
+      code += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+    }
+  } else {
+    for (let i = 0; i < 4; i++) {
+      code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+    }
+  }
+  return code;
+}
+
+export function sanitizeDisplayName(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 14);
+}
+
+function emptyUnitPayload(unitId: UnitId, floor: number, side: 'A' | 'B') {
+  return {
+    unitId,
+    floor,
+    side,
+    occupied: false,
+    ownerUid: '',
+    ownerName: '',
+    themeId: THEME_PRESETS[0].id,
+    palette: { ...DEFAULT_VACANT_PALETTE },
+    status: '',
+    pet: 'none' as PetType,
+    knocks: 0,
+    lastKnockedAt: null,
+    lastKnockedByName: '',
+    vibeTrackId: 'rainy_rhodes' as VibeTrackId,
+    games: [] as GameItem[],
+    music: [] as MusicItem[],
+    shelf: [] as ShelfItem[],
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export async function createTower(
+  hostUid: string,
+  name: string,
+  subtitle: string
+): Promise<Tower> {
+  const cleanName = name.trim().slice(0, 32);
+  const cleanSubtitle = subtitle.trim().slice(0, 64);
+
+  if (cleanName.length < 2) {
+    throw new Error('Tower name must be at least 2 characters.');
+  }
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = generateTowerCode();
+    const towerRef = doc(db, 'towers', code);
+    try {
+      const created = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(towerRef);
+        if (snap.exists()) {
+          return false;
+        }
+        tx.set(towerRef, {
+          code,
+          name: cleanName,
+          subtitle: cleanSubtitle,
+          hostUid,
+          createdAt: serverTimestamp(),
+        });
+        for (const u of ALL_UNITS) {
+          const uRef = doc(db, 'towers', code, 'units', u.unitId);
+          tx.set(uRef, emptyUnitPayload(u.unitId, u.floor, u.side));
+        }
+        return true;
+      });
+      if (created) {
+        return {
+          code,
+          name: cleanName,
+          subtitle: cleanSubtitle,
+          hostUid,
+          createdAt: null,
+        };
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `towers/${code}`);
+    }
+  }
+  throw new Error('Could not generate a unique tower code. Please try again.');
+}
+
+export async function fetchTower(code: string): Promise<Tower | null> {
+  const clean = normalizeTowerCode(code);
+  if (clean.length !== 4) return null;
+  const path = `towers/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'towers', clean));
+    if (!snap.exists()) return null;
+    return snap.data() as Tower;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function claimUnit(
+  towerId: string,
+  unitId: UnitId,
+  uid: string,
+  displayName: string
+): Promise<void> {
+  const cleanName = sanitizeDisplayName(displayName);
+  if (cleanName.length < 2) {
+    throw new Error('Display name must be 2–14 characters.');
+  }
+
+  // Give each claimed unit a charming distinct default preset based on its index
+  const idx = ALL_UNITS.findIndex((u) => u.unitId === unitId);
+  const starterPreset = THEME_PRESETS[(idx >= 0 ? idx : 0) % THEME_PRESETS.length];
+
+  const unitRef = doc(db, 'towers', towerId, 'units', unitId);
+  const tenantRef = doc(db, 'towers', towerId, 'tenants', uid);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const [unitSnap, tenantSnap] = await Promise.all([tx.get(unitRef), tx.get(tenantRef)]);
+      if (!unitSnap.exists()) {
+        throw new Error('That apartment does not exist.');
+      }
+      if (tenantSnap.exists()) {
+        const existingUnit = tenantSnap.data().unitId as UnitId;
+        throw new Error(`You already live in ${existingUnit}.`);
+      }
+      if (unitSnap.data().occupied) {
+        throw new Error(`Unit ${unitId} was just claimed by someone else.`);
+      }
+
+      tx.set(tenantRef, {
+        unitId,
+        displayName: cleanName,
+        joinedAt: serverTimestamp(),
+      });
+
+      tx.update(unitRef, {
+        occupied: true,
+        ownerUid: uid,
+        ownerName: cleanName,
+        themeId: starterPreset.id,
+        palette: { ...starterPreset.palette },
+        status: 'Open for chat',
+        pet: 'cat',
+        knocks: 0,
+        lastKnockedAt: null,
+        lastKnockedByName: '',
+        vibeTrackId: 'rainy_rhodes',
+        games: [],
+        music: [],
+        shelf: [],
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes('already live') || error.message.includes('just claimed') || error.message.includes('does not exist'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `towers/${towerId}/units/${unitId}`);
+  }
+}
+
+export async function updateUnitRoom(
+  towerId: string,
+  unitId: UnitId,
+  uid: string,
+  data: {
+    ownerName: string;
+    themeId: string;
+    palette: RoomPalette;
+  },
+  previousOwnerName?: string
+): Promise<void> {
+  const cleanName = sanitizeDisplayName(data.ownerName);
+  if (cleanName.length < 2) {
+    throw new Error('Display name must be 2–14 characters.');
+  }
+
+  const unitRef = doc(db, 'towers', towerId, 'units', unitId);
+  try {
+    await updateDoc(unitRef, {
+      ownerName: cleanName,
+      themeId: data.themeId.slice(0, 40),
+      palette: {
+        wall: data.palette.wall,
+        floor: data.palette.floor,
+        accent: data.palette.accent,
+        lamp: data.palette.lamp,
+      },
+      updatedAt: serverTimestamp(),
+    });
+
+    if (previousOwnerName !== undefined && previousOwnerName !== cleanName) {
+      await updateDoc(doc(db, 'towers', towerId, 'tenants', uid), {
+        displayName: cleanName,
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `towers/${towerId}/units/${unitId}`);
+  }
+}
+
+export async function updateUnitGames(
+  towerId: string,
+  unitId: UnitId,
+  games: GameItem[]
+): Promise<void> {
+  const cleanGames: GameItem[] = games
+    .slice(0, 4)
+    .map((g) => ({
+      title: g.title.trim().slice(0, 40),
+      note: g.note.trim().slice(0, 60),
+      playing: Boolean(g.playing),
+    }))
+    .filter((g) => g.title.length > 0);
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      games: cleanGames,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUnitMusic(
+  towerId: string,
+  unitId: UnitId,
+  music: MusicItem[]
+): Promise<void> {
+  const cleanMusic: MusicItem[] = music
+    .slice(0, 4)
+    .map((m) => ({
+      title: m.title.trim().slice(0, 40),
+      artist: m.artist.trim().slice(0, 40),
+      url: sanitizeHttpsUrl(m.url),
+    }))
+    .filter((m) => m.title.length > 0);
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      music: cleanMusic,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUnitShelf(
+  towerId: string,
+  unitId: UnitId,
+  shelf: ShelfItem[]
+): Promise<void> {
+  const cleanShelf: ShelfItem[] = shelf
+    .slice(0, 4)
+    .map((s) => ({
+      title: s.title.trim().slice(0, 40),
+      kind: s.kind,
+      rating: Math.max(1, Math.min(5, Math.round(Number(s.rating) || 3))),
+    }))
+    .filter((s) => s.title.length > 0);
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      shelf: cleanShelf,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUnitStatus(
+  towerId: string,
+  unitId: UnitId,
+  status: string
+): Promise<void> {
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      status: status.trim().slice(0, 24),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUnitPet(
+  towerId: string,
+  unitId: UnitId,
+  pet: PetType
+): Promise<void> {
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      pet,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUnitVibeTrack(
+  towerId: string,
+  unitId: UnitId,
+  vibeTrackId: VibeTrackId
+): Promise<void> {
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      vibeTrackId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchUnitOwner(
+  towerId: string,
+  unitId: UnitId
+): Promise<{ occupied: boolean; ownerUid: string; ownerName: string } | null> {
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    const snap = await getDoc(doc(db, 'towers', towerId, 'units', unitId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      occupied: Boolean(data.occupied),
+      ownerUid: String(data.ownerUid || ''),
+      ownerName: String(data.ownerName || ''),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function knockOnDoor(
+  towerId: string,
+  unitId: UnitId,
+  knockerName = ''
+): Promise<void> {
+  const unitRef = doc(db, 'towers', towerId, 'units', unitId);
+  const cleanKnocker = sanitizeDisplayName(knockerName);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(unitRef);
+      if (!snap.exists() || !snap.data().occupied) return;
+      const currentKnocks = Number(snap.data().knocks) || 0;
+      tx.update(unitRef, {
+        knocks: currentKnocks + 1,
+        lastKnockedAt: serverTimestamp(),
+        lastKnockedByName: cleanKnocker,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `towers/${towerId}/units/${unitId}`);
+  }
+}
+
+export async function moveOutUnit(
+  towerId: string,
+  unitId: UnitId,
+  floor: number,
+  side: 'A' | 'B',
+  uid: string
+): Promise<void> {
+  const unitRef = doc(db, 'towers', towerId, 'units', unitId);
+  const tenantRef = doc(db, 'towers', towerId, 'tenants', uid);
+
+  try {
+    // 1. Delete the moving-out tenant's own received privateNotes in batched chunks first
+    const maxBatches = 10;
+    for (let i = 0; i < maxBatches; i++) {
+      const inboxQuery = query(
+        collection(db, 'towers', towerId, 'privateNotes'),
+        where('recipientUid', '==', uid),
+        limit(100)
+      );
+      const inboxSnap = await getDocs(inboxQuery);
+      if (inboxSnap.empty) break;
+      const batch = writeBatch(db);
+      inboxSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      if (inboxSnap.size < 100) break;
+    }
+
+    // 2. Atomically delete tenant record and reset unit back to FOR RENT
+    await runTransaction(db, async (tx) => {
+      const unitSnap = await tx.get(unitRef);
+      if (!unitSnap.exists()) return;
+      tx.delete(tenantRef);
+      tx.update(unitRef, {
+        occupied: false,
+        ownerUid: '',
+        ownerName: '',
+        themeId: THEME_PRESETS[0].id,
+        palette: { ...DEFAULT_VACANT_PALETTE },
+        status: '',
+        pet: 'none',
+        knocks: 0,
+        lastKnockedAt: null,
+        lastKnockedByName: '',
+        vibeTrackId: 'rainy_rhodes',
+        games: [],
+        music: [],
+        shelf: [],
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `towers/${towerId}/units/${unitId}`);
+  }
+  void floor;
+  void side;
+}
+
+export async function hostEvictUnit(
+  towerId: string,
+  unitId: UnitId,
+  targetOwnerUid: string
+): Promise<void> {
+  const unitRef = doc(db, 'towers', towerId, 'units', unitId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(unitRef);
+      if (!snap.exists() || !snap.data().occupied) return;
+      const actualOwnerUid = String(snap.data().ownerUid || targetOwnerUid || '');
+      tx.update(unitRef, {
+        occupied: false,
+        ownerUid: '',
+        ownerName: '',
+        themeId: THEME_PRESETS[0].id,
+        palette: { ...DEFAULT_VACANT_PALETTE },
+        status: '',
+        pet: 'none',
+        knocks: 0,
+        lastKnockedAt: null,
+        lastKnockedByName: '',
+        vibeTrackId: 'rainy_rhodes',
+        games: [],
+        music: [],
+        shelf: [],
+        updatedAt: serverTimestamp(),
+      });
+      if (actualOwnerUid) {
+        tx.delete(doc(db, 'towers', towerId, 'tenants', actualOwnerUid));
+      }
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `towers/${towerId}/units/${unitId}`);
+  }
+}
+
+export async function slipPrivateNote(
+  towerId: string,
+  payload: {
+    unitId: UnitId;
+    recipientUid: string;
+    recipientName: string;
+    authorUid: string;
+    authorName: string;
+    prompt: string;
+    body: string;
+  }
+): Promise<void> {
+  const cleanBody = payload.body.trim().slice(0, 140);
+  if (!cleanBody) {
+    throw new Error('Write a short note first.');
+  }
+  const cleanAuthor = sanitizeDisplayName(payload.authorName);
+  if (cleanAuthor.length < 2) {
+    throw new Error('Display name must be 2–14 characters.');
+  }
+
+  const colPath = `towers/${towerId}/privateNotes`;
+  try {
+    await addDoc(collection(db, 'towers', towerId, 'privateNotes'), {
+      unitId: payload.unitId,
+      recipientUid: payload.recipientUid,
+      recipientName: payload.recipientName.slice(0, 14),
+      authorUid: payload.authorUid,
+      authorName: cleanAuthor,
+      prompt: payload.prompt.slice(0, 64),
+      body: cleanBody,
+      createdAt: serverTimestamp(),
+      isRead: false,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, colPath);
+  }
+}
+
+export async function markPrivateNoteRead(
+  towerId: string,
+  noteId: string,
+  isRead: boolean
+): Promise<void> {
+  const path = `towers/${towerId}/privateNotes/${noteId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'privateNotes', noteId), { isRead });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePrivateNote(towerId: string, noteId: string): Promise<void> {
+  const path = `towers/${towerId}/privateNotes/${noteId}`;
+  try {
+    await deleteDoc(doc(db, 'towers', towerId, 'privateNotes', noteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function collectRentBatch(
+  towerId: string,
+  hostUid: string,
+  hostName: string,
+  targetUnits: Unit[],
+  promptBody: string
+): Promise<number> {
+  const cleanBody = (promptBody.trim() || 'Rent is due! Drop 1 rec to pay.').slice(0, 100);
+  const cleanHost = sanitizeDisplayName(hostName) || 'Host';
+  const validTargets = targetUnits.filter((u) => u.occupied && u.ownerUid);
+  if (validTargets.length === 0) {
+    throw new Error('Select at least one occupied unit.');
+  }
+
+  const colRef = collection(db, 'towers', towerId, 'privateNotes');
+  const colPath = `towers/${towerId}/privateNotes`;
+  try {
+    const batch = writeBatch(db);
+    validTargets.forEach((u) => {
+      const noteRef = doc(colRef);
+      batch.set(noteRef, {
+        unitId: u.unitId,
+        recipientUid: u.ownerUid,
+        recipientName: (u.ownerName || 'Tenant').slice(0, 14),
+        authorUid: hostUid,
+        authorName: cleanHost.length >= 2 ? cleanHost : 'Host',
+        prompt: 'RENT DUE',
+        body: cleanBody,
+        kind: 'rent',
+        rentStatus: 'due',
+        createdAt: serverTimestamp(),
+        isRead: false,
+      });
+    });
+    await batch.commit();
+    return validTargets.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, colPath);
+  }
+}
+
+export async function payRentNote(
+  towerId: string,
+  noteId: string,
+  category: RentCategory,
+  answer: string
+): Promise<void> {
+  const cleanAnswer = answer.trim().slice(0, 120);
+  if (!cleanAnswer) {
+    throw new Error('Enter a recommendation to pay rent.');
+  }
+  const path = `towers/${towerId}/privateNotes/${noteId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'privateNotes', noteId), {
+      rentStatus: 'paid',
+      rentCategory: category,
+      rentAnswer: cleanAnswer,
+      paidAt: serverTimestamp(),
+      isRead: true,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function postRooftopNote(
+  towerId: string,
+  payload: {
+    authorUid: string;
+    authorName: string;
+    unitId: string;
+    color: string;
+    body: string;
+  }
+): Promise<void> {
+  const cleanBody = payload.body.trim().slice(0, 140);
+  if (!cleanBody) {
+    throw new Error('Write something to pin to the board.');
+  }
+  const cleanAuthor = sanitizeDisplayName(payload.authorName);
+  if (cleanAuthor.length < 2) {
+    throw new Error('Display name must be 2–14 characters.');
+  }
+
+  const colPath = `towers/${towerId}/rooftopNotes`;
+  try {
+    await addDoc(collection(db, 'towers', towerId, 'rooftopNotes'), {
+      authorUid: payload.authorUid,
+      authorName: cleanAuthor,
+      unitId: payload.unitId || 'GUEST',
+      color: payload.color,
+      body: cleanBody,
+      reactions: {
+        heart: [],
+        sparkle: [],
+        laugh: [],
+      },
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, colPath);
+  }
+}
+
+export async function toggleRooftopReaction(
+  towerId: string,
+  noteId: string,
+  reaction: ReactionKey,
+  uid: string,
+  currentlyActive: boolean
+): Promise<void> {
+  const path = `towers/${towerId}/rooftopNotes/${noteId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'rooftopNotes', noteId), {
+      [`reactions.${reaction}`]: currentlyActive ? arrayRemove(uid) : arrayUnion(uid),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteRooftopNote(towerId: string, noteId: string): Promise<void> {
+  const path = `towers/${towerId}/rooftopNotes/${noteId}`;
+  try {
+    await deleteDoc(doc(db, 'towers', towerId, 'rooftopNotes', noteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function buildInviteUrl(code: string): string {
+  return `${window.location.origin}${window.location.pathname}?tower=${encodeURIComponent(code)}`;
+}
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through to textarea fallback
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,509 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTowerCode(code) {
+      return code is string && code.size() == 4 && code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$');
+    }
+
+    function isValidUnitId(unitId) {
+      return unitId is string && unitId in ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B'];
+    }
+
+    function isHexColor(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidPet(pet) {
+      return pet is string && pet in [
+        'cat', 'black_cat', 'shiba', 'bunny', 'frog', 'capybara', 'goldfish', 'bird', 'bat',
+        'monstera', 'cactus', 'bonsai', 'mug', 'lava_lamp', 'none'
+      ];
+    }
+
+    function isValidVibeTrack(trackId) {
+      return trackId is string && trackId in [
+        'rainy_rhodes', 'midnight_tape', 'matcha_chip', 'amber_keys',
+        'rooftop_pluck', 'music_box', 'none'
+      ];
+    }
+
+    function isValidPalette(p) {
+      return p is map
+        && p.keys().hasAll(['wall', 'floor', 'accent', 'lamp'])
+        && p.keys().hasOnly(['wall', 'floor', 'accent', 'lamp'])
+        && isHexColor(p.wall)
+        && isHexColor(p.floor)
+        && isHexColor(p.accent)
+        && isHexColor(p.lamp);
+    }
+
+    function isValidReactions(r) {
+      return r is map
+        && r.keys().hasAll(['heart', 'sparkle', 'laugh'])
+        && r.keys().hasOnly(['heart', 'sparkle', 'laugh'])
+        && r.heart is list && r.heart.size() <= 50 && (r.heart.size() == 0 || r.heart[0] is string)
+        && r.sparkle is list && r.sparkle.size() <= 50 && (r.sparkle.size() == 0 || r.sparkle[0] is string)
+        && r.laugh is list && r.laugh.size() <= 50 && (r.laugh.size() == 0 || r.laugh[0] is string);
+    }
+
+    function isEmptyReactions(r) {
+      return isValidReactions(r)
+        && r.heart.size() == 0
+        && r.sparkle.size() == 0
+        && r.laugh.size() == 0;
+    }
+
+    function isValidReactionField(after, before) {
+      return after == before
+        || (
+          after.size() == before.size() + 1
+          && after.hasAll(before)
+          && after.toSet().difference(before.toSet()) == [request.auth.uid].toSet()
+        )
+        || (
+          before.size() == after.size() + 1
+          && before.hasAll(after)
+          && before.toSet().difference(after.toSet()) == [request.auth.uid].toSet()
+        );
+    }
+
+    function isValidReactionToggle(after, before) {
+      return isValidReactionField(after.heart, before.heart)
+        && isValidReactionField(after.sparkle, before.sparkle)
+        && isValidReactionField(after.laugh, before.laugh);
+    }
+
+    function isValidGameItem(g) {
+      return g is map
+        && g.keys().hasAll(['title', 'note', 'playing'])
+        && g.keys().hasOnly(['title', 'note', 'playing'])
+        && g.title is string && g.title.size() >= 1 && g.title.size() <= 40
+        && g.note is string && g.note.size() <= 60
+        && g.playing is bool;
+    }
+
+    function isValidMusicItem(m) {
+      return m is map
+        && m.keys().hasAll(['title', 'artist', 'url'])
+        && m.keys().hasOnly(['title', 'artist', 'url'])
+        && m.title is string && m.title.size() >= 1 && m.title.size() <= 40
+        && m.artist is string && m.artist.size() <= 40
+        && m.url is string && m.url.size() <= 200
+        && (m.url == '' || m.url.matches('^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^\\s]*)?$'));
+    }
+
+    function isValidShelfItem(s) {
+      return s is map
+        && s.keys().hasAll(['title', 'kind', 'rating'])
+        && s.keys().hasOnly(['title', 'kind', 'rating'])
+        && s.title is string && s.title.size() >= 1 && s.title.size() <= 40
+        && s.kind is string && s.kind in ['BOOK', 'FILM', 'SHOW', 'ANIME']
+        && s.rating is int && s.rating >= 1 && s.rating <= 5;
+    }
+
+    function isValidGamesList(arr) {
+      return arr is list
+        && arr.size() <= 4
+        && (arr.size() < 1 || isValidGameItem(arr[0]))
+        && (arr.size() < 2 || isValidGameItem(arr[1]))
+        && (arr.size() < 3 || isValidGameItem(arr[2]))
+        && (arr.size() < 4 || isValidGameItem(arr[3]));
+    }
+
+    function isValidMusicList(arr) {
+      return arr is list
+        && arr.size() <= 4
+        && (arr.size() < 1 || isValidMusicItem(arr[0]))
+        && (arr.size() < 2 || isValidMusicItem(arr[1]))
+        && (arr.size() < 3 || isValidMusicItem(arr[2]))
+        && (arr.size() < 4 || isValidMusicItem(arr[3]));
+    }
+
+    function isValidShelfList(arr) {
+      return arr is list
+        && arr.size() <= 4
+        && (arr.size() < 1 || isValidShelfItem(arr[0]))
+        && (arr.size() < 2 || isValidShelfItem(arr[1]))
+        && (arr.size() < 3 || isValidShelfItem(arr[2]))
+        && (arr.size() < 4 || isValidShelfItem(arr[3]));
+    }
+
+    // Tower parent lookup helpers
+    function towerPath(towerId) {
+      return /databases/$(database)/documents/towers/$(towerId);
+    }
+
+    function isTowerHost(towerId) {
+      return isSignedIn() && exists(towerPath(towerId)) && get(towerPath(towerId)).data.hostUid == request.auth.uid;
+    }
+
+    // Validation Blueprints
+    function isValidTower(data, towerId) {
+      return data.keys().hasAll(['code', 'name', 'subtitle', 'hostUid', 'createdAt'])
+        && data.keys().hasOnly(['code', 'name', 'subtitle', 'hostUid', 'createdAt'])
+        && isValidTowerCode(data.code)
+        && data.code == towerId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 32
+        && data.subtitle is string && data.subtitle.size() <= 64
+        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUnit(data, unitId) {
+      return data.keys().hasAll([
+          'unitId', 'floor', 'side', 'occupied', 'ownerUid', 'ownerName',
+          'themeId', 'palette', 'status', 'pet', 'knocks', 'lastKnockedAt',
+          'games', 'music', 'shelf', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'unitId', 'floor', 'side', 'occupied', 'ownerUid', 'ownerName',
+          'themeId', 'palette', 'status', 'pet', 'knocks', 'lastKnockedAt',
+          'lastKnockedByName', 'vibeTrackId', 'games', 'music', 'shelf', 'updatedAt'
+        ])
+        && isValidUnitId(data.unitId)
+        && data.unitId == unitId
+        && data.floor is int && data.floor >= 1 && data.floor <= 4
+        && data.side is string && data.side in ['A', 'B']
+        && data.occupied is bool
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.ownerName is string && data.ownerName.size() <= 14
+        && (
+          (data.occupied == false && data.ownerUid == '' && data.ownerName == '')
+          || (data.occupied == true && data.ownerUid.size() >= 1 && data.ownerName.size() >= 2)
+        )
+        && data.themeId is string && data.themeId.size() >= 1 && data.themeId.size() <= 40
+        && isValidPalette(data.palette)
+        && data.status is string && data.status.size() <= 24
+        && isValidPet(data.pet)
+        && data.knocks is int && data.knocks >= 0 && data.knocks <= 1000000
+        && (data.lastKnockedAt == null || data.lastKnockedAt is timestamp)
+        && (!('lastKnockedByName' in data) || (data.lastKnockedByName is string && data.lastKnockedByName.size() <= 14))
+        && (!('vibeTrackId' in data) || isValidVibeTrack(data.vibeTrackId))
+        && isValidGamesList(data.games)
+        && isValidMusicList(data.music)
+        && isValidShelfList(data.shelf)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenant(data) {
+      return data.keys().hasAll(['unitId', 'displayName', 'joinedAt'])
+        && data.keys().hasOnly(['unitId', 'displayName', 'joinedAt'])
+        && isValidUnitId(data.unitId)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 14
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidPrivateNote(data) {
+      return data.keys().hasAll([
+          'unitId', 'recipientUid', 'recipientName', 'authorUid',
+          'authorName', 'prompt', 'body', 'createdAt', 'isRead'
+        ])
+        && data.keys().hasOnly([
+          'unitId', 'recipientUid', 'recipientName', 'authorUid',
+          'authorName', 'prompt', 'body', 'createdAt', 'isRead',
+          'kind', 'rentStatus', 'rentCategory', 'rentAnswer', 'paidAt'
+        ])
+        && isValidUnitId(data.unitId)
+        && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 14
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 14
+        && data.prompt is string && data.prompt.size() <= 64
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 140
+        && data.createdAt is timestamp
+        && data.isRead is bool
+        && (!('kind' in data) || (data.kind is string && data.kind in ['note', 'rent']))
+        && (!('rentStatus' in data) || (data.rentStatus is string && data.rentStatus in ['due', 'paid']))
+        && (!('rentCategory' in data) || (data.rentCategory is string && data.rentCategory in ['movie', 'book', 'game', 'music']))
+        && (!('rentAnswer' in data) || (data.rentAnswer is string && data.rentAnswer.size() >= 1 && data.rentAnswer.size() <= 120))
+        && (!('paidAt' in data) || data.paidAt is timestamp);
+    }
+
+    function isValidRooftopNote(data) {
+      return data.keys().hasAll([
+          'authorUid', 'authorName', 'unitId', 'color', 'body', 'reactions', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid', 'authorName', 'unitId', 'color', 'body', 'reactions', 'createdAt'
+        ])
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 14
+        && data.unitId is string && data.unitId.size() <= 8
+        && (data.unitId == '' || data.unitId == 'GUEST' || isValidUnitId(data.unitId))
+        && isHexColor(data.color)
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 140
+        && isValidReactions(data.reactions)
+        && data.createdAt is timestamp;
+    }
+
+    // /towers/{towerId}
+    match /towers/{towerId} {
+      // Allow direct lookup by 4-letter invite code; forbid scraping/listing towers
+      allow get: if isSignedIn() && isValidTowerCode(towerId);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidTowerCode(towerId)
+        && isValidTower(incoming(), towerId)
+        && incoming().hostUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidTowerCode(towerId)
+        && isValidTower(incoming(), towerId)
+        && existing().hostUid == request.auth.uid
+        && incoming().hostUid == existing().hostUid
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subtitle']);
+
+      allow delete: if false;
+
+      // /towers/{towerId}/units/{unitId}
+      match /units/{unitId} {
+        allow get: if isSignedIn() && isValidTowerCode(towerId) && isValidUnitId(unitId);
+        allow list: if isSignedIn() && isValidTowerCode(towerId) && exists(towerPath(towerId));
+
+        // Created atomically by tower host during tower creation
+        allow create: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidUnitId(unitId)
+          && isValidUnit(incoming(), unitId)
+          && incoming().occupied == false
+          && incoming().knocks == 0
+          && incoming().lastKnockedAt == null
+          && incoming().updatedAt == request.time
+          && getAfter(towerPath(towerId)).data.hostUid == request.auth.uid;
+
+        allow update: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidUnitId(unitId)
+          && incoming().updatedAt == request.time
+          && (
+            // Action 2: Owner edits their apartment (legacy-doc safe; validates affected keys only)
+            (
+              existing().occupied == true
+              && existing().ownerUid == request.auth.uid
+              && incoming().occupied == true
+              && incoming().ownerUid == existing().ownerUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'ownerName', 'themeId', 'palette', 'status', 'pet', 'games', 'music', 'vibeTrackId', 'shelf', 'updatedAt'
+              ])
+            )
+            // Strict full-document checks preserved for Claim, Knock, Move Out, and Host Reset
+            || (
+              isValidUnit(incoming(), unitId)
+              && incoming().unitId == existing().unitId
+              && incoming().floor == existing().floor
+              && incoming().side == existing().side
+              && (
+                // Action 1: Claim vacant unit (atomic with /tenants/{uid})
+                (
+                  existing().occupied == false
+                  && incoming().occupied == true
+                  && incoming().ownerUid == request.auth.uid
+                  && incoming().knocks == 0
+                  && incoming().lastKnockedAt == null
+                  && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && getAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(request.auth.uid)).data.unitId == unitId
+                )
+                // Action 3: Any signed-in visitor knocks on an occupied door
+                || (
+                  existing().occupied == true
+                  && incoming().knocks == existing().knocks + 1
+                  && incoming().lastKnockedAt == request.time
+                  && (!('lastKnockedByName' in incoming()) || (incoming().lastKnockedByName is string && incoming().lastKnockedByName.size() <= 14))
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'knocks', 'lastKnockedAt', 'lastKnockedByName', 'updatedAt'
+                  ])
+                )
+                // Action 4: Owner moves out voluntarily (atomic delete of /tenants/{uid})
+                || (
+                  existing().occupied == true
+                  && existing().ownerUid == request.auth.uid
+                  && incoming().occupied == false
+                  && incoming().ownerUid == ''
+                  && incoming().ownerName == ''
+                  && incoming().knocks == 0
+                  && incoming().lastKnockedAt == null
+                  && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && !existsAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(request.auth.uid))
+                )
+                // Action 5: Host force-vacates / evicts a stuck unit (does NOT expose private notes)
+                || (
+                  existing().occupied == true
+                  && isTowerHost(towerId)
+                  && incoming().occupied == false
+                  && incoming().ownerUid == ''
+                  && incoming().ownerName == ''
+                  && incoming().knocks == 0
+                  && incoming().lastKnockedAt == null
+                  && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && !existsAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(existing().ownerUid))
+                )
+              )
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // /towers/{towerId}/tenants/{uid}
+      match /tenants/{uid} {
+        allow get: if isSignedIn() && isValidTowerCode(towerId) && isValidId(uid) && uid == request.auth.uid;
+        allow list: if false;
+
+        allow create: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(uid)
+          && uid == request.auth.uid
+          && isValidTenant(incoming())
+          && incoming().joinedAt == request.time
+          && getAfter(/databases/$(database)/documents/towers/$(towerId)/units/$(incoming().unitId)).data.ownerUid == request.auth.uid;
+
+        allow update: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(uid)
+          && uid == request.auth.uid
+          && isValidTenant(incoming())
+          && incoming().unitId == existing().unitId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+
+        allow delete: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(uid)
+          && (uid == request.auth.uid || isTowerHost(towerId));
+      }
+
+      // /towers/{towerId}/privateNotes/{noteId}
+      // Strictly private: ONLY recipientUid and authorUid can read/list/delete.
+      // Even Host cannot read notes they did not author or receive.
+      match /privateNotes/{noteId} {
+        allow get: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(noteId)
+          && (existing().recipientUid == request.auth.uid || existing().authorUid == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && (existing().recipientUid == request.auth.uid || existing().authorUid == request.auth.uid);
+
+        allow create: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(noteId)
+          && isValidPrivateNote(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().isRead == false
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/towers/$(towerId)/units/$(incoming().unitId)).data.occupied == true
+          && get(/databases/$(database)/documents/towers/$(towerId)/units/$(incoming().unitId)).data.ownerUid == incoming().recipientUid
+          && (
+            // Regular under-the-door note (default when kind omitted or 'note')
+            (
+              (!('kind' in incoming()) || incoming().kind == 'note')
+              && incoming().recipientUid != request.auth.uid
+              && !('rentStatus' in incoming())
+              && !('rentCategory' in incoming())
+              && !('rentAnswer' in incoming())
+              && !('paidAt' in incoming())
+            )
+            // Host-only Rent Due slip
+            || (
+              incoming().kind == 'rent'
+              && isTowerHost(towerId)
+              && incoming().rentStatus == 'due'
+              && !('rentCategory' in incoming())
+              && !('rentAnswer' in incoming())
+              && !('paidAt' in incoming())
+            )
+          );
+
+        allow update: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(noteId)
+          && isValidPrivateNote(incoming())
+          && existing().recipientUid == request.auth.uid
+          && incoming().recipientUid == existing().recipientUid
+          && incoming().authorUid == existing().authorUid
+          && incoming().unitId == existing().unitId
+          && incoming().createdAt == existing().createdAt
+          && (
+            // Case A: Mark read / unread on regular notes or read receipt
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+            // Case B: Tenant pays an unpaid Rent Due slip with 1 recommendation
+            || (
+              existing().kind == 'rent'
+              && existing().rentStatus == 'due'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'rentStatus', 'rentCategory', 'rentAnswer', 'paidAt', 'isRead'
+              ])
+              && incoming().rentStatus == 'paid'
+              && incoming().rentCategory in ['movie', 'book', 'game', 'music']
+              && incoming().rentAnswer is string
+              && incoming().rentAnswer.size() >= 1
+              && incoming().rentAnswer.size() <= 120
+              && incoming().paidAt == request.time
+              && incoming().isRead == true
+            )
+          );
+
+        allow delete: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(noteId)
+          && (existing().recipientUid == request.auth.uid || existing().authorUid == request.auth.uid);
+      }
+
+      // /towers/{towerId}/rooftopNotes/{noteId}
+      match /rooftopNotes/{noteId} {
+        allow get: if isSignedIn() && isValidTowerCode(towerId) && isValidId(noteId);
+        allow list: if isSignedIn() && isValidTowerCode(towerId) && exists(towerPath(towerId));
+
+        allow create: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(noteId)
+          && isValidRooftopNote(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isEmptyReactions(incoming().reactions)
+          && exists(towerPath(towerId));
+
+        allow update: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(noteId)
+          && isValidRooftopNote(incoming())
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+          && isValidReactionToggle(incoming().reactions, existing().reactions);
+
+        allow delete: if isSignedIn()
+          && isValidTowerCode(towerId)
+          && isValidId(noteId)
+          && (existing().authorUid == request.auth.uid || isTowerHost(towerId));
+      }
+    }
+  }
+}

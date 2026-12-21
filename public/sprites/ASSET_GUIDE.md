@@ -1,0 +1,163 @@
+# TINY WALK-UP — Custom Sprite Asset Guide
+
+**Current Registry Count:** **49 total slots** in `src/sprites/manifest.ts`
+- `pets/` — **14** slots
+- `room/` — **7** slots
+- `exterior/` — **5** slots
+- `rooftop/` — **4** slots
+- `ui/` — **19** slots
+- **Enabled status:** `0` enabled (`enabled: true`) / `49` disabled (`enabled: false`). All slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+
+---
+
+## How to Swap + Aseprite Export Checklist
+
+1. **Draw at native `1×` pixel size** on a transparent RGBA canvas (do **not** scale up on export).
+2. **For `2`-frame animated sprites:** export as a **Horizontal Strip** PNG (`width × 2` by `height`, e.g., `32×16` for two `16×16` frames side by side):
+   - **Padding:** `0` (border, shape, and inner padding all `0`)
+   - **Merge Duplicates:** **OFF** (otherwise Aseprite collapses identical frames and shifts frame 2 out of alignment)
+   - **Trim Cels / Trim Sprite:** **OFF** (so the bottom row and frame spacing stay exact)
+3. **Anchor bottom-flush:** keep paws, pots, bowls, and bases touching the bottom pixel row (`y = height - 1`) so interior windowsill companions sit cleanly on the `#1C1917` contact shadow.
+4. **Keep dark-wall contrast readable:** custom PNGs preserve their exact authored colors — **no CSS hue/recolor filters are applied**. Add bright eyes, collars, warm highlights, or crisp rim pixels so sprites pop against dark tenant walls (`Midnight Indigo`, `Rainy Slate`, etc.).
+5. **Save & flip on:** place the PNG at the exact path under `public/sprites/`, then set `enabled: true` for that ID in `src/sprites/manifest.ts`.
+6. **Verify on `?sprites=1`:** open **`?sprites=1`** in your browser to compare live PNGs against procedural fallbacks side by side. Hard refresh (`Ctrl+Shift+R` / `Cmd+Shift+R`) if the browser caches an old file.
+   - **Live PWA note:** after republishing, the service worker (`public/sw.js`, cache `tiny-walkup-v1`) uses network-first for HTML/JS/CSS, while cached app assets or icons may briefly appear on the first reopen until refreshed.
+7. **Fail-safe behavior:** `<SpriteSlot />` renders with `image-rendering: pixelated`, clamps 2-frame interval timing to `Math.max(200, Math.round(1000 / Math.max(0.4, fps ?? 1.5)))`, and automatically falls back to the built-in SVG/CSS graphic (logging one console warning) if an enabled PNG is missing or unreadable.
+
+---
+
+## Live Wiring Legend
+
+- **`Wired (live)`** — actively rendered via `<SpriteSlot />` inside live app views (replaces the procedural fallback when enabled).
+- **`Overlay`** — layered over dynamic DOM/CSS elements with `fallback={null}`; listed areas must stay transparent so live colors, sky, text, or badges remain visible.
+- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 49 slots are referenced in live components.)*
+
+---
+
+## Pets / Companions (`pets/`, 14 slots)
+
+> **Filename mismatch note:** Most PNG filenames in `PET_TO_SPRITE_ID` differ from the internal `PetType` key stored in Firestore. Only `black_cat`, `capybara`, and `lava_lamp` match verbatim (e.g., `cat` → `orange_tabby.png`, `mug` → `steaming_mug.png`, `bonsai` → `pixel_bonsai.png`).
+
+| `PET_TO_SPRITE_ID` Key | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `cat` | `orange_tabby` | `pets/orange_tabby.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal (`64×64` preview & `32×32` picker) | Sleeping tabby cat. 2-frame strip: tail twitch + zZz drift. |
+| `black_cat` | `black_cat` | `pets/black_cat.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal, + fallback for `rooftop_cat` (`24×24`) | Black cat with collar. 2-frame strip: golden eye blink + tail. |
+| `shiba` | `shiba_pup` | `pets/shiba_pup.png` | `16×16` | 2 | `32×16` | `1.8` (`556 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Shiba puppy. 2-frame strip: tail wag, ear twitch, tongue bob. |
+| `bunny` | `lop_bunny` | `pets/lop_bunny.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Lop-eared bunny. 2-frame strip: ear twitch + cotton tail. |
+| `frog` | `sleepy_frog` | `pets/sleepy_frog.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Sleepy frog. 2-frame strip: eyelid blink + sleepy bubble. |
+| `capybara` | `capybara` | `pets/capybara.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Capybara with yuzu citrus. 2-frame strip: citrus bob + zZz. |
+| `goldfish` | `goldfish_bowl` | `pets/goldfish_bowl.png` | `16×16` | 2 | `32×16` | `1.6` (`625 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Glass bowl with goldfish. 2-frame strip: swim + rising bubble. |
+| `bird` | `tiny_bird` | `pets/tiny_bird.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal, + fallback for `rooftop_bird` (`22×22`) | Small perched bird. 2-frame strip: quick hop + head bob. |
+| `bat` | `night_bat` | `pets/night_bat.png` | `16×16` | 2 | `32×16` | `2.2` (`455 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Cozy night bat. 2-frame strip: soft wing flutter. |
+| `monstera` | `monstera_plant` | `pets/monstera_plant.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Potted monstera desk buddy. 2-frame strip: gentle leaf sway. |
+| `cactus` | `flowering_cactus` | `pets/flowering_cactus.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Terracotta cactus. 2-frame strip: tiny flower bob. |
+| `bonsai` | `pixel_bonsai` | `pets/pixel_bonsai.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Mini bonsai in ceramic tray. 2-frame strip: canopy sway. |
+| `mug` | `steaming_mug` | `pets/steaming_mug.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Warm tea mug. 2-frame strip: curling pixel steam. |
+| `lava_lamp` | `lava_lamp` | `pets/lava_lamp.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Mini lava lamp. 2-frame strip: slow rising warm blob. |
+
+---
+
+## Room Interior Props (`room/`, 7 slots)
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `pc_desk` | `room/pc_desk.png` | `96×52` | 1 | `96×52` | — | `Overlay` — `RoomInteriorView.tsx` (`286×136`, centered `z-30`, `fallback={null}`). Keep monitor screen interior transparent so live game title stays readable. | Optional overlay frame for the foreground PC monitor + desk slab. |
+| `bookshelf_frame` | `room/bookshelf_frame.png` | `96×24` | 1 | `96×24` | — | `Overlay` — `RoomInteriorView.tsx` (`320×12`, `object-cover`, `fallback={null}` inside plank bar). Aspect ratio differs from live plank bar; keep edges clean. | Optional wall-mounted shelf plank frame (keeps book spines live). |
+| `window_frame` | `room/window_frame.png` | `96×56` | 1 | `96×56` | — | `Overlay` — `RoomInteriorView.tsx` (`362×190`, `object-fill`, `fallback={null}`). Center pane **must** stay transparent for live sky, weather, and curtains. | Optional window frame overlay (transparent center for live sky). |
+| `mail_slot` | `room/mail_slot.png` | `24×16` | 1 | `24×16` | — | `Wired (live)` — `RoomInteriorView.tsx` (`20×14`) inside owner Mail Slot bar (fallback: `<PixelEnvelope />`). | Small brass/wood mail slot icon inside the floor Mail bar. |
+| `lofi_cassette` | `room/lofi_cassette.png` | `20×14` | 2 | `40×14` | `2` (`500 ms`) | `Wired (live)` — `RoomInteriorView.tsx` (`20×14`) in bottom Lo-Fi player strip (fallback: 3-bar CSS equalizer). | Mini cassette/reel graphic for the bottom Lo-Fi player strip. |
+| `desk_lamp` | `room/desk_lamp.png` | `24×14` | 1 | `24×14` | — | `Wired (live)` — `RoomInteriorView.tsx` (`64×24`) replaces the procedural hanging ceiling lamp shade box directly (code note: manifest says "overlay", actual wiring swaps the shade rectangle). | Optional hanging ceiling lamp shade sprite overlay. |
+| `room_backdrop` | `room/room_backdrop.png` | `128×160` | 1 | `128×160` | — | `Overlay` — `RoomInteriorView.tsx` (`440×660`, `object-cover opacity-35`, `fallback={null}`). Keep transparent background so tenant wall swatch colors show through. | Optional subtle transparent wall grain/molding overlay (preserves swatches). |
+
+---
+
+## Exterior Facade (`exterior/`, 5 slots)
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `window_closed` | `exterior/window_closed.png` | `20×18` | 1 | `20×18` | — | `Overlay` — `TowerExteriorView.tsx` (`36×32`, `object-cover`, `fallback={null}`) inside occupied mini window. Keep panes transparent/translucent so sky & lamp glow show through. | Optional overlay for each occupied unit mini window pane. |
+| `mailbox_flag` | `exterior/mailbox_flag.png` | `12×12` | 2 | `24×12` | `2` (`500 ms`) | `Overlay` — `TowerExteriorView.tsx` (`10×10`, `fallback={null}`) beside unread envelope pill on tenant's own unit. | Tiny mailbox flag accent next to unread badges. |
+| `envelope_badge` | `exterior/envelope_badge.png` | `14×10` | 1 | `14×10` | — | `Wired (live)` — `<PixelEnvelope />` in `TowerExteriorView.tsx` (`11px` unread pill), `RoomInteriorView.tsx` (as fallback for `mail_slot`), and `SheetsAndModals.tsx` (`16px` Slip Under Door header). | Unread private-mail pixel envelope badge. |
+| `knock_bubble` | `exterior/knock_bubble.png` | `16×14` | 1 | `16×14` | — | `Overlay` — `TowerExteriorView.tsx` (`10×9`, `fallback={null}`) inside owner knock alert pill. | Optional knock bubble emblem next to owner knock alert. |
+| `sidewalk_shrub` | `exterior/sidewalk_shrub.png` | `16×12` | 1 | `16×12` | — | `Wired (live)` — `TowerExteriorView.tsx` (`24×18`) in sidewalk footer. | Potted shrub along the tower sidewalk footer. |
+
+---
+
+## Rooftop (`rooftop/`, 4 slots)
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `rooftop_plant` | `rooftop/rooftop_plant.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `TowerExteriorView.tsx` (`24×24`) on Rooftop terrace header. | Terrace potted plant on the exterior Rooftop header. |
+| `string_lights` | `rooftop/string_lights.png` | `64×12` | 2 | `128×12` | `1.2` (`833 ms`) | `Wired (live)` — `TowerExteriorView.tsx` (`360×24`) & `RooftopView.tsx` (`384×24`, both `object-cover`). Keep wire/bulbs on transparent background. *(Note: `64×12` stretches wide at `360–384px`.)* | Optional repeating rooftop string-lights garland overlay. |
+| `rooftop_bird` | `rooftop/rooftop_bird.png` | `16×16` | 2 | `32×16` | `1.6` (`625 ms`) | `Wired (live)` — `TowerExteriorView.tsx` (`22×22`) on parapet during `DAY`, `RAIN`, and `SNOW`. | Optional tiny rooftop bird perched quietly on the parapet. |
+| `rooftop_cat` | `rooftop/rooftop_cat.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — `TowerExteriorView.tsx` (`24×24`) on parapet during `DUSK`, `NIGHT`, and `STORM`. | Quiet stray cat resting on the parapet edge at night/dusk. |
+
+---
+
+## UI Icons (`ui/`, 19 slots)
+
+> **Weather Mapping (`WEATHER_TO_SPRITE_ID`):** `DAY` → `icon_weather_day`, `DUSK` → `icon_weather_dusk`, `NIGHT` → `icon_weather_night`, `RAIN` → `icon_weather_rain`, `SNOW` → `icon_weather_snow`, `STORM` → `icon_weather_storm`.
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `WEATHER_TO_SPRITE_ID` | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `icon_heart` | `ui/icon_heart.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). *(Mismatch: floating Tap-to-Pet heart particle in `RoomInteriorView.tsx` is still an inline SVG.)* | Rooftop reaction + floating pet heart particle. |
+| `icon_sparkle` | `ui/icon_sparkle.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). *(Mismatch: floating Tap-to-Pet sparkle particle in `RoomInteriorView.tsx` is still an inline SVG.)* | Rooftop sparkle reaction + desk buddy pet sparkle. |
+| `icon_laugh` | `ui/icon_laugh.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). | Rooftop laugh reaction icon. |
+| `icon_mail` | `ui/icon_mail.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` visitor `SLIP NOTE` button (`16×16`). | Private mail / Slip Note button icon. |
+| `icon_knock` | `ui/icon_knock.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` visitor `KNOCK` button (`16×16`). | Door Knock button icon. |
+| `icon_star_filled` | `ui/icon_star_filled.png` | `10×10` | 1 | `10×10` | — | `Wired (live)` — `SheetsAndModals.tsx` Bookshelf rating (`17px` / `20px`). | Filled rating star in Bookshelf modal. |
+| `icon_star_empty` | `ui/icon_star_empty.png` | `10×10` | 1 | `10×10` | — | `Wired (live)` — `SheetsAndModals.tsx` Bookshelf rating (`17px` / `20px`). | Empty rating star in Bookshelf modal. |
+| `icon_weather_day` | `ui/icon_weather_day.png` | `16×16` | 1 | `16×16` | `DAY` | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header weather toggle icon: DAY. |
+| `icon_weather_dusk` | `ui/icon_weather_dusk.png` | `16×16` | 1 | `16×16` | `DUSK` | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header weather toggle icon: DUSK. |
+| `icon_weather_night` | `ui/icon_weather_night.png` | `16×16` | 1 | `16×16` | `NIGHT` | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header weather toggle icon: NIGHT. |
+| `icon_weather_rain` | `ui/icon_weather_rain.png` | `16×16` | 1 | `16×16` | `RAIN` | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header weather toggle icon: RAIN. |
+| `icon_weather_snow` | `ui/icon_weather_snow.png` | `16×16` | 1 | `16×16` | `SNOW` | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header weather toggle icon: SNOW. |
+| `icon_weather_storm` | `ui/icon_weather_storm.png` | `16×16` | 1 | `16×16` | `STORM` | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header weather toggle icon: STORM. |
+| `icon_sound_on` | `ui/icon_sound_on.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header audio toggle icon when unmuted. |
+| `icon_sound_off` | `ui/icon_sound_off.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `TowerExteriorView.tsx` & `RoomInteriorView.tsx` header (`16×16`). | Header audio toggle icon when muted. |
+| `icon_palette` | `ui/icon_palette.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` owner header button (`16×16`). | Room palette customize button icon. |
+| `icon_music` | `ui/icon_music.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` bottom Lo-Fi bar `CHANGE`/`VIBE` button (`14×14`). | Lo-Fi vibe picker button icon. |
+| `icon_elevator_up` | `ui/icon_elevator_up.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator UP arrow button icon. |
+| `icon_elevator_down` | `ui/icon_elevator_down.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator DOWN arrow button icon. |
+
+---
+
+## PWA App Icons (`public/icons/`)
+
+Verified binary RGBA PNG files referenced by `public/manifest.webmanifest` and `index.html`:
+
+| File | Verified Dimensions | File Size | Purpose / Role |
+| :--- | :---: | :---: | :--- |
+| `public/icons/icon-192.png` | `192×192` | `873 B` | Manifest icon (`purpose: "any"`) — Android/Chrome install & launcher |
+| `public/icons/icon-512.png` | `512×512` | `4765 B` | Manifest icon (`purpose: "any"`) — high-res splash / store card |
+| `public/icons/icon-512-maskable.png` | `512×512` | `3903 B` | Manifest icon (`purpose: "maskable"`) — adaptive OS masks (keep key art inside the inner **~80%** safe zone; current art uses ~72%) |
+| `public/icons/apple-touch-icon-180.png` | `180×180` | `782 B` | `index.html` `<link rel="apple-touch-icon" sizes="180x180">` — iOS Home Screen icon |
+
+- **Republish reminder:** replacing files in `public/icons/` takes effect on devices after **Republishing** the app (and re-installing or waiting for OS icon cache refresh).
+
+---
+
+## Inline / Unregistered Visuals (Not in `manifest.ts` Yet)
+
+These visuals are currently drawn inline in SVG, CSS, or `lucide-react` and require a future code hook (`<SpriteSlot />` + `manifest.ts` entry) before PNG swaps will work:
+
+- **Home screen masthead:** `PixelTowerLogo` (inline pixel SVG in `LandingView.tsx` / `PixelArt.tsx`)
+- **Action & header icons (`lucide-react`):**
+  - `INSTALL` (`Download` in `LandingView.tsx` and `TowerExteriorView.tsx`)
+  - `INVITE` (`Copy` in `TowerExteriorView.tsx` and `RooftopView.tsx`)
+  - `•••` Host menu (`MoreHorizontal` in `TowerExteriorView.tsx`)
+  - `TOWER` back arrows (`ArrowLeft` in `RoomInteriorView.tsx` and `RooftopView.tsx`)
+  - `COLLECT RENT` receipt icon (`Receipt` in `SheetsAndModals.tsx`)
+  - Lo-Fi `Play` / `Pause` buttons and volume header icon (`Play`, `Pause`, `Volume2` in `RoomInteriorView.tsx` and `SheetsAndModals.tsx`)
+  - Delete trash icons (`Trash2` in `RooftopView.tsx` and `SheetsAndModals.tsx`)
+  - Modal close `×` (`X`), edit pencil (`Pencil`), add plus (`Plus`), swap prompt (`RefreshCw`), sent check (`Check`) in `LandingView.tsx`, `CustomizeSheet.tsx`, `SheetsAndModals.tsx`, and `InstallModal.tsx`
+- **Status badges, plaques & stamps (HTML/CSS):**
+  - `HOST` verified badge, `FOR RENT` vacant plaque, `MY ROOM (unit)` / `CLAIM OPEN` bottom-bar buttons
+  - `RENT DUE`, `DUE`, `PAID ✓`, `Already due`, `YOU`, `RECEIPT`, and `STATUS · EDIT` / `STATUS` pills
+- **Room & desk props (CSS/HTML):**
+  - Bookshelf book spines (colors/heights), decorative mini print, wooden brackets, hanging lamp cord, side curtains, window mullions & sill, PC monitor screen/stand/speaker, keyboard/cup, desk slab, and 3-bar Lo-Fi equalizer fallback
+- **Particles & mood cues (inline SVG / CSS):**
+  - Floating Tap-to-Pet particles inside `RoomInteriorView.tsx` (`heart`, `leaf`, `bubble`, `sparkle`) — note `icon_heart` and `icon_sparkle` are only wired on `RooftopView.tsx` right now
+  - Mood cues: `zZz` floating badge, green Open-for-Chat pulsing dot, PC flicker overlay, studying amber glint
+- **Procedural weather & sky (`SkyBackdrop` in `PixelArt.tsx`):**
+  - Sun, moon, stars, clouds, snow eaves/parapet layers, rain streaks, snowflakes, lightning bolts, and storm flash overlays
