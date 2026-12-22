@@ -95,7 +95,7 @@ export const SPRITE_MANIFEST = {
   },
   night_bat: {
     path: 'pets/night_bat.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
@@ -113,7 +113,7 @@ export const SPRITE_MANIFEST = {
   },
   flowering_cactus: {
     path: 'pets/flowering_cactus.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
@@ -140,7 +140,7 @@ export const SPRITE_MANIFEST = {
   },
   lava_lamp: {
     path: 'pets/lava_lamp.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
