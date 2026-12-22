@@ -111,3 +111,164 @@ export function SpriteSlot({
     />
   );
 }
+
+/**
+ * Renders 4 side-by-side 2× native (128×24px for 64×12) string-lights strip tiles
+ * clipped cleanly inside an overflow-hidden row, animating both strip frames in sync.
+ * Falls back cleanly to procedural lights if disabled or unreadable.
+ */
+export function StringLightsStrip({
+  fallback,
+  tiles = 4,
+  tileWidth = 128,
+  tileHeight = 24,
+  className = 'items-end',
+}: {
+  fallback: ReactNode;
+  tiles?: number;
+  tileWidth?: number;
+  tileHeight?: number;
+  className?: string;
+}) {
+  const entry: SpriteEntry = SPRITE_MANIFEST.string_lights;
+  const [failed, setFailed] = useState(false);
+  const [frame, setFrame] = useState(0);
+
+  const shouldAnimate = entry.enabled && !failed && entry.frames === 2;
+
+  useEffect(() => {
+    if (!shouldAnimate) return;
+    const ms = Math.max(200, Math.round(1000 / Math.max(0.4, entry.fps ?? 1.2)));
+    const timer = window.setInterval(() => {
+      setFrame((f) => (f === 0 ? 1 : 0));
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [shouldAnimate, entry.fps]);
+
+  if (!entry.enabled || failed) {
+    return <>{fallback}</>;
+  }
+
+  const src = getSpriteUrl(entry.path);
+  const handleError = () => {
+    if (!warnedSprites.has('string_lights')) {
+      warnedSprites.add('string_lights');
+      console.warn(`[SpriteSlot] Missing or unreadable custom sprite "string_lights" at ${src}. Falling back to procedural art.`);
+    }
+    setFailed(true);
+  };
+
+  return (
+    <div
+      className={`absolute inset-0 overflow-hidden flex flex-nowrap pointer-events-none ${className}`}
+      aria-hidden="true"
+    >
+      {Array.from({ length: tiles }).map((_, idx) => (
+        <span
+          key={idx}
+          className="relative inline-block overflow-hidden shrink-0"
+          style={{ width: `${tileWidth}px`, height: `${tileHeight}px` }}
+        >
+          <img
+            src={src}
+            alt=""
+            draggable={false}
+            onError={handleError}
+            className="block max-w-none pixel-art select-none"
+            style={{
+              width: `${tileWidth * 2}px`,
+              height: `${tileHeight}px`,
+              imageRendering: 'pixelated',
+              transform: `translateX(${frame === 1 ? -tileWidth : 0}px)`,
+            }}
+          />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Fail-safe integer-scaled repeating tile overlay (`x`, `y`, or `both`).
+ * Uses explicit clipped <img> tiles for `x`/`y` strips and background-repeat + hidden
+ * probe <img> for `both` (wall texture), falling back cleanly on error with one warning.
+ */
+export function TiledSpriteOverlay({
+  id,
+  tileWidth,
+  tileHeight,
+  axis,
+  count = 1,
+  className = '',
+  flipX = false,
+  fallback = null,
+}: {
+  id: SpriteId;
+  tileWidth: number;
+  tileHeight: number;
+  axis: 'x' | 'y' | 'both';
+  count?: number;
+  className?: string;
+  flipX?: boolean;
+  fallback?: ReactNode;
+}) {
+  const entry: SpriteEntry = SPRITE_MANIFEST[id];
+  const [failed, setFailed] = useState(false);
+
+  if (!entry.enabled || failed) {
+    return <>{fallback}</>;
+  }
+
+  const src = getSpriteUrl(entry.path);
+  const handleError = () => {
+    if (!warnedSprites.has(id)) {
+      warnedSprites.add(id);
+      console.warn(`[SpriteSlot] Missing or unreadable custom sprite "${id}" at ${src}. Falling back to procedural art.`);
+    }
+    setFailed(true);
+  };
+
+  if (axis === 'both') {
+    return (
+      <div
+        className={`pointer-events-none ${className}`}
+        style={{
+          backgroundImage: `url("${src}")`,
+          backgroundRepeat: 'repeat',
+          backgroundSize: `${tileWidth}px ${tileHeight}px`,
+          imageRendering: 'pixelated',
+        }}
+        aria-hidden="true"
+      >
+        <img src={src} alt="" className="hidden" onError={handleError} />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`pointer-events-none overflow-hidden flex ${
+        axis === 'x' ? 'flex-row flex-nowrap' : 'flex-col flex-nowrap'
+      } ${flipX ? 'scale-x-[-1]' : ''} ${className}`}
+      aria-hidden="true"
+    >
+      {Array.from({ length: count }).map((_, idx) => (
+        <img
+          key={idx}
+          src={src}
+          alt=""
+          draggable={false}
+          onError={handleError}
+          width={tileWidth}
+          height={tileHeight}
+          className="block shrink-0 pixel-art select-none"
+          style={{
+            width: `${tileWidth}px`,
+            height: `${tileHeight}px`,
+            imageRendering: 'pixelated',
+          }}
+        />
+      ))}
+    </div>
+  );
+}

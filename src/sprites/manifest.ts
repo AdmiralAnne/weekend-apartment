@@ -86,7 +86,7 @@ export const SPRITE_MANIFEST = {
   },
   tiny_bird: {
     path: 'pets/tiny_bird.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 2,
@@ -207,14 +207,14 @@ export const SPRITE_MANIFEST = {
     note: 'Optional subtle transparent wall grain/molding overlay (preserves swatches).',
   },
 
-  // === EXTERIOR FACADE (5) ===
+  // === EXTERIOR FACADE (8) ===
   window_closed: {
     path: 'exterior/window_closed.png',
     enabled: false,
-    width: 20,
-    height: 18,
+    width: 18,
+    height: 16,
     frames: 1,
-    note: 'Optional overlay for each occupied unit mini window pane.',
+    note: 'Optional overlay for each occupied unit mini window pane (36×32px at 2×).',
   },
   mailbox_flag: {
     path: 'exterior/mailbox_flag.png',
@@ -223,7 +223,7 @@ export const SPRITE_MANIFEST = {
     height: 12,
     frames: 2,
     fps: 2,
-    note: 'Tiny mailbox flag accent next to unread badges.',
+    note: 'Tiny mailbox flag accent next to unread badges (12×12px at 1×).',
   },
   envelope_badge: {
     path: 'exterior/envelope_badge.png',
@@ -231,7 +231,7 @@ export const SPRITE_MANIFEST = {
     width: 14,
     height: 10,
     frames: 1,
-    note: 'Unread private-mail pixel envelope badge.',
+    note: 'Unread private-mail pixel envelope badge (14×10px at 1×).',
   },
   knock_bubble: {
     path: 'exterior/knock_bubble.png',
@@ -239,7 +239,7 @@ export const SPRITE_MANIFEST = {
     width: 16,
     height: 14,
     frames: 1,
-    note: 'Optional knock bubble emblem next to owner knock alert.',
+    note: 'Optional knock bubble emblem next to owner knock alert (16×14px at 1×).',
   },
   sidewalk_shrub: {
     path: 'exterior/sidewalk_shrub.png',
@@ -247,17 +247,41 @@ export const SPRITE_MANIFEST = {
     width: 16,
     height: 12,
     frames: 1,
-    note: 'Potted shrub along the tower sidewalk footer.',
+    note: 'Potted shrub along the tower sidewalk footer (32×24px at 2×).',
+  },
+  parapet_cornice: {
+    path: 'exterior/parapet_cornice.png',
+    enabled: false,
+    width: 20,
+    height: 4,
+    frames: 1,
+    note: 'Tileable horizontal parapet cornice strip (40×8px at 2×, 10 tiles clipped).',
+  },
+  unit_wall_tile: {
+    path: 'exterior/unit_wall_tile.png',
+    enabled: false,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Seamless transparent wall texture tile (32×32px at 2×, keep low-opacity over swatches).',
+  },
+  side_trim_tile: {
+    path: 'exterior/side_trim_tile.png',
+    enabled: false,
+    width: 4,
+    height: 16,
+    frames: 1,
+    note: 'Vertical outer edge trim/quoin tile (8×32px at 2×, mirrored on right wall).',
   },
 
-  // === ROOFTOP (4) ===
+  // === ROOFTOP (2) ===
   rooftop_plant: {
     path: 'rooftop/rooftop_plant.png',
     enabled: false,
     width: 16,
     height: 16,
     frames: 1,
-    note: 'Terrace potted plant on the exterior Rooftop header.',
+    note: 'Terrace potted plant on the exterior Rooftop header (32×32px at 2×).',
   },
   string_lights: {
     path: 'rooftop/string_lights.png',
@@ -266,25 +290,7 @@ export const SPRITE_MANIFEST = {
     height: 12,
     frames: 2,
     fps: 1.2,
-    note: 'Optional repeating rooftop string-lights garland overlay.',
-  },
-  rooftop_bird: {
-    path: 'rooftop/rooftop_bird.png',
-    enabled: false,
-    width: 16,
-    height: 16,
-    frames: 2,
-    fps: 1.6,
-    note: 'Optional tiny rooftop bird perched quietly on the parapet.',
-  },
-  rooftop_cat: {
-    path: 'rooftop/rooftop_cat.png',
-    enabled: false,
-    width: 16,
-    height: 16,
-    frames: 2,
-    fps: 1.2,
-    note: 'Quiet stray cat resting on the parapet edge at night/dusk.',
+    note: 'Repeating rooftop string-lights strip (4× 128×24px tiles at 2×, synced frames).',
   },
 
   // === UI ICONS (19) ===

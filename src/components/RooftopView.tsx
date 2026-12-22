@@ -12,7 +12,7 @@ import {
   type Unit,
 } from '../lib/types';
 import { PixelReactionIcon, SkyBackdrop } from './PixelArt';
-import { SpriteSlot } from './SpriteSlot';
+import { StringLightsStrip } from './SpriteSlot';
 
 interface RooftopViewProps {
   tower: Tower;
@@ -110,15 +110,12 @@ export function RooftopView({
 
       {/* String lights across the sky */}
       <div
-        className={`relative z-10 h-8 flex items-center justify-around px-4 shrink-0 ${
+        className={`relative z-10 h-8 overflow-hidden flex items-center justify-around px-4 shrink-0 ${
           atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
         }`}
       >
-        <SpriteSlot
-          id="string_lights"
-          width={384}
-          height={24}
-          className="w-full h-full object-cover"
+        <StringLightsStrip
+          className="items-center"
           fallback={
             <>
               <div className="absolute inset-x-0 top-2.5 h-[2px] bg-[#1C1917]" />

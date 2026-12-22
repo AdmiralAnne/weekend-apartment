@@ -15,7 +15,7 @@ import { getContrastText, mixHex } from '../lib/palettes';
 import type { AtmosphereMode, StormStrike, Tower, Unit, UnitId } from '../lib/types';
 import { WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
 import { PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
-import { SpriteSlot } from './SpriteSlot';
+import { SpriteSlot, StringLightsStrip, TiledSpriteOverlay } from './SpriteSlot';
 
 interface TowerExteriorViewProps {
   tower: Tower;
@@ -190,7 +190,7 @@ export function TowerExteriorView({
       </header>
 
       {/* Main Cutaway Tower Column */}
-      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-3 pt-2 overflow-y-auto zine-scroll">
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-3 pt-2 overflow-y-auto overflow-x-clip zine-scroll">
         <div className="w-full max-w-[392px] mx-auto flex flex-col">
           {/* ROOFTOP (Always Accessible Shared Space) */}
           <button
@@ -201,15 +201,11 @@ export function TowerExteriorView({
           >
             {/* String lights above roof (subtle 1px stepped sway in RAIN/STORM) */}
             <div
-              className={`relative h-7 flex items-end justify-between px-4 -mb-1 ${
+              className={`relative h-7 overflow-hidden flex items-end justify-between px-4 -mb-1 ${
                 atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
               }`}
             >
-              <SpriteSlot
-                id="string_lights"
-                width={360}
-                height={24}
-                className="w-full h-full object-cover"
+              <StringLightsStrip
                 fallback={
                   <>
                     <div className="absolute inset-x-3 top-2 h-[2px] bg-[#1C1917]" />
@@ -240,29 +236,30 @@ export function TowerExteriorView({
                 />
               )}
 
-              {/* At most 1 quiet tiny pixel bird (day/rain/snow) or stray cat (dusk/night/storm) resting on parapet */}
-              <div className="pointer-events-none absolute -top-[20px] right-4 z-20" aria-hidden="true">
-                {atmosphere === 'NIGHT' || atmosphere === 'DUSK' || atmosphere === 'STORM' ? (
-                  <SpriteSlot id="rooftop_cat" width={24} height={24} fallback={<PetSprite pet="black_cat" size={24} />} />
-                ) : (
-                  <SpriteSlot id="rooftop_bird" width={22} height={22} fallback={<PetSprite pet="bird" size={22} />} />
-                )}
-              </div>
-
-              {/* Railing pattern */}
-              <div
-                className="absolute inset-x-0 top-0 h-2 border-b-2 border-[#1C1917] opacity-40"
-                style={{
-                  backgroundImage: 'repeating-linear-gradient(90deg, #1C1917 0 2px, transparent 2px 10px)',
-                }}
+              {/* Parapet cornice strip (10× 40×8px 2× tiles or striped CSS fallback) */}
+              <TiledSpriteOverlay
+                id="parapet_cornice"
+                tileWidth={40}
+                tileHeight={8}
+                axis="x"
+                count={10}
+                className="absolute inset-x-0 top-0 h-2 z-10"
+                fallback={
+                  <div
+                    className="absolute inset-x-0 top-0 h-2 border-b-2 border-[#1C1917] opacity-40"
+                    style={{
+                      backgroundImage: 'repeating-linear-gradient(90deg, #1C1917 0 2px, transparent 2px 10px)',
+                    }}
+                  />
+                }
               />
               <div className="relative z-10 flex items-center gap-2 pt-1 min-w-0">
                 <SpriteSlot
                   id="rooftop_plant"
-                  width={24}
-                  height={24}
+                  width={32}
+                  height={32}
                   fallback={
-                    <svg className="pixel-art shrink-0" width="24" height="24" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
+                    <svg className="pixel-art shrink-0" width="32" height="32" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
                       <rect x="2" y="7" width="8" height="4" fill="#1C1917" />
                       <rect x="3" y="8" width="6" height="2" fill="#C46246" />
                       <rect x="4" y="3" width="4" height="4" fill="#5A7D5B" />
@@ -290,7 +287,25 @@ export function TowerExteriorView({
           </button>
 
           {/* 4 Residential Floors (4A/4B down to 1A/1B) */}
-          <div className="border-x-2 border-t-2 border-[#1C1917] bg-[#1C1917] flex flex-col gap-[2px] pb-[2px]">
+          <div className="relative border-x-2 border-t-2 border-[#1C1917] bg-[#1C1917] flex flex-col gap-[2px] pb-[2px]">
+            {/* Optional outer edge trim / quoin strips (8×32px 2× tiles, hidden below 386px) */}
+            <TiledSpriteOverlay
+              id="side_trim_tile"
+              tileWidth={8}
+              tileHeight={32}
+              axis="y"
+              count={13}
+              className="hidden min-[386px]:flex absolute -left-[10px] top-0 bottom-0 w-2 z-20"
+            />
+            <TiledSpriteOverlay
+              id="side_trim_tile"
+              tileWidth={8}
+              tileHeight={32}
+              axis="y"
+              count={13}
+              flipX
+              className="hidden min-[386px]:flex absolute -right-[10px] top-0 bottom-0 w-2 z-20"
+            />
             {floors.map(([leftId, rightId], floorIdx) => (
               <div key={leftId} className="grid grid-cols-2 gap-[2px] bg-[#1C1917]">
                 {[leftId, rightId].map((uId) => {
@@ -355,9 +370,18 @@ export function TowerExteriorView({
                       }}
                       aria-label={`Visit ${uId} - ${unit.ownerName}`}
                     >
+                      {/* Optional seamless transparent unit wall texture tile (32×32px at 2×) */}
+                      <TiledSpriteOverlay
+                        id="unit_wall_tile"
+                        tileWidth={32}
+                        tileHeight={32}
+                        axis="both"
+                        className="absolute inset-x-0 top-2.5 bottom-3 z-0"
+                      />
+
                       {/* Accent top curtain / trim */}
                       <div
-                        className="absolute inset-x-0 top-0 h-2.5 border-b border-[#1C1917]/50"
+                        className="absolute inset-x-0 top-0 h-2.5 border-b border-[#1C1917]/50 z-[1]"
                         style={{ backgroundColor: unit.palette.accent }}
                       />
                       {/* Slightly thicker snow eave on exterior units */}
@@ -366,13 +390,13 @@ export function TowerExteriorView({
                       )}
                       {/* Floor baseboard */}
                       <div
-                        className="absolute inset-x-0 bottom-0 h-3 border-t border-[#1C1917]/60"
+                        className="absolute inset-x-0 bottom-0 h-3 border-t border-[#1C1917]/60 z-[1]"
                         style={{ backgroundColor: floorBand }}
                       />
 
                       {/* Night/Dusk/Storm window pane glow */}
                       <div
-                        className="absolute right-2 top-[13px] w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden"
+                        className="absolute right-2 top-[13px] w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden z-10"
                         style={{
                           backgroundColor:
                             atmosphere === 'DAY'
@@ -389,7 +413,7 @@ export function TowerExteriorView({
                           id="window_closed"
                           width={36}
                           height={32}
-                          className="absolute inset-0 w-full h-full object-cover"
+                          className="pointer-events-none absolute -top-[2px] -left-[2px]"
                           fallback={null}
                         />
                         <div className="absolute inset-y-0 left-1/2 w-[1px] bg-[#1C1917]/60" />
@@ -423,17 +447,17 @@ export function TowerExteriorView({
                             className="animate-mail-bob inline-flex items-center gap-0.5 bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 py-0.5 font-pixel text-[8px]"
                             title={`${unreadCount} unread private note${unreadCount > 1 ? 's' : ''}`}
                           >
-                            <SpriteSlot id="mailbox_flag" width={10} height={10} fallback={null} />
-                            <PixelEnvelope size={11} hasUnread />
+                            <SpriteSlot id="mailbox_flag" width={12} height={12} fallback={null} />
+                            <PixelEnvelope size={14} hasUnread />
                             {unreadCount}
                           </span>
                         )}
                         {isMine && newKnockCount > 0 && (
                           <span
-                            className="animate-knock-bubble inline-flex items-center gap-0.5 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] max-w-[116px] truncate"
+                            className="animate-knock-bubble inline-flex items-center gap-0.5 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] max-w-[126px] truncate"
                             title={knockText}
                           >
-                            <SpriteSlot id="knock_bubble" width={10} height={9} fallback={null} />
+                            <SpriteSlot id="knock_bubble" width={16} height={14} fallback={null} />
                             <span className="truncate">{knockText}</span>
                           </span>
                         )}
@@ -474,13 +498,13 @@ export function TowerExteriorView({
       <footer className="relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] px-3 py-2.5 shrink-0">
         <div className="flex items-center justify-between gap-2 max-w-[392px] mx-auto">
           <div className="flex items-center gap-1.5 min-w-0">
-            {/* Pixel shrubs */}
+            {/* Pixel shrub (32×24px at 2×) */}
             <SpriteSlot
               id="sidewalk_shrub"
-              width={24}
-              height={18}
+              width={32}
+              height={24}
               fallback={
-                <svg className="pixel-art shrink-0" width="24" height="18" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
+                <svg className="pixel-art shrink-0" width="32" height="24" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
                   <rect x="2" y="2" width="8" height="6" fill="#1C1917" />
                   <rect x="1" y="4" width="10" height="4" fill="#1C1917" />
                   <rect x="3" y="3" width="6" height="4" fill="#5A7D5B" />

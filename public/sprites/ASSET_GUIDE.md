@@ -1,12 +1,12 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **49 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **50 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **14** slots
 - `room/` — **7** slots
-- `exterior/` — **5** slots
-- `rooftop/` — **4** slots
+- `exterior/` — **8** slots
+- `rooftop/` — **2** slots
 - `ui/` — **19** slots
-- **Enabled status:** `0` enabled (`enabled: true`) / `49` disabled (`enabled: false`). All slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `10` enabled (`enabled: true`, all in `pets/`) / `40` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -30,7 +30,7 @@
 
 - **`Wired (live)`** — actively rendered via `<SpriteSlot />` inside live app views (replaces the procedural fallback when enabled).
 - **`Overlay`** — layered over dynamic DOM/CSS elements with `fallback={null}`; listed areas must stay transparent so live colors, sky, text, or badges remain visible.
-- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 49 slots are referenced in live components.)*
+- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 50 slots are referenced in live components.)*
 
 ---
 
@@ -41,13 +41,13 @@
 | `PET_TO_SPRITE_ID` Key | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | `cat` | `orange_tabby` | `pets/orange_tabby.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal (`64×64` preview & `32×32` picker) | Sleeping tabby cat. 2-frame strip: tail twitch + zZz drift. |
-| `black_cat` | `black_cat` | `pets/black_cat.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal, + fallback for `rooftop_cat` (`24×24`) | Black cat with collar. 2-frame strip: golden eye blink + tail. |
+| `black_cat` | `black_cat` | `pets/black_cat.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Black cat with collar. 2-frame strip: golden eye blink + tail. |
 | `shiba` | `shiba_pup` | `pets/shiba_pup.png` | `16×16` | 2 | `32×16` | `1.8` (`556 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Shiba puppy. 2-frame strip: tail wag, ear twitch, tongue bob. |
 | `bunny` | `lop_bunny` | `pets/lop_bunny.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Lop-eared bunny. 2-frame strip: ear twitch + cotton tail. |
 | `frog` | `sleepy_frog` | `pets/sleepy_frog.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Sleepy frog. 2-frame strip: eyelid blink + sleepy bubble. |
 | `capybara` | `capybara` | `pets/capybara.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Capybara with yuzu citrus. 2-frame strip: citrus bob + zZz. |
 | `goldfish` | `goldfish_bowl` | `pets/goldfish_bowl.png` | `16×16` | 2 | `32×16` | `1.6` (`625 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Glass bowl with goldfish. 2-frame strip: swim + rising bubble. |
-| `bird` | `tiny_bird` | `pets/tiny_bird.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal, + fallback for `rooftop_bird` (`22×22`) | Small perched bird. 2-frame strip: quick hop + head bob. |
+| `bird` | `tiny_bird` | `pets/tiny_bird.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Small perched bird. 2-frame strip: quick hop + head bob. |
 | `bat` | `night_bat` | `pets/night_bat.png` | `16×16` | 2 | `32×16` | `2.2` (`455 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Cozy night bat. 2-frame strip: soft wing flutter. |
 | `monstera` | `monstera_plant` | `pets/monstera_plant.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Potted monstera desk buddy. 2-frame strip: gentle leaf sway. |
 | `cactus` | `flowering_cactus` | `pets/flowering_cactus.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Terracotta cactus. 2-frame strip: tiny flower bob. |
@@ -71,26 +71,31 @@
 
 ---
 
-## Exterior Facade (`exterior/`, 5 slots)
+## Exterior Facade (`exterior/`, 8 slots)
 
-| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| `window_closed` | `exterior/window_closed.png` | `20×18` | 1 | `20×18` | — | `Overlay` — `TowerExteriorView.tsx` (`36×32`, `object-cover`, `fallback={null}`) inside occupied mini window. Keep panes transparent/translucent so sky & lamp glow show through. | Optional overlay for each occupied unit mini window pane. |
-| `mailbox_flag` | `exterior/mailbox_flag.png` | `12×12` | 2 | `24×12` | `2` (`500 ms`) | `Overlay` — `TowerExteriorView.tsx` (`10×10`, `fallback={null}`) beside unread envelope pill on tenant's own unit. | Tiny mailbox flag accent next to unread badges. |
-| `envelope_badge` | `exterior/envelope_badge.png` | `14×10` | 1 | `14×10` | — | `Wired (live)` — `<PixelEnvelope />` in `TowerExteriorView.tsx` (`11px` unread pill), `RoomInteriorView.tsx` (as fallback for `mail_slot`), and `SheetsAndModals.tsx` (`16px` Slip Under Door header). | Unread private-mail pixel envelope badge. |
-| `knock_bubble` | `exterior/knock_bubble.png` | `16×14` | 1 | `16×14` | — | `Overlay` — `TowerExteriorView.tsx` (`10×9`, `fallback={null}`) inside owner knock alert pill. | Optional knock bubble emblem next to owner knock alert. |
-| `sidewalk_shrub` | `exterior/sidewalk_shrub.png` | `16×12` | 1 | `16×12` | — | `Wired (live)` — `TowerExteriorView.tsx` (`24×18`) in sidewalk footer. | Potted shrub along the tower sidewalk footer. |
+> All 8 `exterior/` slots ship at `enabled: false` until you drop in matching PNGs. All integer scales below render crisply with `image-rendering: pixelated` and zero horizontal scrollbars on `390×844` mobile and `≥416px` desktop.
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Rendered Size (Scale) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
+| `window_closed` | `exterior/window_closed.png` | `18×16` | 1 | `18×16` | — | `36×32px` (`2×`) | `Overlay` — `TowerExteriorView.tsx` (`-top-[2px] -left-[2px]`, `fallback={null}`) over occupied mini window outer box incl. `2px` border. | Keep panes transparent/translucent so sky & lamp glow show through. |
+| `mailbox_flag` | `exterior/mailbox_flag.png` | `12×12` | 2 | `24×12` | `2` (`500 ms`) | `12×12px` (`1×`) | `Overlay` — `TowerExteriorView.tsx` (`fallback={null}`) beside unread envelope pill on tenant's own unit. | Tiny mailbox flag accent next to unread badges. |
+| `envelope_badge` | `exterior/envelope_badge.png` | `14×10` | 1 | `14×10` | — | `14×10px` (`1×`) | `Wired (live)` — `<PixelEnvelope size={14} />` in `TowerExteriorView.tsx` unread pill (also fallback in `RoomInteriorView.tsx` & `SheetsAndModals.tsx`). | Unread private-mail pixel envelope badge. |
+| `knock_bubble` | `exterior/knock_bubble.png` | `16×14` | 1 | `16×14` | — | `16×14px` (`1×`) | `Overlay` — `TowerExteriorView.tsx` (`fallback={null}`, inside `max-w-[126px]` alert pill). | Optional knock bubble emblem next to owner knock alert. |
+| `sidewalk_shrub` | `exterior/sidewalk_shrub.png` | `16×12` | 1 | `16×12` | — | `32×24px` (`2×`) | `Wired (live)` — `TowerExteriorView.tsx` in sidewalk footer. | Potted shrub along the tower sidewalk footer. |
+| `parapet_cornice` | `exterior/parapet_cornice.png` | `20×4` | 1 | `20×4` | — | `10×` tiles of `40×8px` (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` (`axis="x"`, clipped; fallback keeps CSS striped cornice). | Seamless horizontal repeating parapet cornice strip. |
+| `unit_wall_tile` | `exterior/unit_wall_tile.png` | `16×16` | 1 | `16×16` | — | `32×32px` repeat (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` (`axis="both"`, `inset-x-0 top-2.5 bottom-3 z-0` behind trim/window/pet). | Seamless transparent wall grain / subtle brick overlay over tenant swatches. |
+| `side_trim_tile` | `exterior/side_trim_tile.png` | `4×16` | 1 | `4×16` | — | `13×` tiles of `8×32px` (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` outer left/right edges (`-left-[10px]` / `-right-[10px] flipX`, `hidden min-[386px]:flex`). | Seamless vertical masonry/quoin edge trim; right edge auto-mirrors horizontally. |
+
+> **Tips for `unit_wall_tile` (preserves tenant swatches):** draw on a **transparent** `16×16` canvas using only subtle dark/light pixel strokes (e.g., `#1C1917` or `#FFFFFF` at `10%–22%` opacity for faint brick/stucco mortar lines). Avoid opaque solid fills so each unit's chosen cream, sage, terracotta, or midnight swatch color stays crisp and legible.
 
 ---
 
-## Rooftop (`rooftop/`, 4 slots)
+## Rooftop (`rooftop/`, 2 slots)
 
-| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| `rooftop_plant` | `rooftop/rooftop_plant.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `TowerExteriorView.tsx` (`24×24`) on Rooftop terrace header. | Terrace potted plant on the exterior Rooftop header. |
-| `string_lights` | `rooftop/string_lights.png` | `64×12` | 2 | `128×12` | `1.2` (`833 ms`) | `Wired (live)` — `TowerExteriorView.tsx` (`360×24`) & `RooftopView.tsx` (`384×24`, both `object-cover`). Keep wire/bulbs on transparent background. *(Note: `64×12` stretches wide at `360–384px`.)* | Optional repeating rooftop string-lights garland overlay. |
-| `rooftop_bird` | `rooftop/rooftop_bird.png` | `16×16` | 2 | `32×16` | `1.6` (`625 ms`) | `Wired (live)` — `TowerExteriorView.tsx` (`22×22`) on parapet during `DAY`, `RAIN`, and `SNOW`. | Optional tiny rooftop bird perched quietly on the parapet. |
-| `rooftop_cat` | `rooftop/rooftop_cat.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — `TowerExteriorView.tsx` (`24×24`) on parapet during `DUSK`, `NIGHT`, and `STORM`. | Quiet stray cat resting on the parapet edge at night/dusk. |
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Rendered Size (Scale) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
+| `rooftop_plant` | `rooftop/rooftop_plant.png` | `16×16` | 1 | `16×16` | — | `32×32px` (`2×`) | `Wired (live)` — `TowerExteriorView.tsx` on Rooftop terrace header. | Terrace potted plant on the exterior Rooftop header. |
+| `string_lights` | `rooftop/string_lights.png` | `64×12` | 2 | `128×12` | `1.2` (`833 ms`) | `4×` tiles of `128×24px` (`2×`) | `Wired (live)` — `<StringLightsStrip />` in `TowerExteriorView.tsx` & `RooftopView.tsx` (clipped, frames synced). | Seamless repeating rooftop string-lights garland; keep wire/bulbs on transparent background. |
 
 ---
 
