@@ -108,36 +108,38 @@ export function RooftopView({
         </button>
       </header>
 
-      {/* String lights across the sky */}
-      <div
-        className={`relative z-10 h-8 overflow-hidden flex items-center justify-around px-4 shrink-0 ${
-          atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
-        }`}
-      >
-        <StringLightsStrip
-          className="items-center"
-          fallback={
-            <>
-              <div className="absolute inset-x-0 top-2.5 h-[2px] bg-[#1C1917]" />
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                <span
-                  key={i}
-                  className="relative z-10 w-3 h-3 border border-[#1C1917] mt-1"
-                  style={{
-                    backgroundColor: i % 2 === 0 ? '#FFE194' : '#F7DFCF',
-                    boxShadow: isDarkSky ? '0 0 10px 3px rgba(255,225,148,0.8)' : 'none',
-                  }}
-                />
-              ))}
-            </>
-          }
-        />
-      </div>
-
       {/* Scrollable rooftop board */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto zine-scroll px-3 pb-4 flex flex-col gap-3.5">
-        {/* Post Sticky Note Card */}
-        <form onSubmit={handleSubmit} className="bg-[#F6F1E3]/95 zine-card p-3 flex flex-col gap-2.5">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-clip zine-scroll px-[3px] sm:px-[5px] pt-1 pb-4">
+        <div className="w-full max-w-[380px] mx-auto flex flex-col">
+          {/* String lights flush on top of the PIN A STICKY NOTE card */}
+          <div
+            className={`relative z-10 w-full h-7 overflow-hidden flex items-end justify-around px-4 -mb-[2px] pointer-events-none ${
+              atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
+            }`}
+          >
+            <StringLightsStrip
+              className="items-end justify-center"
+              fallback={
+                <>
+                  <div className="absolute inset-x-0 top-2 h-[2px] bg-[#1C1917]" />
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                    <span
+                      key={i}
+                      className="relative z-10 w-3 h-3 border border-[#1C1917] mb-1"
+                      style={{
+                        backgroundColor: i % 2 === 0 ? '#FFE194' : '#F7DFCF',
+                        boxShadow: isDarkSky ? '0 0 10px 3px rgba(255,225,148,0.8)' : 'none',
+                      }}
+                    />
+                  ))}
+                </>
+              }
+            />
+          </div>
+
+          <div className="flex flex-col gap-3.5">
+            {/* Post Sticky Note Card */}
+            <form onSubmit={handleSubmit} className="relative z-0 w-full bg-[#F6F1E3]/95 zine-card p-3 flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="font-pixel text-[10px]">PIN A STICKY NOTE</span>
             <span className="text-[12px] text-[#5C554F] tabular-nums">{body.length}/140</span>
@@ -282,6 +284,8 @@ export function RooftopView({
               ))}
           </div>
         </section>
+          </div>
+        </div>
       </main>
     </div>
   );

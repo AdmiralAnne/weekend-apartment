@@ -142,11 +142,13 @@ export function SkyBackdrop({
   compact = false,
   insideWindow = false,
   stormStrike = null,
+  starBottomClip,
 }: {
   mode: AtmosphereMode;
   compact?: boolean;
   insideWindow?: boolean;
   stormStrike?: StormStrike | null;
+  starBottomClip?: string;
 }) {
   const sky = getSkyConfig(mode);
   const rainCount = mode === 'STORM' ? (compact ? 22 : 34) : compact ? 10 : 18;
@@ -172,7 +174,7 @@ export function SkyBackdrop({
 
   return (
     <div
-      className="absolute inset-0 overflow-hidden pointer-events-none select-none transition-colors duration-300"
+      className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none transition-colors duration-300"
       style={{
         background: `linear-gradient(180deg, ${sky.deep} 0%, ${sky.band} 44%, ${sky.bg} 100%)`,
       }}
@@ -202,7 +204,13 @@ export function SkyBackdrop({
 
       {/* Pixel stars */}
       {sky.starOpacity > 0 && (
-        <div className="absolute inset-0" style={{ opacity: sky.starOpacity }}>
+        <div
+          className="absolute inset-0 z-0"
+          style={{
+            opacity: sky.starOpacity,
+            clipPath: starBottomClip ? `inset(0 0 ${starBottomClip} 0)` : undefined,
+          }}
+        >
           {[
             [8, 12], [22, 24], [37, 9], [52, 28], [67, 14], [81, 22], [91, 11],
             [15, 42], [44, 38], [73, 40], [88, 48], [28, 52],

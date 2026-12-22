@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { getContrastText, mixHex } from '../lib/palettes';
 import type { AtmosphereMode, StormStrike, Tower, Unit, UnitId } from '../lib/types';
-import { WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
+import { SPRITE_MANIFEST, WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
 import { PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
 import { SpriteSlot, StringLightsStrip, TiledSpriteOverlay } from './SpriteSlot';
 
@@ -94,7 +94,7 @@ export function TowerExteriorView({
 
   return (
     <div className="relative w-full h-full flex flex-col overflow-hidden">
-      <SkyBackdrop mode={atmosphere} stormStrike={stormStrike} />
+      <SkyBackdrop mode={atmosphere} stormStrike={stormStrike} starBottomClip="568px" />
 
       {/* Compact Top Header */}
       <header className="relative z-20 px-2.5 pt-2.5 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0">
@@ -190,8 +190,8 @@ export function TowerExteriorView({
       </header>
 
       {/* Main Cutaway Tower Column */}
-      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-3 pt-2 overflow-y-auto overflow-x-clip zine-scroll">
-        <div className="w-full max-w-[392px] mx-auto flex flex-col">
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-[5px] pt-2 overflow-y-auto overflow-x-clip zine-scroll">
+        <div className="w-full max-w-[380px] mx-auto flex flex-col">
           {/* ROOFTOP (Always Accessible Shared Space) */}
           <button
             type="button"
@@ -201,7 +201,7 @@ export function TowerExteriorView({
           >
             {/* String lights above roof (subtle 1px stepped sway in RAIN/STORM) */}
             <div
-              className={`relative h-7 overflow-hidden flex items-end justify-between px-4 -mb-1 ${
+              className={`relative z-30 h-7 overflow-hidden flex items-end justify-between px-4 -mb-1 ${
                 atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
               }`}
             >
@@ -226,8 +226,8 @@ export function TowerExteriorView({
 
             {/* Terrace deck */}
             <div className="relative bg-[#C8A984] border-x-2 border-t-2 border-[#1C1917] px-3 py-2.5 flex items-center justify-between gap-2 group-active:translate-y-[1px]">
-              {/* Snow dusting along rooftop parapet (slightly thicker crisp white pixel layer) */}
-              {isSnow && (
+              {/* Snow dusting along rooftop parapet (fallback only when neither custom cornice nor snow PNG is enabled) */}
+              {isSnow && !SPRITE_MANIFEST.parapet_cornice.enabled && !SPRITE_MANIFEST.parapet_snow.enabled && (
                 <div
                   className="absolute -top-[7px] -inset-x-[2px] h-[10px] bg-[#FFFDF7] border-2 border-[#1C1917] z-20 pointer-events-none"
                   style={{
@@ -253,7 +253,20 @@ export function TowerExteriorView({
                   />
                 }
               />
-              <div className="relative z-10 flex items-center gap-2 pt-1 min-w-0">
+
+              {/* Optional SNOW-only roof cap overlay (2× 188×12px tiles = 376px; disabled by default) */}
+              {isSnow && SPRITE_MANIFEST.parapet_snow.enabled && (
+                <TiledSpriteOverlay
+                  id="parapet_snow"
+                  tileWidth={188}
+                  tileHeight={12}
+                  axis="x"
+                  count={2}
+                  className="absolute left-0 right-0 top-0 h-3 overflow-hidden pointer-events-none z-[15]"
+                  fallback={null}
+                />
+              )}
+              <div className="relative z-20 flex items-center gap-2 pt-1 min-w-0">
                 <SpriteSlot
                   id="rooftop_plant"
                   width={32}
@@ -277,7 +290,7 @@ export function TowerExteriorView({
               </div>
 
               {/* Floating note count bubble */}
-              <div className="relative z-10 bg-[#FFFDF7] zine-card-sm px-2.5 py-1 flex items-center gap-1.5 shrink-0">
+              <div className="relative z-20 bg-[#FFFDF7] zine-card-sm px-2.5 py-1 flex items-center gap-1.5 shrink-0">
                 <span className="font-pixel text-[10px] tabular-nums">{rooftopCount}</span>
                 <span className="font-pixel text-[8px] text-[#5C554F]">
                   {rooftopCount === 1 ? 'NOTE' : 'NOTES'}
@@ -288,14 +301,14 @@ export function TowerExteriorView({
 
           {/* 4 Residential Floors (4A/4B down to 1A/1B) */}
           <div className="relative border-x-2 border-t-2 border-[#1C1917] bg-[#1C1917] flex flex-col gap-[2px] pb-[2px]">
-            {/* Optional outer edge trim / quoin strips (8×32px 2× tiles, hidden below 386px) */}
+            {/* Optional outer edge trim / quoin strips (8×32px 2× tiles, hidden below 400px) */}
             <TiledSpriteOverlay
               id="side_trim_tile"
               tileWidth={8}
               tileHeight={32}
               axis="y"
               count={13}
-              className="hidden min-[386px]:flex absolute -left-[10px] top-0 bottom-0 w-2 z-20"
+              className="hidden min-[400px]:flex absolute -left-[10px] top-0 bottom-0 w-2 z-20"
             />
             <TiledSpriteOverlay
               id="side_trim_tile"
@@ -304,7 +317,7 @@ export function TowerExteriorView({
               axis="y"
               count={13}
               flipX
-              className="hidden min-[386px]:flex absolute -right-[10px] top-0 bottom-0 w-2 z-20"
+              className="hidden min-[400px]:flex absolute -right-[10px] top-0 bottom-0 w-2 z-20"
             />
             {floors.map(([leftId, rightId], floorIdx) => (
               <div key={leftId} className="grid grid-cols-2 gap-[2px] bg-[#1C1917]">
@@ -495,8 +508,8 @@ export function TowerExteriorView({
       </div>
 
       {/* Compact Sidewalk Strip */}
-      <footer className="relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] px-3 py-2.5 shrink-0">
-        <div className="flex items-center justify-between gap-2 max-w-[392px] mx-auto">
+      <footer className="relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] px-[5px] py-2.5 shrink-0">
+        <div className="flex items-center justify-between gap-2 w-full max-w-[380px] mx-auto">
           <div className="flex items-center gap-1.5 min-w-0">
             {/* Pixel shrub (32×24px at 2×) */}
             <SpriteSlot

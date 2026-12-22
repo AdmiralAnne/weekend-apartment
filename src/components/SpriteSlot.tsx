@@ -113,21 +113,24 @@ export function SpriteSlot({
 }
 
 /**
- * Renders 4 side-by-side 2× native (128×24px for 64×12) string-lights strip tiles
- * clipped cleanly inside an overflow-hidden row, animating both strip frames in sync.
+ * Renders 3 side-by-side 2× native (128×24px for 64×12) string-lights strip tiles
+ * overlapped by 2px on Tiles 2 and 3 (128 + 126 + 126 = 380px total, uniform 2px posts)
+ * inside an overflow-hidden row, animating both strip frames in sync.
  * Falls back cleanly to procedural lights if disabled or unreadable.
  */
 export function StringLightsStrip({
   fallback,
-  tiles = 4,
+  tiles = 3,
   tileWidth = 128,
   tileHeight = 24,
+  overlapPx = 2,
   className = 'items-end',
 }: {
   fallback: ReactNode;
   tiles?: number;
   tileWidth?: number;
   tileHeight?: number;
+  overlapPx?: number;
   className?: string;
 }) {
   const entry: SpriteEntry = SPRITE_MANIFEST.string_lights;
@@ -160,14 +163,18 @@ export function StringLightsStrip({
 
   return (
     <div
-      className={`absolute inset-0 overflow-hidden flex flex-nowrap pointer-events-none ${className}`}
+      className={`absolute left-0 right-0 top-0 bottom-0 overflow-hidden flex flex-nowrap pointer-events-none ${className}`}
       aria-hidden="true"
     >
       {Array.from({ length: tiles }).map((_, idx) => (
         <span
           key={idx}
           className="relative inline-block overflow-hidden shrink-0"
-          style={{ width: `${tileWidth}px`, height: `${tileHeight}px` }}
+          style={{
+            width: `${tileWidth}px`,
+            height: `${tileHeight}px`,
+            marginLeft: idx > 0 && overlapPx > 0 ? `${-overlapPx}px` : undefined,
+          }}
         >
           <img
             src={src}

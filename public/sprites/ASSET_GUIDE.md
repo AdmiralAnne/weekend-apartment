@@ -1,12 +1,12 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **50 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **51 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **14** slots
 - `room/` — **7** slots
-- `exterior/` — **8** slots
+- `exterior/` — **9** slots
 - `rooftop/` — **2** slots
 - `ui/` — **19** slots
-- **Enabled status:** `10` enabled (`enabled: true`, all in `pets/`) / `40` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `17` enabled (`enabled: true`) / `34` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -30,7 +30,7 @@
 
 - **`Wired (live)`** — actively rendered via `<SpriteSlot />` inside live app views (replaces the procedural fallback when enabled).
 - **`Overlay`** — layered over dynamic DOM/CSS elements with `fallback={null}`; listed areas must stay transparent so live colors, sky, text, or badges remain visible.
-- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 50 slots are referenced in live components.)*
+- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 51 slots are referenced in live components.)*
 
 ---
 
@@ -71,9 +71,9 @@
 
 ---
 
-## Exterior Facade (`exterior/`, 8 slots)
+## Exterior Facade (`exterior/`, 9 slots)
 
-> All 8 `exterior/` slots ship at `enabled: false` until you drop in matching PNGs. All integer scales below render crisply with `image-rendering: pixelated` and zero horizontal scrollbars on `390×844` mobile and `≥416px` desktop.
+> All `exterior/` slots ship at `enabled: false` (except `parapet_cornice`, currently `enabled: true`) until you drop in matching PNGs. All integer scales below render crisply with `image-rendering: pixelated` and zero horizontal scrollbars on `390×844` mobile and `≥416px` desktop.
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Rendered Size (Scale) | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
@@ -82,9 +82,10 @@
 | `envelope_badge` | `exterior/envelope_badge.png` | `14×10` | 1 | `14×10` | — | `14×10px` (`1×`) | `Wired (live)` — `<PixelEnvelope size={14} />` in `TowerExteriorView.tsx` unread pill (also fallback in `RoomInteriorView.tsx` & `SheetsAndModals.tsx`). | Unread private-mail pixel envelope badge. |
 | `knock_bubble` | `exterior/knock_bubble.png` | `16×14` | 1 | `16×14` | — | `16×14px` (`1×`) | `Overlay` — `TowerExteriorView.tsx` (`fallback={null}`, inside `max-w-[126px]` alert pill). | Optional knock bubble emblem next to owner knock alert. |
 | `sidewalk_shrub` | `exterior/sidewalk_shrub.png` | `16×12` | 1 | `16×12` | — | `32×24px` (`2×`) | `Wired (live)` — `TowerExteriorView.tsx` in sidewalk footer. | Potted shrub along the tower sidewalk footer. |
-| `parapet_cornice` | `exterior/parapet_cornice.png` | `20×4` | 1 | `20×4` | — | `10×` tiles of `40×8px` (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` (`axis="x"`, clipped; fallback keeps CSS striped cornice). | Seamless horizontal repeating parapet cornice strip. |
+| `parapet_cornice` | `exterior/parapet_cornice.png` | `20×4` | 1 | `20×4` | — | `10×` tiles of `40×8px` (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` (`axis="x"`, clipped across `376px` inner cornice inside the `380px` outer facade; fallback keeps CSS striped cornice). | Seamless horizontal repeating parapet cornice strip. |
+| `parapet_snow` | `exterior/parapet_snow.png` | `94×6` | 1 | `94×6` | — | `2×` tiles of `188×12px` (`2×`, `376px` inner width) | `Tiled Overlay` — `TowerExteriorView.tsx` (`SNOW` mode only, `left-0 right-0 top-0 h-3 z-[15]`, above `parapet_cornice` and behind `string_lights` / header text; currently `enabled: false`, `fallback={null}`). | Optional SNOW-only roof cap overlay; rows `y=0..3` cover the `8px` cornice and rows `y=4..5` drape `4px` over the top tan rim. |
 | `unit_wall_tile` | `exterior/unit_wall_tile.png` | `16×16` | 1 | `16×16` | — | `32×32px` repeat (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` (`axis="both"`, `inset-x-0 top-2.5 bottom-3 z-0` behind trim/window/pet). | Seamless transparent wall grain / subtle brick overlay over tenant swatches. |
-| `side_trim_tile` | `exterior/side_trim_tile.png` | `4×16` | 1 | `4×16` | — | `13×` tiles of `8×32px` (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` outer left/right edges (`-left-[10px]` / `-right-[10px] flipX`, `hidden min-[386px]:flex`). | Seamless vertical masonry/quoin edge trim; right edge auto-mirrors horizontally. |
+| `side_trim_tile` | `exterior/side_trim_tile.png` | `4×16` | 1 | `4×16` | — | `13×` tiles of `8×32px` (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` outer left/right edges (`-left-[10px]` / `-right-[10px] flipX`, `hidden min-[400px]:flex`). | Seamless vertical masonry/quoin edge trim; right edge auto-mirrors horizontally. |
 
 > **Tips for `unit_wall_tile` (preserves tenant swatches):** draw on a **transparent** `16×16` canvas using only subtle dark/light pixel strokes (e.g., `#1C1917` or `#FFFFFF` at `10%–22%` opacity for faint brick/stucco mortar lines). Avoid opaque solid fills so each unit's chosen cream, sage, terracotta, or midnight swatch color stays crisp and legible.
 
@@ -95,7 +96,7 @@
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Rendered Size (Scale) | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | `rooftop_plant` | `rooftop/rooftop_plant.png` | `16×16` | 1 | `16×16` | — | `32×32px` (`2×`) | `Wired (live)` — `TowerExteriorView.tsx` on Rooftop terrace header. | Terrace potted plant on the exterior Rooftop header. |
-| `string_lights` | `rooftop/string_lights.png` | `64×12` | 2 | `128×12` | `1.2` (`833 ms`) | `4×` tiles of `128×24px` (`2×`) | `Wired (live)` — `<StringLightsStrip />` in `TowerExteriorView.tsx` & `RooftopView.tsx` (clipped, frames synced). | Seamless repeating rooftop string-lights garland; keep wire/bulbs on transparent background. |
+| `string_lights` | `rooftop/string_lights.png` | `64×12` | 2 | `128×12` | `1.2` (`833 ms`) | `3×` tiles of `128×24px` (`2×`, `-2px` overlap) | `Wired (live)` — `<StringLightsStrip />` in `TowerExteriorView.tsx` & `RooftopView.tsx` (flush across `380px` outer width, clipped, frames synced). | 3× 128×24px tiles overlapped -2px (380px total, uniform 2px posts, synced 2-frame strip). |
 
 ---
 

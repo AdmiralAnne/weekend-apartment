@@ -251,11 +251,19 @@ export const SPRITE_MANIFEST = {
   },
   parapet_cornice: {
     path: 'exterior/parapet_cornice.png',
-    enabled: false,
-    width: 20,
+    enabled: true,
+    width: 94,
     height: 4,
     frames: 1,
     note: 'Tileable horizontal parapet cornice strip (40×8px at 2×, 10 tiles clipped).',
+  },
+  parapet_snow: {
+    path: 'exterior/parapet_snow.png',
+    enabled: false,
+    width: 94,
+    height: 6,
+    frames: 1,
+    note: 'Optional SNOW-only roof cap overlay (2× 188×12px tiles = 376px width; covers cornice + 4px drip onto top bar edge).',
   },
   unit_wall_tile: {
     path: 'exterior/unit_wall_tile.png',
@@ -277,7 +285,7 @@ export const SPRITE_MANIFEST = {
   // === ROOFTOP (2) ===
   rooftop_plant: {
     path: 'rooftop/rooftop_plant.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 1,
@@ -285,12 +293,12 @@ export const SPRITE_MANIFEST = {
   },
   string_lights: {
     path: 'rooftop/string_lights.png',
-    enabled: false,
+    enabled: true,
     width: 64,
     height: 12,
     frames: 2,
     fps: 1.2,
-    note: 'Repeating rooftop string-lights strip (4× 128×24px tiles at 2×, synced frames).',
+    note: '3× 128×24px tiles overlapped -2px (380px total, uniform 2px posts, synced 2-frame strip).',
   },
 
   // === UI ICONS (19) ===
