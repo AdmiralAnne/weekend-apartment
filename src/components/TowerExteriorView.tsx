@@ -44,6 +44,7 @@ interface TowerExteriorViewProps {
 }
 
 let warnedWindowSprite = false;
+let warnedWindowSnowSprite = false;
 
 function ExteriorUnitWindow({
   windowBg,
@@ -55,7 +56,9 @@ function ExteriorUnitWindow({
   isSnow: boolean;
 }) {
   const entry = SPRITE_MANIFEST.window_closed;
+  const snowEntry = SPRITE_MANIFEST.window_snow;
   const [imgFailed, setImgFailed] = useState(false);
+  const [snowImgFailed, setSnowImgFailed] = useState(false);
   const useCustom = entry.enabled && !imgFailed;
 
   if (!useCustom) {
@@ -66,9 +69,6 @@ function ExteriorUnitWindow({
       >
         <div className="absolute inset-y-0 left-1/2 w-[1px] bg-[#1C1917]/60" />
         <div className="absolute inset-x-0 top-1/2 h-[1px] bg-[#1C1917]/60" />
-        {isSnow && (
-          <div className="absolute inset-x-0 bottom-0 h-[4px] bg-[#FFFDF7]" />
-        )}
       </div>
     );
   }
@@ -76,6 +76,8 @@ function ExteriorUnitWindow({
   const renderW = entry.width * 2;
   const renderH = entry.height * 2;
   const src = getSpriteUrl(entry.path);
+  const showSnowOverlay = isSnow && entry.enabled && snowEntry.enabled && !snowImgFailed;
+  const snowSrc = getSpriteUrl(snowEntry.path);
 
   return (
     <div
@@ -115,6 +117,26 @@ function ExteriorUnitWindow({
           imageRendering: 'pixelated',
         }}
       />
+      {showSnowOverlay && (
+        <img
+          src={snowSrc}
+          alt=""
+          draggable={false}
+          width={renderW}
+          height={renderH}
+          onError={() => {
+            if (!warnedWindowSnowSprite) {
+              warnedWindowSnowSprite = true;
+              console.warn(
+                `[SpriteSlot] Missing or unreadable custom sprite "window_snow" at ${snowSrc}. Hiding snow overlay.`
+              );
+            }
+            setSnowImgFailed(true);
+          }}
+          className="absolute inset-0 w-full h-full pointer-events-none pixel-art select-none"
+          style={{ imageRendering: 'pixelated' }}
+        />
+      )}
     </div>
   );
 }
@@ -474,10 +496,6 @@ export function TowerExteriorView({
                         className="absolute inset-x-0 top-0 h-2.5 border-b border-[#1C1917]/50 z-[1]"
                         style={{ backgroundColor: unit.palette.accent }}
                       />
-                      {/* Slightly thicker snow eave on exterior units */}
-                      {isSnow && (
-                        <div className="absolute inset-x-0 top-0 h-[6px] bg-[#FFFDF7] border-b border-[#C5D8E8] z-10 pointer-events-none" />
-                      )}
                       {/* Floor baseboard */}
                       <div
                         className="absolute inset-x-0 bottom-0 h-3 border-t border-[#1C1917]/60 z-[1]"

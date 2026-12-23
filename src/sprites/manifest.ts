@@ -216,6 +216,14 @@ export const SPRITE_MANIFEST = {
     frames: 1,
     note: 'Optional overlay for each occupied unit mini window pane (36×32px at 2×).',
   },
+  window_snow: {
+    path: 'exterior/window_snow.png',
+    enabled: true,
+    width: 18,
+    height: 16,
+    frames: 1,
+    note: 'Optional SNOW-only overlay matching window_closed (36×32px at 2×, anchored flush at inset-0).',
+  },
   mailbox_flag: {
     path: 'exterior/mailbox_flag.png',
     enabled: false,

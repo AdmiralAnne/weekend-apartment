@@ -28,7 +28,13 @@ import {
   stopRain,
   triggerStormThunder,
 } from './lib/sound';
-import { getLofiVolume, setLofiVolume, startVibeTrack, stopVibeTrack } from './lib/lofi';
+import {
+  getCurrentVibeTrack,
+  getLofiVolume,
+  setLofiVolume,
+  startVibeTrack,
+  stopVibeTrack,
+} from './lib/lofi';
 import { usePWAInstall } from './lib/usePWAInstall';
 import {
   clearSavedTowerUnit,
@@ -134,6 +140,9 @@ function isSpriteSheetMode(): boolean {
 
 const ATMOSPHERE_CYCLE: AtmosphereMode[] = ['DAY', 'DUSK', 'NIGHT', 'RAIN', 'SNOW', 'STORM'];
 
+const getInitialAtmosphere = (): AtmosphereMode =>
+  new Date().getMonth() === 11 ? 'SNOW' : 'DAY';
+
 function TinyWalkUpApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -173,7 +182,7 @@ function TinyWalkUpApp() {
   });
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
-  const [atmosphere, setAtmosphere] = useState<AtmosphereMode>('DAY');
+  const [atmosphere, setAtmosphere] = useState<AtmosphereMode>(getInitialAtmosphere);
   const [stormStrike, setStormStrike] = useState<StormStrike | null>(null);
   const [muted, setMutedState] = useState<boolean>(() => getMuted());
   const mutedRef = useRef(muted);
@@ -288,7 +297,8 @@ function TinyWalkUpApp() {
       stopActiveThunder();
     };
   }, [atmosphere]);
-  const [lofiPlaying, setLofiPlaying] = useState(false);
+  const [playingTrackId, setPlayingTrackId] = useState<VibeTrackId | null>(null);
+  const lofiPlaying = playingTrackId !== null && playingTrackId !== 'none';
   const [seenKnocksVersion, setSeenKnocksVersion] = useState(0);
   const [knockWiggle, setKnockWiggle] = useState(false);
   const [knockBusy, setKnockBusy] = useState(false);
@@ -308,6 +318,7 @@ function TinyWalkUpApp() {
   const uidRef = useRef<string | null>(null);
   const pendingActionRef = useRef<PendingAction | null>(null);
   const popFetchTokenRef = useRef(0);
+  const openFrontDoorOnEnterRef = useRef(false);
 
   towerRef.current = tower;
   unitsRef.current = units;
@@ -315,7 +326,8 @@ function TinyWalkUpApp() {
   pendingActionRef.current = pendingAction;
 
   const resetToHomeState = useCallback(() => {
-    setLofiPlaying(false);
+    openFrontDoorOnEnterRef.current = false;
+    setPlayingTrackId(null);
     stopVibeTrack();
     setTower(null);
     setActiveUnitId(null);
@@ -336,8 +348,7 @@ function TinyWalkUpApp() {
   }, []);
 
   const resetToTowerState = useCallback(() => {
-    setLofiPlaying(false);
-    stopVibeTrack();
+    openFrontDoorOnEnterRef.current = false;
     setActiveUnitId(null);
     setActiveHotspot(null);
     setCustomizeTab(null);
@@ -353,8 +364,7 @@ function TinyWalkUpApp() {
   }, []);
 
   const resetToRooftopState = useCallback(() => {
-    setLofiPlaying(false);
-    stopVibeTrack();
+    openFrontDoorOnEnterRef.current = false;
     setActiveUnitId(null);
     setActiveHotspot(null);
     setCustomizeTab(null);
@@ -1024,16 +1034,25 @@ function TinyWalkUpApp() {
     }
   }, [towerCode, uid, inboxNotes, myUnitId, showToast]);
 
-  // Keep built-in lo-fi audio synced with view, mute, and active room's vibe track
-  const activeVibeTrackId = resolveVibeTrackId(activeUnit?.vibeTrackId);
-
+  // Keep lifted lo-fi audio playing across Room <-> Tower <-> Rooftop without duplicate loops
   useEffect(() => {
-    if (view !== 'room' || muted || !lofiPlaying || activeVibeTrackId === 'none') {
+    if (muted || !playingTrackId || playingTrackId === 'none') {
       stopVibeTrack();
       return;
     }
-    startVibeTrack(activeVibeTrackId);
-  }, [view, muted, lofiPlaying, activeVibeTrackId]);
+    if (getCurrentVibeTrack() === playingTrackId) {
+      return;
+    }
+    startVibeTrack(playingTrackId);
+  }, [muted, playingTrackId]);
+
+  // One-time auto-open of the pre-existing FRONT DOOR modal when jumping via VISIT [UNIT]
+  useEffect(() => {
+    if (openFrontDoorOnEnterRef.current && view === 'room' && activeUnitId) {
+      openFrontDoorOnEnterRef.current = false;
+      setActiveHotspot('door');
+    }
+  }, [view, activeUnitId]);
 
   const isHost = Boolean(tower && uid && tower.hostUid === uid);
   const isOwnerOfActive = Boolean(activeUnit && uid && activeUnit.ownerUid === uid);
@@ -1354,25 +1373,25 @@ function TinyWalkUpApp() {
 
   function handleToggleLofi() {
     ensureAudioUnlocked();
-    if (!activeUnit) return;
-    const trackId = resolveVibeTrackId(activeUnit.vibeTrackId);
-    if (trackId === 'none') {
-      setLofiPlaying(false);
+    if (lofiPlaying) {
+      setPlayingTrackId(null);
       stopVibeTrack();
       return;
     }
-    if (lofiPlaying) {
-      setLofiPlaying(false);
+    if (!activeUnit) return;
+    const trackId = resolveVibeTrackId(activeUnit.vibeTrackId);
+    if (trackId === 'none') {
+      setPlayingTrackId(null);
       stopVibeTrack();
-    } else {
-      if (muted) {
-        setMutedState(false);
-        persistMuted(false);
-        setWeatherAmbience(atmosphere);
-      }
-      setLofiPlaying(true);
-      startVibeTrack(trackId);
+      return;
     }
+    if (muted) {
+      setMutedState(false);
+      persistMuted(false);
+      setWeatherAmbience(atmosphere);
+    }
+    setPlayingTrackId(trackId);
+    startVibeTrack(trackId);
   }
 
   function handleChangeLofiVolume(pct: number) {
@@ -1433,6 +1452,7 @@ function TinyWalkUpApp() {
 
   function handleVisitUnit(unit: Unit) {
     playBlip(560, 0.045);
+    openFrontDoorOnEnterRef.current = false;
     setActiveUnitId(unit.unitId);
     setActiveHotspot(null);
     setCustomizeTab(null);
@@ -1445,6 +1465,38 @@ function TinyWalkUpApp() {
         towerCode: tower.code,
         unitId: unit.unitId,
         modal: null,
+        confirm: null,
+      });
+    }
+    setView('room');
+  }
+
+  function handleVisitSenderFromNote(targetUnit: Unit) {
+    playBlip(560, 0.045);
+    setCustomizeTab(null);
+    setRoomDraft(null);
+    setConfirmMoveOut(false);
+    setShowHostMenu(false);
+    setShowCollectRent(false);
+    setShowInstallModal(false);
+    setConfirmEvictUnitId(null);
+    setSlideDir(null);
+    openFrontDoorOnEnterRef.current = true;
+    setActiveHotspot(null);
+    setActiveUnitId(targetUnit.unitId);
+    if (tower) {
+      pushNav({
+        view: 'room',
+        towerCode: tower.code,
+        unitId: targetUnit.unitId,
+        modal: null,
+        confirm: null,
+      });
+      pushNav({
+        view: 'room',
+        towerCode: tower.code,
+        unitId: targetUnit.unitId,
+        modal: 'hotspot:door',
         confirm: null,
       });
     }
@@ -1864,6 +1916,7 @@ function TinyWalkUpApp() {
             knockBusy={knockBusy}
             knockWiggle={knockWiggle}
             lofiPlaying={lofiPlaying}
+            activeTrackId={playingTrackId}
             slideDir={slideDir}
             canGoUp={canGoUp}
             canGoDown={canGoDown}
@@ -1919,8 +1972,10 @@ function TinyWalkUpApp() {
         {/* Hotspot Modal */}
         {activeHotspot && activeUnit && tower && (
           <HotspotModal
+            key={`${activeUnit.unitId}-${activeHotspot}`}
             hotspot={activeHotspot}
             unit={activeUnit}
+            units={units}
             isOwner={isOwnerOfActive}
             atmosphere={atmosphere}
             inboxNotes={inboxNotes}
@@ -1930,11 +1985,12 @@ function TinyWalkUpApp() {
             lofiVolume={lofiVolume}
             onChangeLofiVolume={handleChangeLofiVolume}
             onToggleLofi={handleToggleLofi}
+            onVisitSender={handleVisitSenderFromNote}
             onSelectVibeTrack={async (trackId: VibeTrackId) => {
               await updateUnitVibeTrack(tower.code, activeUnit.unitId, trackId);
               playBlip(640, 0.05);
               if (trackId === 'none') {
-                setLofiPlaying(false);
+                setPlayingTrackId(null);
                 stopVibeTrack();
               } else {
                 ensureAudioUnlocked();
@@ -1943,7 +1999,7 @@ function TinyWalkUpApp() {
                   persistMuted(false);
                   setWeatherAmbience(atmosphere);
                 }
-                setLofiPlaying(true);
+                setPlayingTrackId(trackId);
                 startVibeTrack(trackId);
               }
               showToast('Saved!');

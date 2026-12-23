@@ -1,12 +1,12 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **51 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **52 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **14** slots
 - `room/` — **7** slots
-- `exterior/` — **9** slots
+- `exterior/` — **10** slots
 - `rooftop/` — **2** slots
 - `ui/` — **19** slots
-- **Enabled status:** `17` enabled (`enabled: true`) / `34` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `19` enabled (`enabled: true`) / `33` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -30,7 +30,7 @@
 
 - **`Wired (live)`** — actively rendered via `<SpriteSlot />` inside live app views (replaces the procedural fallback when enabled).
 - **`Overlay`** — layered over dynamic DOM/CSS elements with `fallback={null}`; listed areas must stay transparent so live colors, sky, text, or badges remain visible.
-- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 51 slots are referenced in live components.)*
+- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 52 slots are referenced in live components.)*
 
 ---
 
@@ -71,13 +71,14 @@
 
 ---
 
-## Exterior Facade (`exterior/`, 9 slots)
+## Exterior Facade (`exterior/`, 10 slots)
 
-> All `exterior/` slots ship at `enabled: false` (except `parapet_cornice`, currently `enabled: true`) until you drop in matching PNGs. All integer scales below render crisply with `image-rendering: pixelated` and zero horizontal scrollbars on `390×844` mobile and `≥416px` desktop.
+> All `exterior/` slots ship at `enabled: false` (except enabled sprites in `src/sprites/manifest.ts`) until you drop in matching PNGs. All integer scales below render crisply with `image-rendering: pixelated` and zero horizontal scrollbars on `390×844` mobile and `≥416px` desktop.
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Rendered Size (Scale) | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
-| `window_closed` | `exterior/window_closed.png` | `18×16` | 1 | `18×16` | — | `36×32px` (`2×`) | `Overlay` — `TowerExteriorView.tsx` (`-top-[2px] -left-[2px]`, `fallback={null}`) over occupied mini window outer box incl. `2px` border. | Keep panes transparent/translucent so sky & lamp glow show through. |
+| `window_closed` | `exterior/window_closed.png` | `18×16` | 1 | `18×16` | — | `36×32px` (`2×`) | `Overlay` — `TowerExteriorView.tsx` (borderless `36×32px` `content-box`, `inset-[2px]` glow fill). | Keep panes transparent/translucent so sky & lamp glow show through. |
+| `window_snow` | `exterior/window_snow.png` | `18×16` | 1 | `18×16` | — | `36×32px` (`2×`) | `Overlay` — `TowerExteriorView.tsx` (`SNOW` mode only, flush `inset-0` directly above `window_closed`; requires `window_closed.enabled` + `window_snow.enabled`, currently `enabled: false`, `onError` → `null`). | Optional SNOW-only snow overlay matching `window_closed`; keep panes transparent for glow underneath. |
 | `mailbox_flag` | `exterior/mailbox_flag.png` | `12×12` | 2 | `24×12` | `2` (`500 ms`) | `12×12px` (`1×`) | `Overlay` — `TowerExteriorView.tsx` (`fallback={null}`) beside unread envelope pill on tenant's own unit. | Tiny mailbox flag accent next to unread badges. |
 | `envelope_badge` | `exterior/envelope_badge.png` | `14×10` | 1 | `14×10` | — | `14×10px` (`1×`) | `Wired (live)` — `<PixelEnvelope size={14} />` in `TowerExteriorView.tsx` unread pill (also fallback in `RoomInteriorView.tsx` & `SheetsAndModals.tsx`). | Unread private-mail pixel envelope badge. |
 | `knock_bubble` | `exterior/knock_bubble.png` | `16×14` | 1 | `16×14` | — | `16×14px` (`1×`) | `Overlay` — `TowerExteriorView.tsx` (`fallback={null}`, inside `max-w-[126px]` alert pill). | Optional knock bubble emblem next to owner knock alert. |

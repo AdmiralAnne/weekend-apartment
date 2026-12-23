@@ -480,6 +480,7 @@ const RENT_CATEGORIES: RentCategory[] = ['movie', 'book', 'game', 'music'];
 export function HotspotModal({
   hotspot,
   unit,
+  units,
   isOwner,
   atmosphere,
   inboxNotes,
@@ -495,6 +496,7 @@ export function HotspotModal({
   onPayRent,
   onMarkRead,
   onDeleteNote,
+  onVisitSender,
   onSaveGames,
   onSaveShelf,
   onSaveStatus,
@@ -503,6 +505,7 @@ export function HotspotModal({
 }: {
   hotspot: HotspotId;
   unit: Unit;
+  units?: Unit[];
   isOwner: boolean;
   atmosphere: AtmosphereMode;
   inboxNotes: PrivateNote[];
@@ -518,6 +521,7 @@ export function HotspotModal({
   onPayRent?: (noteId: string, category: RentCategory, answer: string) => Promise<void>;
   onMarkRead: (note: PrivateNote) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
+  onVisitSender?: (unit: Unit) => void;
   onSaveGames: (games: GameItem[]) => Promise<void>;
   onSaveShelf: (shelf: ShelfItem[]) => Promise<void>;
   onSaveStatus: (status: string) => Promise<void>;
@@ -1573,6 +1577,25 @@ export function HotspotModal({
                       const payErr = rentPayError[note.id];
                       const paying = rentPayingId === note.id;
 
+                      let senderUnit: Unit | null = null;
+                      if (!isRent && units && onVisitSender) {
+                        const byUid = units.find(
+                          (u) => u.occupied && u.ownerUid === note.authorUid
+                        );
+                        if (byUid) {
+                          senderUnit = byUid;
+                        } else if (note.authorName.trim()) {
+                          const targetName = note.authorName.trim().toLowerCase();
+                          senderUnit =
+                            units.find(
+                              (u) => u.occupied && u.ownerName.trim().toLowerCase() === targetName
+                            ) || null;
+                        }
+                        if (senderUnit && senderUnit.unitId === unit.unitId) {
+                          senderUnit = null;
+                        }
+                      }
+
                       return (
                         <div
                           key={note.id}
@@ -1697,7 +1720,7 @@ export function HotspotModal({
                           )}
 
                           {!isRentDue && (
-                            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#1C1917]/20">
+                            <div className="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-[#1C1917]/20">
                               {!isRent ? (
                                 <button
                                   type="button"
@@ -1709,14 +1732,25 @@ export function HotspotModal({
                               ) : (
                                 <span className="font-pixel text-[9px] text-[#3F6340]">RECEIPT</span>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => onDeleteNote(note.id)}
-                                aria-label="Delete note"
-                                className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[40px] min-h-[40px] flex items-center justify-center"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {senderUnit && onVisitSender && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onVisitSender(senderUnit!)}
+                                    className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[9px] px-2 min-h-[38px] whitespace-nowrap inline-flex items-center"
+                                  >
+                                    VISIT {senderUnit.unitId} →
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteNote(note.id)}
+                                  aria-label="Delete note"
+                                  className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[40px] min-h-[40px] flex items-center justify-center"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
                             </div>
                           )}
                         </div>

@@ -28,6 +28,7 @@ import {
   type RoomPalette,
   type StormStrike,
   type Unit,
+  type VibeTrackId,
 } from '../lib/types';
 import { WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
 import { getRoomWeatherTint, PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
@@ -46,6 +47,7 @@ interface RoomInteriorViewProps {
   knockBusy: boolean;
   knockWiggle: boolean;
   lofiPlaying: boolean;
+  activeTrackId?: VibeTrackId | null;
   slideDir: 'up' | 'down' | null;
   canGoUp: boolean;
   canGoDown: boolean;
@@ -94,6 +96,7 @@ export function RoomInteriorView({
   knockBusy,
   knockWiggle,
   lofiPlaying,
+  activeTrackId = null,
   slideDir,
   canGoUp,
   canGoDown,
@@ -112,7 +115,10 @@ export function RoomInteriorView({
   const accentDark = mixHex(palette.accent, '#1C1917', 0.22);
   const weatherTint = getRoomWeatherTint(atmosphere);
   const playingGame = unit.games.find((g) => g.playing) || unit.games[0];
-  const vibeTrackId = resolveVibeTrackId(unit.vibeTrackId);
+  const vibeTrackId =
+    lofiPlaying && activeTrackId && activeTrackId !== 'none'
+      ? activeTrackId
+      : resolveVibeTrackId(unit.vibeTrackId);
   const vibeTrack = VIBE_TRACKS.find((t) => t.id === vibeTrackId) ?? VIBE_TRACKS[0];
   const isQuiet = vibeTrackId === 'none';
 
@@ -828,7 +834,7 @@ export function RoomInteriorView({
           {/* Play / Pause button */}
           <button
             type="button"
-            disabled={isQuiet}
+            disabled={isQuiet && !lofiPlaying}
             onClick={onToggleLofi}
             aria-label={lofiPlaying ? 'Pause lo-fi music' : 'Play lo-fi music'}
             className={`min-w-[38px] min-h-[38px] border-2 border-[#F6F1E3] flex items-center justify-center shrink-0 transition-transform active:translate-y-[1px] ${
