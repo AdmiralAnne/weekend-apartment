@@ -1,12 +1,12 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **52 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **53 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **14** slots
 - `room/` — **7** slots
 - `exterior/` — **10** slots
 - `rooftop/` — **2** slots
-- `ui/` — **19** slots
-- **Enabled status:** `19` enabled (`enabled: true`) / `33` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- `ui/` — **20** slots
+- **Enabled status:** `21` enabled (`enabled: true`) / `32` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -30,7 +30,7 @@
 
 - **`Wired (live)`** — actively rendered via `<SpriteSlot />` inside live app views (replaces the procedural fallback when enabled).
 - **`Overlay`** — layered over dynamic DOM/CSS elements with `fallback={null}`; listed areas must stay transparent so live colors, sky, text, or badges remain visible.
-- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 52 slots are referenced in live components.)*
+- **`Preview only`** — registered in `manifest.ts` / `?sprites=1` only, not yet rendered in live app views. *(Currently **0** slots are `Preview only`; all 53 slots are referenced in live components.)*
 
 ---
 
@@ -101,7 +101,7 @@
 
 ---
 
-## UI Icons (`ui/`, 19 slots)
+## UI Icons (`ui/`, 20 slots)
 
 > **Weather Mapping (`WEATHER_TO_SPRITE_ID`):** `DAY` → `icon_weather_day`, `DUSK` → `icon_weather_dusk`, `NIGHT` → `icon_weather_night`, `RAIN` → `icon_weather_rain`, `SNOW` → `icon_weather_snow`, `STORM` → `icon_weather_storm`.
 
@@ -126,6 +126,7 @@
 | `icon_music` | `ui/icon_music.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` bottom Lo-Fi bar `CHANGE`/`VIBE` button (`14×14`). | Lo-Fi vibe picker button icon. |
 | `icon_elevator_up` | `ui/icon_elevator_up.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator UP arrow button icon. |
 | `icon_elevator_down` | `ui/icon_elevator_down.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator DOWN arrow button icon. |
+| `loading_icon` | `ui/loading_icon.png` | `16×16` | 4 | `64×16` | — | `Wired (live)` — `<LoadingSprite />` in `App.tsx` startup loader (`3×` = `48×48px`, `steps(4)` at `0.8s`/loop = `200ms`/frame, holds Frame 0 under `prefers-reduced-motion`, fallback: pulsing yellow square). | Animated startup loading spinner (`enabled: true`). |
 
 ---
 

@@ -22,6 +22,8 @@ import {
 } from '../lib/types';
 import { PetSprite, PixelEnvelope, PixelStar, SkyBackdrop } from './PixelArt';
 
+export const WAITLIST_PROMPT = 'NO VACANCIES · WAITLIST';
+
 /* ---------- Display Name Sheet ---------- */
 export function DisplayNameSheet({
   actionLabel,
@@ -1572,13 +1574,14 @@ export function HotspotModal({
                       const isRent = note.kind === 'rent';
                       const isRentDue = isRent && note.rentStatus !== 'paid';
                       const isRentPaid = isRent && note.rentStatus === 'paid';
+                      const isWaitlist = !isRent && note.prompt === WAITLIST_PROMPT;
                       const draftCat = rentDraftCat[note.id] || 'movie';
                       const draftAns = rentDraftAns[note.id] || '';
                       const payErr = rentPayError[note.id];
                       const paying = rentPayingId === note.id;
 
                       let senderUnit: Unit | null = null;
-                      if (!isRent && units && onVisitSender) {
+                      if (!isRent && !isWaitlist && units && onVisitSender) {
                         const byUid = units.find(
                           (u) => u.occupied && u.ownerUid === note.authorUid
                         );
@@ -1604,6 +1607,10 @@ export function HotspotModal({
                               ? 'bg-[#FBE7CF] border-[#1C1917]'
                               : isRentPaid
                               ? 'bg-[#EDF4E7]'
+                              : isWaitlist
+                              ? note.isRead
+                                ? 'bg-[#F5F2EB]'
+                                : 'bg-[#EAE6DC]'
                               : note.isRead
                               ? 'bg-[#FFFDF7]'
                               : 'bg-[#FAF0CA]'
@@ -1621,21 +1628,30 @@ export function HotspotModal({
                                   PAID ✓
                                 </span>
                               )}
+                              {isWaitlist && (
+                                <span className="font-pixel text-[8px] bg-[#D8D3C8] text-[#1C1917] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
+                                  NO VACANCIES · WAITLIST
+                                </span>
+                              )}
                               {!isRent && !note.isRead && (
                                 <span className="w-2.5 h-2.5 bg-[#D9534F] border border-[#1C1917] shrink-0" title="Unread" />
                               )}
-                              <span className="font-bold text-[14px] truncate">{note.authorName}</span>
+                              {!isWaitlist && (
+                                <span className="font-bold text-[14px] truncate">{note.authorName}</span>
+                              )}
                             </div>
                             <span className="text-[11px] text-[#5C554F] shrink-0 whitespace-nowrap pt-0.5">
                               {formatMessageTimestamp(note.createdAt)}
                             </span>
                           </div>
 
-                          {!isRent && note.prompt && (
+                          {!isRent && !isWaitlist && note.prompt && (
                             <p className="text-[13px] italic text-[#5C554F] mb-1">{note.prompt}</p>
                           )}
 
-                          <p className="text-[15px] leading-snug mb-2 break-words">{note.body}</p>
+                          <p className={`text-[15px] leading-snug mb-2 break-words ${isWaitlist ? 'font-bold' : ''}`}>
+                            {note.body}
+                          </p>
 
                           {isRentDue && (
                             <form
@@ -1839,4 +1855,116 @@ function isLightHex(hex: string): boolean {
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.56;
+}
+
+/* ---------- No Vacancies Waitlist Modal ---------- */
+export function WaitlistModal({
+  onSubmit,
+  onClose,
+}: {
+  onSubmit: (name: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const trimmed = name.trim().slice(0, 40);
+    if (trimmed.length < 2) {
+      setError('Please enter your name (at least 2 characters).');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onSubmit(trimmed);
+      playPaperSlide();
+      setDone(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not join waitlist right now.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-40 bg-[#1C1917]/65 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="No Vacancies Waitlist"
+    >
+      <div className="bg-[#F6F1E3] zine-card w-full max-w-[360px] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#D8D3C8] border-b-2 border-[#1C1917]">
+          <h2 className="font-pixel text-[11px] text-[#1C1917]">NO VACANCIES</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[34px] min-h-[34px] flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 flex flex-col gap-3">
+          {done ? (
+            <>
+              <p className="text-[14px] leading-snug text-[#2F2924]">
+                You&apos;re on the list! Thanks — I&apos;ll reach out soon.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="zine-btn bg-[#FFE194] text-[#1C1917] font-pixel text-[11px] min-h-[44px] w-full"
+              >
+                DONE
+              </button>
+            </>
+          ) : (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+              <p className="text-[14px] leading-snug text-[#3E3934]">
+                We&apos;re all full right now! Leave your name below and I&apos;ll reach out when a new apartment opens up.
+              </p>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-pixel text-[9px] text-[#5C554F]">YOUR NAME</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Your name"
+                  className="zine-input w-full px-3 py-2 text-[15px] min-h-[44px]"
+                />
+              </label>
+
+              {error && (
+                <p
+                  className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-2 whitespace-pre-wrap break-all overflow-x-auto"
+                  role="alert"
+                >
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[11px] min-h-[44px] w-full"
+              >
+                {submitting ? 'JOINING...' : 'JOIN WAITLIST'}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }

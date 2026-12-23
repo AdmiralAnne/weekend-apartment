@@ -101,9 +101,16 @@ import { TowerExteriorView } from './components/TowerExteriorView';
 import { RoomInteriorView } from './components/RoomInteriorView';
 import { RooftopView } from './components/RooftopView';
 import { CustomizeSheet, type RoomDraft } from './components/CustomizeSheet';
-import { DisplayNameSheet, HostMenuSheet, HotspotModal } from './components/SheetsAndModals';
+import {
+  DisplayNameSheet,
+  HostMenuSheet,
+  HotspotModal,
+  WAITLIST_PROMPT,
+  WaitlistModal,
+} from './components/SheetsAndModals';
 import { InstallModal } from './components/InstallModal';
 import { SpriteContactSheet } from './components/SpriteContactSheet';
+import { LoadingSprite } from './components/SpriteSlot';
 
 type ViewMode = 'loading' | 'landing' | 'tower' | 'room' | 'rooftop';
 
@@ -168,6 +175,7 @@ function TinyWalkUpApp() {
   const [showHostMenu, setShowHostMenu] = useState(false);
   const [showCollectRent, setShowCollectRent] = useState(false);
   const [showInstallModal, setShowInstallModal] = useState(false);
+  const [showWaitlistModal, setShowWaitlistModal] = useState(false);
   const [confirmEvictUnitId, setConfirmEvictUnitId] = useState<UnitId | null>(null);
   const [savedTowers, setSavedTowers] = useState<SavedTower[]>(() => loadSavedTowers());
   const [missingSavedTower, setMissingSavedTower] = useState<SavedTower | null>(null);
@@ -338,6 +346,7 @@ function TinyWalkUpApp() {
     setShowHostMenu(false);
     setShowCollectRent(false);
     setShowInstallModal(false);
+    setShowWaitlistModal(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
@@ -357,6 +366,7 @@ function TinyWalkUpApp() {
     setShowHostMenu(false);
     setShowCollectRent(false);
     setShowInstallModal(false);
+    setShowWaitlistModal(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
@@ -373,6 +383,7 @@ function TinyWalkUpApp() {
     setShowHostMenu(false);
     setShowCollectRent(false);
     setShowInstallModal(false);
+    setShowWaitlistModal(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
@@ -590,6 +601,8 @@ function TinyWalkUpApp() {
         resetToTowerState();
         if (navState.modal === 'install') {
           setShowInstallModal(true);
+        } else if (navState.modal === 'waitlist') {
+          setShowWaitlistModal(true);
         } else if (navState.modal === 'host') {
           setShowHostMenu(true);
           setShowCollectRent(navState.confirm === 'collectRent');
@@ -1429,6 +1442,52 @@ function TinyWalkUpApp() {
     });
   }
 
+  function handleOpenWaitlist() {
+    playBlip(540, 0.045);
+    setShowWaitlistModal(true);
+    if (tower) {
+      pushNav({
+        view: 'tower',
+        towerCode: tower.code,
+        unitId: null,
+        modal: 'waitlist',
+        confirm: null,
+      });
+    }
+  }
+
+  function handleCloseWaitlist() {
+    popNavSteps(1, () => {
+      if (tower) {
+        replaceNav({ view: 'tower', towerCode: tower.code, unitId: null, modal: null, confirm: null });
+      }
+      setShowWaitlistModal(false);
+    });
+  }
+
+  async function handleSubmitWaitlist(name: string) {
+    if (!tower || !uid) {
+      throw new Error('Still connecting — please try again in a moment.');
+    }
+    const hostUnit = units.find((u) => u.occupied && u.ownerUid === tower.hostUid) || null;
+    if (!hostUnit) {
+      throw new Error("This building's host doesn't have an apartment inbox open yet.");
+    }
+    if (hostUnit.ownerUid === uid) {
+      throw new Error("You're the host — waitlist signups from guests appear in your Inbox.");
+    }
+    const trimmed = name.trim().slice(0, 40);
+    await slipPrivateNote(tower.code, {
+      unitId: hostUnit.unitId,
+      recipientUid: hostUnit.ownerUid,
+      recipientName: hostUnit.ownerName,
+      authorUid: uid,
+      authorName: trimmed,
+      prompt: WAITLIST_PROMPT,
+      body: trimmed,
+    });
+  }
+
   function handleClaimUnit(unitId: UnitId) {
     if (myUnitId) {
       showToast(`You already live in ${myUnitId}.`);
@@ -1853,7 +1912,10 @@ function TinyWalkUpApp() {
       >
         {view === 'loading' && (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 bg-[#F6F1E3]">
-            <div className="w-10 h-10 border-4 border-[#1C1917] bg-[#FFE194] animate-pulse" />
+            <LoadingSprite
+              scale={3}
+              fallback={<div className="w-10 h-10 border-4 border-[#1C1917] bg-[#FFE194] animate-pulse" />}
+            />
             <p className="font-pixel text-[11px] tracking-wider">OPENING TOWER...</p>
           </div>
         )}
@@ -1898,6 +1960,7 @@ function TinyWalkUpApp() {
             onVisitUnit={handleVisitUnit}
             onClaimUnit={handleClaimUnit}
             onClaimNextOpen={handleClaimNextOpen}
+            onOpenWaitlist={handleOpenWaitlist}
             onGoHome={handleGoHome}
           />
         )}
@@ -2098,6 +2161,14 @@ function TinyWalkUpApp() {
             isIOS={pwa.isIOS}
             isInAppBrowser={pwa.isInAppBrowser}
             onClose={handleCloseInstall}
+          />
+        )}
+
+        {/* Full Tower Waitlist Modal */}
+        {showWaitlistModal && tower && (
+          <WaitlistModal
+            onSubmit={handleSubmitWaitlist}
+            onClose={handleCloseWaitlist}
           />
         )}
 

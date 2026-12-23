@@ -40,6 +40,7 @@ interface TowerExteriorViewProps {
   onVisitUnit: (unit: Unit) => void;
   onClaimUnit: (unitId: UnitId) => void;
   onClaimNextOpen: () => void;
+  onOpenWaitlist?: () => void;
   onGoHome: () => void;
 }
 
@@ -163,6 +164,7 @@ export function TowerExteriorView({
   onVisitUnit,
   onClaimUnit,
   onClaimNextOpen,
+  onOpenWaitlist,
   onGoHome,
 }: TowerExteriorViewProps) {
   const occupiedCount = units.filter((u) => u.occupied).length;
@@ -589,31 +591,35 @@ export function TowerExteriorView({
       </div>
 
       {/* Compact Sidewalk Strip */}
-      <footer className="relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] px-[5px] py-2.5 shrink-0">
-        <div className="flex items-center justify-between gap-2 w-full max-w-[380px] mx-auto">
-          <div className="flex items-center gap-1.5 min-w-0">
-            {/* Pixel shrub (32×24px at 2×) */}
-            <SpriteSlot
-              id="sidewalk_shrub"
-              width={32}
-              height={24}
-              fallback={
-                <svg className="pixel-art shrink-0" width="32" height="24" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
-                  <rect x="2" y="2" width="8" height="6" fill="#1C1917" />
-                  <rect x="1" y="4" width="10" height="4" fill="#1C1917" />
-                  <rect x="3" y="3" width="6" height="4" fill="#5A7D5B" />
-                  <rect x="2" y="5" width="8" height="2" fill="#466948" />
-                </svg>
-              }
-            />
-            <div className="min-w-0">
-              <p className="text-[13px] text-[#3E3934] truncate">
-                {myUnitId ? `Home: ${myUnitId}` : tower.subtitle || 'Pick a unit to move in'}
-              </p>
+      <footer
+        className={`relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] shrink-0 ${
+          myUnitId ? 'px-[5px] py-2.5' : ''
+        }`}
+      >
+        {myUnitId ? (
+          <div className="flex items-center justify-between gap-2 w-full max-w-[380px] mx-auto">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {/* Pixel shrub (32×24px at 2×) */}
+              <SpriteSlot
+                id="sidewalk_shrub"
+                width={32}
+                height={24}
+                fallback={
+                  <svg className="pixel-art shrink-0" width="32" height="24" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
+                    <rect x="2" y="2" width="8" height="6" fill="#1C1917" />
+                    <rect x="1" y="4" width="10" height="4" fill="#1C1917" />
+                    <rect x="3" y="3" width="6" height="4" fill="#5A7D5B" />
+                    <rect x="2" y="5" width="8" height="2" fill="#466948" />
+                  </svg>
+                }
+              />
+              <div className="min-w-0">
+                <p className="text-[13px] text-[#3E3934] truncate">
+                  {`Home: ${myUnitId}`}
+                </p>
+              </div>
             </div>
-          </div>
 
-          {myUnitId ? (
             <button
               type="button"
               onClick={() => {
@@ -624,18 +630,54 @@ export function TowerExteriorView({
             >
               MY ROOM ({myUnitId})
             </button>
-          ) : hasVacant ? (
-            <button
-              type="button"
-              onClick={onClaimNextOpen}
-              className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-3.5 min-h-[44px] whitespace-nowrap shrink-0"
-            >
-              CLAIM OPEN
-            </button>
-          ) : (
-            <span className="font-pixel text-[10px] text-[#5C554F] shrink-0">FULL (8/8)</span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3 p-3 w-full max-w-[380px] mx-auto box-border">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              {/* Pixel shrub (32×24px at 2×) */}
+              <SpriteSlot
+                id="sidewalk_shrub"
+                width={32}
+                height={24}
+                className="shrink-0"
+                fallback={
+                  <svg className="pixel-art shrink-0" width="32" height="24" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
+                    <rect x="2" y="2" width="8" height="6" fill="#1C1917" />
+                    <rect x="1" y="4" width="10" height="4" fill="#1C1917" />
+                    <rect x="3" y="3" width="6" height="4" fill="#5A7D5B" />
+                    <rect x="2" y="5" width="8" height="2" fill="#466948" />
+                  </svg>
+                }
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12.5px] leading-snug text-[#3E3934] break-words">
+                  {tower.subtitle || 'Pick a unit to move in'}
+                </p>
+                <p className="mt-1 font-pixel text-[10px] leading-none text-[#1C1917] opacity-65 tabular-nums">
+                  {hasVacant ? `${occupiedCount} / 8 OPEN` : 'FULL (8/8)'}
+                </p>
+              </div>
+            </div>
+
+            {hasVacant ? (
+              <button
+                type="button"
+                onClick={onClaimNextOpen}
+                className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[9px] shrink-0 w-[31%] min-w-[108px] max-w-[136px] min-h-[44px] px-2 py-2.5 text-center leading-tight whitespace-nowrap"
+              >
+                CLAIM OPEN
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenWaitlist}
+                className="zine-btn-sm bg-[#C9C4BA] text-[#2F2924] font-pixel text-[9px] shrink-0 w-[31%] min-w-[108px] max-w-[136px] min-h-[44px] px-2 py-2.5 text-center leading-tight whitespace-nowrap"
+              >
+                NO VACANCIES
+              </button>
+            )}
+          </div>
+        )}
       </footer>
     </div>
   );

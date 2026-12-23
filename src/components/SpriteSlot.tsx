@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { getSpriteUrl, SPRITE_MANIFEST, type SpriteEntry, type SpriteId } from '../sprites/manifest';
 
 const warnedSprites = new Set<string>();
@@ -36,16 +36,16 @@ export function SpriteSlot({
   const [failed, setFailed] = useState(false);
   const [internalFrame, setInternalFrame] = useState(0);
 
-  const shouldAnimate = entry.enabled && !failed && entry.frames === 2 && externalFrame === undefined;
+  const shouldAnimate = entry.enabled && !failed && entry.frames > 1 && externalFrame === undefined;
 
   useEffect(() => {
     if (!shouldAnimate) return;
     const ms = Math.max(200, Math.round(1000 / Math.max(0.4, entry.fps ?? 1.5)));
     const timer = window.setInterval(() => {
-      setInternalFrame((f) => (f === 0 ? 1 : 0));
+      setInternalFrame((f) => (f + 1) % entry.frames);
     }, ms);
     return () => window.clearInterval(timer);
-  }, [shouldAnimate, entry.fps]);
+  }, [shouldAnimate, entry.fps, entry.frames]);
 
   if (!entry.enabled || failed) {
     return <>{fallback}</>;
@@ -64,7 +64,7 @@ export function SpriteSlot({
     setFailed(true);
   };
 
-  if (entry.frames === 2) {
+  if (entry.frames > 1) {
     return (
       <span
         className={`relative inline-block overflow-hidden shrink-0 ${className}`}
@@ -83,10 +83,10 @@ export function SpriteSlot({
           onError={handleError}
           className="block max-w-none pixel-art select-none"
           style={{
-            width: `${renderW * 2}px`,
+            width: `${renderW * entry.frames}px`,
             height: `${renderH}px`,
             imageRendering: 'pixelated',
-            transform: `translateX(${activeFrame === 1 ? -renderW : 0}px)`,
+            transform: `translateX(${-activeFrame * renderW}px)`,
           }}
         />
       </span>
@@ -276,6 +276,70 @@ export function TiledSpriteOverlay({
           }}
         />
       ))}
+    </div>
+  );
+}
+
+/**
+ * CSS steps()-animated horizontal sprite-sheet loader for the startup screen.
+ * Scales integer 3× (48×48px viewport for 16×16 frames), pauses on Frame 0 under
+ * prefers-reduced-motion, and falls back to the plain square indicator if disabled or on error.
+ */
+export function LoadingSprite({
+  scale = 3,
+  durationSec,
+  reducedMotionFrame = 'first',
+  fallback,
+}: {
+  scale?: number;
+  durationSec?: number;
+  reducedMotionFrame?: 'first' | 'last';
+  fallback: ReactNode;
+}) {
+  const entry: SpriteEntry = SPRITE_MANIFEST.loading_icon;
+  const [failed, setFailed] = useState(false);
+
+  if (!entry.enabled || failed) {
+    return <>{fallback}</>;
+  }
+
+  const src = getSpriteUrl(entry.path);
+  const frameW = entry.width * scale;
+  const frameH = entry.height * scale;
+  const stripW = entry.width * entry.frames * scale;
+  const loopSec =
+    durationSec ??
+    (entry.fps && entry.fps > 0 ? Number((entry.frames / entry.fps).toFixed(3)) : 0.8);
+  const reducedX =
+    reducedMotionFrame === 'last' && entry.frames > 1
+      ? -(entry.width * (entry.frames - 1) * scale)
+      : 0;
+
+  const handleError = () => {
+    if (!warnedSprites.has('loading_icon')) {
+      warnedSprites.add('loading_icon');
+      console.warn(`[SpriteSlot] Missing or unreadable custom sprite "loading_icon" at ${src}. Falling back to procedural loader.`);
+    }
+    setFailed(true);
+  };
+
+  const animStyle = {
+    width: `${frameW}px`,
+    height: `${frameH}px`,
+    backgroundImage: `url("${src}")`,
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: '0px 0px',
+    backgroundSize: `${stripW}px ${frameH}px`,
+    imageRendering: 'pixelated' as const,
+    '--loading-strip-end': `-${stripW}px`,
+    '--loading-strip-dur': `${loopSec}s`,
+    '--loading-strip-frames': `${entry.frames}`,
+    '--loading-strip-reduced-x': `${reducedX}px`,
+  } as CSSProperties;
+
+  return (
+    <div className="pixel-art animate-loading-sprite shrink-0" style={animStyle} aria-hidden="true">
+      <img src={src} alt="" className="hidden" onError={handleError} />
     </div>
   );
 }

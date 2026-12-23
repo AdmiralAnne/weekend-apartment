@@ -4,6 +4,7 @@ import { playBlip } from '../lib/sound';
 import { normalizeTowerCode } from '../lib/towerService';
 import type { SavedTower } from '../lib/types';
 import { PixelTowerLogo, SkyBackdrop } from './PixelArt';
+import { LoadingSprite } from './SpriteSlot';
 
 interface LandingViewProps {
   initialCode?: string;
@@ -86,7 +87,7 @@ export function LandingView({
             playBlip(540, 0.05);
             onOpenInstall();
           }}
-          aria-label="Install Tiny Walk-Up"
+          aria-label="Install Tiny Apartments"
           className="fixed top-3 right-3 z-20 zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[9px] px-2.5 min-h-[36px] flex items-center gap-1.5 whitespace-nowrap"
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
@@ -97,12 +98,17 @@ export function LandingView({
       <div className="relative z-10 w-full max-w-[388px] bg-[#F6F1E3] zine-card p-4 sm:p-5 paper-grain my-auto">
         {/* Zine Masthead */}
         <div className="flex flex-col items-center text-center border-b-2 border-[#1C1917] pb-3.5 mb-4">
-          <PixelTowerLogo size={50} />
-          <h1 className="font-pixel text-[18px] tracking-wide mt-2.5 text-[#1C1917] leading-snug">
-            TINY WALK-UP
+          <LoadingSprite
+            scale={4}
+            durationSec={1.2}
+            reducedMotionFrame="last"
+            fallback={<PixelTowerLogo size={50} />}
+          />
+          <h1 className="font-pixel text-[17px] sm:text-[18px] tracking-wide mt-2.5 text-[#1C1917] leading-snug uppercase">
+            Tiny Apartments
           </h1>
-          <p className="text-[14px] text-[#4E4944] mt-1 leading-snug">
-            8 apartments, one rooftop, zero accounts.
+          <p className="text-[13.5px] sm:text-[14px] text-[#4E4944] mt-1.5 leading-snug max-w-[280px]">
+            For friends who can't live close to each other yet..
           </p>
         </div>
 
@@ -255,8 +261,8 @@ export function LandingView({
               JOIN BY CODE
             </button>
 
-            <p className="text-[13px] text-[#5C554F] text-center mt-1 leading-relaxed">
-              Have an invite link? Open it directly to peek outside before picking a name.
+            <p className="text-[12.5px] sm:text-[13px] text-[#5C554F] text-center mt-1 leading-relaxed">
+              Have an invite code? Join a pre-existing apartment or create one of your own!
             </p>
           </div>
         )}
@@ -368,11 +374,9 @@ export function LandingView({
             </div>
           </form>
         )}
-      </div>
-
-      {/* Tiny sidewalk strip */}
-      <div className="relative z-10 mt-4 text-[12px] font-pixel tracking-wider text-[#4E4944] text-center">
-        4 FLOORS · 1 ROOFTOP · PRIVATE MAIL
+        <p className="mt-4 pt-3 border-t border-[#1C1917]/15 font-pixel text-[8px] sm:text-[9px] tracking-wider text-[#6B625A] text-center uppercase leading-relaxed">
+          8 rooms · nosy neighbors · rent due weekly
+        </p>
       </div>
     </div>
   );

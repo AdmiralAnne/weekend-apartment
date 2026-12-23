@@ -11,9 +11,9 @@ export interface SpriteEntry {
   width: number;
   /** Single-frame height in native art pixels */
   height: number;
-  /** 1 for static PNG, 2 for horizontal strip (width * 2 x height) */
-  frames: 1 | 2;
-  /** Playback speed in frames per second for 2-frame strips */
+  /** 1 for static PNG, 2+ for horizontal strip (width * frames x height) */
+  frames: number;
+  /** Playback speed in frames per second for multi-frame strips */
   fps?: number;
   /** Short artist note describing usage & styling tips */
   note: string;
@@ -309,7 +309,7 @@ export const SPRITE_MANIFEST = {
     note: '3× 128×24px tiles overlapped -2px (380px total, uniform 2px posts, synced 2-frame strip).',
   },
 
-  // === UI ICONS (19) ===
+  // === UI ICONS (20) ===
   icon_heart: {
     path: 'ui/icon_heart.png',
     enabled: false,
@@ -461,6 +461,15 @@ export const SPRITE_MANIFEST = {
     height: 16,
     frames: 1,
     note: 'Room elevator DOWN arrow button icon.',
+  },
+  loading_icon: {
+    path: 'ui/loading_icon.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 4,
+    fps: 5,
+    note: 'Animated startup loading spinner (64×16 4-frame strip = 16×16/frame, rendered 3× at 48×48px, 0.8s/loop).',
   },
 } satisfies Record<string, SpriteEntry>;
 

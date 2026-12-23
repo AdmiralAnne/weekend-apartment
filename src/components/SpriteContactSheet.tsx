@@ -191,7 +191,7 @@ export function SpriteContactSheet() {
 
                         <p className="text-[10px] text-[#5C554F] truncate" title={entry.path}>
                           {entry.path} · {entry.width}×{entry.height}
-                          {entry.frames === 2 ? ` (2f strip)` : ''}
+                          {entry.frames > 1 ? ` (${entry.frames}f strip)` : ''}
                         </p>
                       </div>
                     );
