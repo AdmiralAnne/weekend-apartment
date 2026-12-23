@@ -210,7 +210,7 @@ export const SPRITE_MANIFEST = {
   // === EXTERIOR FACADE (8) ===
   window_closed: {
     path: 'exterior/window_closed.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 16,
     frames: 1,
@@ -259,7 +259,7 @@ export const SPRITE_MANIFEST = {
   },
   parapet_snow: {
     path: 'exterior/parapet_snow.png',
-    enabled: false,
+    enabled: true,
     width: 94,
     height: 6,
     frames: 1,

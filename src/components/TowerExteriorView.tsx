@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   CloudLightning,
   CloudRain,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { getContrastText, mixHex } from '../lib/palettes';
 import type { AtmosphereMode, StormStrike, Tower, Unit, UnitId } from '../lib/types';
-import { SPRITE_MANIFEST, WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
+import { getSpriteUrl, SPRITE_MANIFEST, WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
 import { PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
 import { SpriteSlot, StringLightsStrip, TiledSpriteOverlay } from './SpriteSlot';
 
@@ -40,6 +41,82 @@ interface TowerExteriorViewProps {
   onClaimUnit: (unitId: UnitId) => void;
   onClaimNextOpen: () => void;
   onGoHome: () => void;
+}
+
+let warnedWindowSprite = false;
+
+function ExteriorUnitWindow({
+  windowBg,
+  lampGlow,
+  isSnow,
+}: {
+  windowBg: string;
+  lampGlow: string;
+  isSnow: boolean;
+}) {
+  const entry = SPRITE_MANIFEST.window_closed;
+  const [imgFailed, setImgFailed] = useState(false);
+  const useCustom = entry.enabled && !imgFailed;
+
+  if (!useCustom) {
+    return (
+      <div
+        className="absolute right-2 top-[13px] w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden z-10"
+        style={{ backgroundColor: windowBg, boxShadow: lampGlow }}
+      >
+        <div className="absolute inset-y-0 left-1/2 w-[1px] bg-[#1C1917]/60" />
+        <div className="absolute inset-x-0 top-1/2 h-[1px] bg-[#1C1917]/60" />
+        {isSnow && (
+          <div className="absolute inset-x-0 bottom-0 h-[4px] bg-[#FFFDF7]" />
+        )}
+      </div>
+    );
+  }
+
+  const renderW = entry.width * 2;
+  const renderH = entry.height * 2;
+  const src = getSpriteUrl(entry.path);
+
+  return (
+    <div
+      className="absolute right-2 top-[13px] z-10 border-0 p-0 overflow-hidden pointer-events-none"
+      style={{
+        width: `${renderW}px`,
+        height: `${renderH}px`,
+        boxSizing: 'content-box',
+        boxShadow: lampGlow,
+      }}
+      aria-hidden="true"
+    >
+      {/* Inset glow fill 2px inside the sprite's opaque ink border */}
+      <div
+        className="absolute inset-[2px] pointer-events-none"
+        style={{ backgroundColor: windowBg }}
+      />
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        width={renderW}
+        height={renderH}
+        onError={() => {
+          if (!warnedWindowSprite) {
+            warnedWindowSprite = true;
+            console.warn(
+              `[SpriteSlot] Missing or unreadable custom sprite "window_closed" at ${src}. Falling back to procedural window.`
+            );
+          }
+          setImgFailed(true);
+        }}
+        className="relative block max-w-none pixel-art select-none"
+        style={{
+          width: `${renderW}px`,
+          height: `${renderH}px`,
+          imageRendering: 'pixelated',
+        }}
+      />
+    </div>
+  );
 }
 
 export function TowerExteriorView({
@@ -408,33 +485,19 @@ export function TowerExteriorView({
                       />
 
                       {/* Night/Dusk/Storm window pane glow */}
-                      <div
-                        className="absolute right-2 top-[13px] w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden z-10"
-                        style={{
-                          backgroundColor:
-                            atmosphere === 'DAY'
-                              ? '#DCECF5'
-                              : atmosphere === 'RAIN'
-                              ? '#7E8E9E'
-                              : atmosphere === 'SNOW'
-                              ? '#B5CCE0'
-                              : unit.palette.lamp,
-                          boxShadow: lampGlow,
-                        }}
-                      >
-                        <SpriteSlot
-                          id="window_closed"
-                          width={36}
-                          height={32}
-                          className="pointer-events-none absolute -top-[2px] -left-[2px]"
-                          fallback={null}
-                        />
-                        <div className="absolute inset-y-0 left-1/2 w-[1px] bg-[#1C1917]/60" />
-                        <div className="absolute inset-x-0 top-1/2 h-[1px] bg-[#1C1917]/60" />
-                        {isSnow && (
-                          <div className="absolute inset-x-0 bottom-0 h-[4px] bg-[#FFFDF7]" />
-                        )}
-                      </div>
+                      <ExteriorUnitWindow
+                        windowBg={
+                          atmosphere === 'DAY'
+                            ? '#DCECF5'
+                            : atmosphere === 'RAIN'
+                            ? '#7E8E9E'
+                            : atmosphere === 'SNOW'
+                            ? '#B5CCE0'
+                            : unit.palette.lamp
+                        }
+                        lampGlow={lampGlow}
+                        isSnow={isSnow}
+                      />
 
                       {/* Badge row */}
                       <div className="relative z-10 flex items-center gap-1 pt-1.5 flex-wrap">
