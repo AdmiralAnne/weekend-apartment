@@ -2,13 +2,13 @@
 
 > For friends who can't live close to each other yet..
 
-Most of the internet got really loud somewhere along the way. Everything wants to be a 'feed', chase 'engagement', or hand you an algorithm that decides who you talk to. I just wanted a Small Place online that felt like knocking on a friend's door down the hallway.
+Most of the internet got a little too loud for me :3 I just wanted a Small Place online that felt warm and fun~ 
 
-So I made **Tiny Apartments**: a cozy, pixel-art 8-room tower built as an installable web app (PWA) for a small group of friends. You pick a room, leave sticky notes on the rooftop, put stuff on your bookshelf, change the weather outside your window, and listen to lo-fi together while the rain or snow comes down~
+So I made **Tiny Apartments**: it's an attempt at making a cozy, pixel-art 8-room apartment built as an installable web app (PWA) for a small group of friends. You pick a room, leave nice notes under each other's doors and listen to lo-fi while u study/work~
 
 Live link: https://tiny-apartment.ai.studio
 
-*(If you're in a rush and just wanna see what's built and what changed, you can definitely skip straight to **What's inside** or the **Changelog**.)*
+*(If you're in a rush and just wanna see what's built and what changed, you can skip straight to **What's inside** or the **Changelog**.)*
 
 ---
 
@@ -25,9 +25,9 @@ Live link: https://tiny-apartment.ai.studio
 
 ## Why I built it this way
 
-No AI art, no stock templates, and no bloated asset packs. Every sprite is hand-drawn in Aseprite as tiny transparent PNGs and rendered with crisp nearest-neighbor integer scaling (`1x`, `2x`, `3x`). The fireworks together are under 3 KB. The whole weather and particle system runs on a single `requestAnimationFrame` loop, pauses cleanly when the tab is hidden, and respects `prefers-reduced-motion`.
+No AI art, no stock, and no bloated asset packs. Every sprite is hand-drawn(by ME!!) in Aseprite as transparent PNGs and rendered with crisp nearest-neighbor integer scaling (`1x`, `2x`, `3x`). The fireworks together are under 3 KB. The whole weather and particle system runs on a single `requestAnimationFrame` loop, pauses cleanly when the tab is hidden, and respects `prefers-reduced-motion`.
 
-Basically, I wanted something that loads fast on an average phone, looks handmade, and still runs like butter without throwing a bunch of extra dependencies at it.
+I wanted something that loads fast on an average phone, looks handmade, and still runs like butter without throwing a bunch of extra dependencies at it.
 
 ---
 
@@ -153,4 +153,4 @@ Starting from the very first working build all the way through the `v0.1` holida
 
 ---
 
-Built slowly, mostly late at night, for the soul. :3
+Built slowly, mostly late at night, for the soul. :3 Thank u for dropping by.
