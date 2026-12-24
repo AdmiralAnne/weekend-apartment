@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Hand, Mail, Palette } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Hand, Mail, Palette, X } from 'lucide-react';
 import { getContrastText, mixHex } from '../lib/palettes';
 import {
   type AtmosphereMode,
@@ -56,6 +56,24 @@ function getParticleKind(pet: Unit['pet']): PetParticle['kind'] {
   return 'heart';
 }
 
+const ROOM_HINT_STORAGE_KEY = 'tiny_apts_room_hint_seen_v1';
+
+function readRoomHintSeen(): boolean {
+  try {
+    return window.localStorage.getItem(ROOM_HINT_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeRoomHintSeen(): void {
+  try {
+    window.localStorage.setItem(ROOM_HINT_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage errors (e.g. restricted private browsing)
+  }
+}
+
 export function RoomInteriorView({
   unit,
   previewPalette,
@@ -88,8 +106,15 @@ export function RoomInteriorView({
   const [petBounceKey, setPetBounceKey] = useState(0);
   const [petBouncing, setPetBouncing] = useState(false);
   const [particles, setParticles] = useState<PetParticle[]>([]);
+  const [hintSeen, setHintSeen] = useState<boolean>(() => readRoomHintSeen());
   const particleSeqRef = useRef(0);
   const cleanupTimersRef = useRef<number[]>([]);
+
+  function dismissRoomHint() {
+    if (hintSeen) return;
+    setHintSeen(true);
+    writeRoomHintSeen();
+  }
 
   useEffect(() => {
     const timers = cleanupTimersRef.current;
@@ -106,6 +131,7 @@ export function RoomInteriorView({
 
   function handlePetTap(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
+    dismissRoomHint();
     setPetBounceKey((k) => k + 1);
     setPetBouncing(true);
 
@@ -187,7 +213,7 @@ export function RoomInteriorView({
             onClick={onCycleAtmosphere}
             aria-label={`Weather: ${atmosphere}. Tap to change.`}
             title={`Sky: ${atmosphere}`}
-            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[34px] min-h-[40px] flex items-center justify-center"
+            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[40px] flex items-center justify-center"
           >
             <AtmosphereIcon atmosphere={atmosphere} scale={1} fallbackClassName="w-3.5 h-3.5" />
           </button>
@@ -196,7 +222,7 @@ export function RoomInteriorView({
             disabled={!canGoUp}
             onClick={() => onElevator('up')}
             aria-label="Elevator up"
-            className="zine-btn-sm bg-[#FFFDF7] min-w-[32px] min-h-[40px] flex items-center justify-center"
+            className="zine-btn-sm bg-[#FFFDF7] min-w-[36px] min-h-[40px] flex items-center justify-center"
           >
             <SpriteSlot id="icon_elevator_up" width={16} height={16} fallback={<ArrowUp className="w-3.5 h-3.5" />} />
           </button>
@@ -205,7 +231,7 @@ export function RoomInteriorView({
             disabled={!canGoDown}
             onClick={() => onElevator('down')}
             aria-label="Elevator down"
-            className="zine-btn-sm bg-[#FFFDF7] min-w-[32px] min-h-[40px] flex items-center justify-center"
+            className="zine-btn-sm bg-[#FFFDF7] min-w-[36px] min-h-[40px] flex items-center justify-center"
           >
             <SpriteSlot id="icon_elevator_down" width={16} height={16} fallback={<ArrowDown className="w-3.5 h-3.5" />} />
           </button>
@@ -221,6 +247,20 @@ export function RoomInteriorView({
           )}
         </div>
       </header>
+
+      {isOwner && !hintSeen && (
+        <div className="relative z-20 px-2 py-1 bg-[#F6F1E3] border-b border-[#1C1917]/15 flex items-center justify-center shrink-0">
+          <button
+            type="button"
+            onClick={dismissRoomHint}
+            aria-label="Dismiss room editing hint"
+            className="w-full max-w-[360px] min-h-[28px] px-2.5 py-1 bg-[#EFE7D4]/85 hover:bg-[#FAF0CA] border border-[#1C1917]/25 text-[#4E4944] text-[10.5px] leading-tight flex items-center justify-center gap-1.5 cursor-pointer focus-ring"
+          >
+            <span className="truncate">Tap the shelf, PC, window, or pet to edit</span>
+            <X className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Cozy Layered "Desk-Nook" Cutaway Diorama */}
       <main
@@ -333,7 +373,10 @@ export function RoomInteriorView({
           <div className="relative flex flex-col items-center mt-2 shrink-0">
             <button
               type="button"
-              onClick={() => onSelectHotspot('shelf')}
+              onClick={() => {
+                dismissRoomHint();
+                onSelectHotspot('shelf');
+              }}
               className="group relative w-[86%] max-w-[320px] flex flex-col items-center focus-ring cursor-pointer"
               aria-label="Open Bookshelf"
             >
@@ -341,8 +384,8 @@ export function RoomInteriorView({
                 {/* Pixel books / cases proportional to saved items (0–4) */}
                 <div className="flex items-end gap-1.5 min-w-0">
                   {unit.shelf.length === 0 ? (
-                    <span className="font-pixel text-[9px] opacity-65 mb-1.5 px-1.5 py-0.5 border border-dashed border-current">
-                      EMPTY SHELF
+                    <span className="font-pixel text-[9px] opacity-65 mb-1.5 px-1.5 py-0.5 border border-dashed border-current whitespace-nowrap">
+                      {isOwner ? 'EMPTY SHELF · TAP' : 'EMPTY SHELF'}
                     </span>
                   ) : (
                     unit.shelf.slice(0, 4).map((item, idx) => {
@@ -399,13 +442,16 @@ export function RoomInteriorView({
           </div>
 
           {/* 2. MID-BACK + 3. CENTER HERO: Wide Framed Window Behind Overlapping PC Desk */}
-          <div className="relative flex-1 min-h-[210px] flex flex-col justify-end my-1">
+          <div className="relative flex-1 min-h-[210px] [@media(max-height:660px)]:min-h-[168px] flex flex-col justify-end my-1">
             {/* Window container wraps BOTH window picker button AND independent tap-to-pet button */}
-            <div className="relative w-full flex-1 min-h-[164px] max-h-[246px]">
+            <div className="relative w-full flex-1 min-h-[164px] [@media(max-height:660px)]:min-h-[140px] max-h-[246px]">
               {/* Main Window Button -> Opens Status & Companion picker */}
               <button
                 type="button"
-                onClick={() => onSelectHotspot('window')}
+                onClick={() => {
+                  dismissRoomHint();
+                  onSelectHotspot('window');
+                }}
                 className="group relative w-full h-full border-[3px] border-[#1C1917] overflow-hidden shadow-[3px_3px_0_#1C1917] focus-ring cursor-pointer block"
                 aria-label="Open Windowsill, Weather Status, and Companion"
               >
@@ -513,7 +559,10 @@ export function RoomInteriorView({
               {/* Dedicated corner STATUS / EDIT pill on left sill (prevents tapping conflict with pet) */}
               <button
                 type="button"
-                onClick={() => onSelectHotspot('window')}
+                onClick={() => {
+                  dismissRoomHint();
+                  onSelectHotspot('window');
+                }}
                 className="absolute bottom-[3px] left-6 z-30 font-pixel text-[7px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-2 py-[3px] shadow-[1px_1px_0_#1C1917] active:translate-y-[1px] cursor-pointer"
                 aria-label={isOwner ? 'Edit status and companion' : 'View status and companion'}
               >
@@ -604,7 +653,10 @@ export function RoomInteriorView({
             <div className="relative z-20 -mt-12 flex flex-col items-center pointer-events-none">
               <button
                 type="button"
-                onClick={() => onSelectHotspot('desk')}
+                onClick={() => {
+                  dismissRoomHint();
+                  onSelectHotspot('desk');
+                }}
                 className="pointer-events-auto group relative flex flex-col items-center focus-ring cursor-pointer w-full max-w-[286px]"
                 aria-label="Open Desk and PC games"
               >
@@ -644,6 +696,11 @@ export function RoomInteriorView({
                         <span className="relative z-10 font-pixel text-[9px] text-[#F1F5CF] leading-tight line-clamp-2">
                           {playingGame ? playingGame.title : 'PC IDLE'}
                         </span>
+                        {!playingGame && isOwner && (
+                          <span className="relative z-10 font-pixel text-[7px] text-[#F1F5CF]/60 tracking-wider mt-1">
+                            TAP
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="w-10 h-3 bg-[#9E9589] border-x-2 border-[#1C1917]" />

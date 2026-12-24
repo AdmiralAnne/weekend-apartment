@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Download, MoreHorizontal } from 'lucide-react';
 import { getContrastText, mixHex } from '../lib/palettes';
 import type { AtmosphereMode, StormStrike, Tower, Unit, UnitId } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
+import { CreditsModal } from './CreditsModal';
 import { PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
 import { SpriteSlot, StringLightsStrip, TiledSpriteOverlay } from './SpriteSlot';
+
+const SHOW_ROOFTOP_NOTE_COUNT = true;
+const CREDITS_FRAME_MS = 800;
 
 interface TowerExteriorViewProps {
   tower: Tower;
@@ -129,6 +133,96 @@ function ExteriorUnitWindow({
   );
 }
 
+let warnedCreditsSprite = false;
+
+function CreditsIconSprite() {
+  const entry = SPRITE_MANIFEST.credits_icon;
+  const [imgFailed, setImgFailed] = useState(false);
+  const [frame, setFrame] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  const src = getSpriteUrl(entry.path);
+  const useCustom = entry.enabled && !imgFailed;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    setReducedMotion(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!useCustom) return;
+    const img = new Image();
+    img.onerror = () => {
+      if (!warnedCreditsSprite) {
+        warnedCreditsSprite = true;
+        console.warn(
+          `[SpriteSlot] Missing or unreadable custom sprite "credits_icon" at ${src}. Using pixel "i" fallback.`
+        );
+      }
+      setImgFailed(true);
+    };
+    img.src = src;
+  }, [useCustom, src]);
+
+  useEffect(() => {
+    if (!useCustom || entry.frames <= 1 || reducedMotion) {
+      setFrame(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setFrame((prev) => (prev + 1) % entry.frames);
+    }, CREDITS_FRAME_MS);
+    return () => window.clearInterval(timer);
+  }, [useCustom, entry.frames, reducedMotion]);
+
+  if (!useCustom) {
+    return (
+      <svg
+        className="pixel-art block shrink-0 select-none"
+        width="32"
+        height="32"
+        viewBox="0 0 16 16"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+      >
+        <rect x="2" y="2" width="12" height="12" fill="#1C1917" />
+        <rect x="3" y="3" width="10" height="10" fill="#FFE194" />
+        <rect x="7" y="5" width="2" height="2" fill="#1C1917" />
+        <rect x="7" y="8" width="2" height="4" fill="#1C1917" />
+      </svg>
+    );
+  }
+
+  const scale = 2;
+  const displayW = entry.width * scale;
+  const displayH = entry.height * scale;
+  const sheetW = entry.width * entry.frames * scale;
+
+  return (
+    <span
+      className="block shrink-0 pixel-art select-none"
+      aria-hidden="true"
+      style={{
+        width: `${displayW}px`,
+        height: `${displayH}px`,
+        backgroundImage: `url('${src}')`,
+        backgroundRepeat: 'no-repeat',
+        backgroundSize: `${sheetW}px ${displayH}px`,
+        backgroundPosition: `${-frame * displayW}px 0px`,
+        imageRendering: 'pixelated',
+      }}
+    />
+  );
+}
+
 export function TowerExteriorView({
   tower,
   units,
@@ -152,6 +246,7 @@ export function TowerExteriorView({
   onOpenWaitlist,
   onGoHome,
 }: TowerExteriorViewProps) {
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const occupiedCount = units.filter((u) => u.occupied).length;
   const hasVacant = occupiedCount < 8;
   const isDarkSky = atmosphere === 'NIGHT' || atmosphere === 'STORM';
@@ -247,16 +342,11 @@ export function TowerExteriorView({
       {/* Main Cutaway Tower Column */}
       <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-[5px] pt-2 overflow-y-auto overflow-x-clip zine-scroll">
         <div className="w-full max-w-[380px] mx-auto flex flex-col">
-          {/* ROOFTOP (Always Accessible Shared Space) */}
-          <button
-            type="button"
-            onClick={onOpenRooftop}
-            className="group relative w-full text-left focus-ring cursor-pointer"
-            aria-label={`Open Rooftop board (${rooftopCount} notes)`}
-          >
+          {/* ROOFTOP (Always Accessible Shared Space) + Sibling Floating Credits Trigger */}
+          <div className="relative w-full">
             {/* String lights above roof (subtle 1px stepped sway in RAIN/STORM) */}
             <div
-              className={`relative z-30 h-7 overflow-hidden flex items-end justify-between px-4 -mb-1 ${
+              className={`relative z-30 h-7 overflow-hidden flex items-end justify-between px-4 -mb-1 pointer-events-none ${
                 atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
               }`}
             >
@@ -279,8 +369,8 @@ export function TowerExteriorView({
               />
             </div>
 
-            {/* Terrace deck */}
-            <div className="relative bg-[#C8A984] border-x-2 border-t-2 border-[#1C1917] px-3 py-2.5 flex items-center justify-between gap-2 group-active:translate-y-[1px]">
+            {/* Terrace deck with two sibling interactive buttons (no nested buttons) */}
+            <div className="relative bg-[#C8A984] border-x-2 border-t-2 border-[#1C1917] pl-3 pr-1.5 pt-2 pb-1 flex items-center justify-between gap-2">
               {/* Snow dusting along rooftop parapet (fallback only when neither custom cornice nor snow PNG is enabled) */}
               {isSnow && !SPRITE_MANIFEST.parapet_cornice.enabled && !SPRITE_MANIFEST.parapet_snow.enabled && (
                 <div
@@ -298,10 +388,10 @@ export function TowerExteriorView({
                 tileHeight={8}
                 axis="x"
                 count={10}
-                className="absolute inset-x-0 top-0 h-2 z-10"
+                className="absolute inset-x-0 top-0 h-2 z-10 pointer-events-none"
                 fallback={
                   <div
-                    className="absolute inset-x-0 top-0 h-2 border-b-2 border-[#1C1917] opacity-40"
+                    className="absolute inset-x-0 top-0 h-2 border-b-2 border-[#1C1917] opacity-40 pointer-events-none"
                     style={{
                       backgroundImage: 'repeating-linear-gradient(90deg, #1C1917 0 2px, transparent 2px 10px)',
                     }}
@@ -321,7 +411,14 @@ export function TowerExteriorView({
                   fallback={null}
                 />
               )}
-              <div className="relative z-20 flex items-center gap-2 pt-1 min-w-0">
+
+              {/* Sibling 1: Rooftop entry button */}
+              <button
+                type="button"
+                onClick={onOpenRooftop}
+                className="relative z-20 flex-1 min-w-0 flex items-center gap-2 pt-1 pb-1 text-left cursor-pointer active:translate-y-[1px] transition-transform focus-ring"
+                aria-label={`Open Rooftop board (${rooftopCount} ${rooftopCount === 1 ? 'note' : 'notes'})`}
+              >
                 <SpriteSlot
                   id="rooftop_plant"
                   width={32}
@@ -336,23 +433,30 @@ export function TowerExteriorView({
                     </svg>
                   }
                 />
-                <div className="min-w-0">
-                  <p className="font-pixel text-[11px] text-[#1C1917]">ROOFTOP</p>
+                <div className="min-w-0 flex-1">
+                  <p className="font-pixel text-[10px] min-[390px]:text-[11px] leading-tight text-[#1C1917] truncate">
+                    {SHOW_ROOFTOP_NOTE_COUNT && rooftopCount > 0
+                      ? `ROOFTOP · ${rooftopCount} ${rooftopCount === 1 ? 'NOTE' : 'NOTES'}`
+                      : 'ROOFTOP'}
+                  </p>
                   <p className="text-[12px] text-[#2F2924] truncate">
                     Shared board · Tap to hang out
                   </p>
                 </div>
-              </div>
+              </button>
 
-              {/* Floating note count bubble */}
-              <div className="relative z-20 bg-[#FFFDF7] zine-card-sm px-2.5 py-1 flex items-center gap-1.5 shrink-0">
-                <span className="font-pixel text-[10px] tabular-nums">{rooftopCount}</span>
-                <span className="font-pixel text-[8px] text-[#5C554F]">
-                  {rooftopCount === 1 ? 'NOTE' : 'NOTES'}
-                </span>
-              </div>
+              {/* Sibling 2: Floating Credits icon trigger (no card border or background box) */}
+              <button
+                type="button"
+                onClick={() => setCreditsOpen(true)}
+                aria-label="Credits & Info"
+                title="Credits & Info"
+                className="shrink-0 self-end relative z-20 w-[44px] h-[44px] flex items-end justify-end bg-transparent border-0 p-0 hover:-translate-y-0.5 active:translate-y-0.5 transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1C1917]"
+              >
+                <CreditsIconSprite />
+              </button>
             </div>
-          </button>
+          </div>
 
           {/* 4 Residential Floors (4A/4B down to 1A/1B) */}
           <div className="relative border-x-2 border-t-2 border-[#1C1917] bg-[#1C1917] flex flex-col gap-[2px] pb-[2px]">
@@ -545,33 +649,13 @@ export function TowerExteriorView({
       </div>
 
       {/* Compact Sidewalk Strip */}
-      <footer
-        className={`relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] shrink-0 ${
-          myUnitId ? 'px-[5px] py-2.5' : ''
-        }`}
-      >
+      <footer className="relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] shrink-0">
         {myUnitId ? (
-          <div className="flex items-center justify-between gap-2 w-full max-w-[380px] mx-auto">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {/* Pixel shrub (32×24px at 2×) */}
-              <SpriteSlot
-                id="sidewalk_shrub"
-                width={32}
-                height={24}
-                fallback={
-                  <svg className="pixel-art shrink-0" width="32" height="24" viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
-                    <rect x="2" y="2" width="8" height="6" fill="#1C1917" />
-                    <rect x="1" y="4" width="10" height="4" fill="#1C1917" />
-                    <rect x="3" y="3" width="6" height="4" fill="#5A7D5B" />
-                    <rect x="2" y="5" width="8" height="2" fill="#466948" />
-                  </svg>
-                }
-              />
-              <div className="min-w-0">
-                <p className="text-[13px] text-[#3E3934] truncate">
-                  {`Home: ${myUnitId}`}
-                </p>
-              </div>
+          <div className="flex items-center justify-between gap-3 p-3 w-full max-w-[380px] mx-auto box-border">
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] text-[#3E3934] truncate">
+                {`Home: ${myUnitId}`}
+              </p>
             </div>
 
             <button
@@ -616,6 +700,8 @@ export function TowerExteriorView({
           </div>
         )}
       </footer>
+
+      <CreditsModal open={creditsOpen} onClose={() => setCreditsOpen(false)} />
     </div>
   );
 }

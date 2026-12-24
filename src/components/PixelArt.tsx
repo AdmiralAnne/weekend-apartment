@@ -1,8 +1,286 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AtmosphereMode, PetType, StormStrike } from '../lib/types';
-import { PET_TO_SPRITE_ID, SPRITE_MANIFEST } from '../sprites/manifest';
+import { getSpriteUrl, PET_TO_SPRITE_ID, SPRITE_MANIFEST } from '../sprites/manifest';
 import { SpriteSlot } from './SpriteSlot';
 import { WeatherParticlesCanvas, type WeatherParticleMode } from './WeatherParticlesCanvas';
+
+/** One-line toggle to hide drifting clouds in NIGHT mode. */
+const SHOW_NIGHT_CLOUDS = true;
+
+type CloudSpriteKey = 'cloud_small' | 'cloud_large';
+
+interface CloudPalette {
+  highlight: string;
+  mid: string;
+  shadow: string;
+}
+
+const CLOUD_PALETTES: Record<AtmosphereMode, CloudPalette> = {
+  DAY: { highlight: '#FFFDF7', mid: '#F3EEE2', shadow: '#E6DCC8' },
+  DUSK: { highlight: '#FFE0C2', mid: '#E6A895', shadow: '#9E7088' },
+  NIGHT: { highlight: '#474368', mid: '#383457', shadow: '#2A2742' },
+  RAIN: { highlight: '#C4CDD6', mid: '#B2BEC9', shadow: '#8F9EAD' },
+  SNOW: { highlight: '#EBF2F7', mid: '#DCE6F0', shadow: '#BCCBDB' },
+  STORM: { highlight: '#495270', mid: '#363E59', shadow: '#262C42' },
+};
+
+interface CloudInstance {
+  key: string;
+  sprite: CloudSpriteKey;
+  scale: 1 | 2;
+  top: string;
+  durationSec: number;
+  delayFrac: number;
+  opacity: number;
+  staticLeft: string;
+}
+
+function getCloudLayout(mode: AtmosphereMode, isWindow: boolean): CloudInstance[] {
+  if (mode === 'NIGHT' && !SHOW_NIGHT_CLOUDS) return [];
+
+  if (isWindow) {
+    switch (mode) {
+      case 'DAY':
+        return [
+          { key: 'd-s0', sprite: 'cloud_small', scale: 2, top: '20%', durationSec: 112, delayFrac: 0.18, opacity: 0.85, staticLeft: '18%' },
+          { key: 'd-l0', sprite: 'cloud_large', scale: 1, top: '34%', durationSec: 84, delayFrac: 0.62, opacity: 0.92, staticLeft: '58%' },
+        ];
+      case 'DUSK':
+        return [
+          { key: 'u-s0', sprite: 'cloud_small', scale: 2, top: '21%', durationSec: 108, delayFrac: 0.24, opacity: 0.78, staticLeft: '16%' },
+          { key: 'u-l0', sprite: 'cloud_large', scale: 1, top: '36%', durationSec: 78, delayFrac: 0.64, opacity: 0.88, staticLeft: '56%' },
+        ];
+      case 'NIGHT':
+        return [
+          { key: 'n-s0', sprite: 'cloud_small', scale: 2, top: '24%', durationSec: 136, delayFrac: 0.32, opacity: 0.28, staticLeft: '40%' },
+        ];
+      case 'RAIN':
+        return [
+          { key: 'r-s0', sprite: 'cloud_small', scale: 2, top: '18%', durationSec: 72, delayFrac: 0.14, opacity: 0.78, staticLeft: '12%' },
+          { key: 'r-s1', sprite: 'cloud_small', scale: 2, top: '27%', durationSec: 60, delayFrac: 0.58, opacity: 0.84, staticLeft: '62%' },
+          { key: 'r-l0', sprite: 'cloud_large', scale: 2, top: '33%', durationSec: 46, delayFrac: 0.82, opacity: 0.9, staticLeft: '28%' },
+        ];
+      case 'SNOW':
+        return [
+          { key: 's-s0', sprite: 'cloud_small', scale: 2, top: '19%', durationSec: 106, delayFrac: 0.18, opacity: 0.62, staticLeft: '16%' },
+          { key: 's-s1', sprite: 'cloud_small', scale: 2, top: '28%', durationSec: 90, delayFrac: 0.6, opacity: 0.68, staticLeft: '64%' },
+          { key: 's-l0', sprite: 'cloud_large', scale: 1, top: '39%', durationSec: 70, delayFrac: 0.38, opacity: 0.76, staticLeft: '36%' },
+        ];
+      case 'STORM':
+        return [
+          { key: 't-s0', sprite: 'cloud_small', scale: 2, top: '18%', durationSec: 46, delayFrac: 0.12, opacity: 0.85, staticLeft: '10%' },
+          { key: 't-s1', sprite: 'cloud_small', scale: 2, top: '25%', durationSec: 40, delayFrac: 0.54, opacity: 0.88, staticLeft: '58%' },
+          { key: 't-l0', sprite: 'cloud_large', scale: 2, top: '31%', durationSec: 30, delayFrac: 0.28, opacity: 0.93, staticLeft: '24%' },
+          { key: 't-l1', sprite: 'cloud_large', scale: 1, top: '42%', durationSec: 25, delayFrac: 0.76, opacity: 0.95, staticLeft: '66%' },
+        ];
+    }
+  }
+
+  // Full Tower Exterior / Rooftop mode (strictly below ~58px header)
+  switch (mode) {
+    case 'DAY':
+      return [
+        { key: 'd-s0', sprite: 'cloud_small', scale: 2, top: '72px', durationSec: 118, delayFrac: 0.18, opacity: 0.85, staticLeft: '14%' },
+        { key: 'd-s1', sprite: 'cloud_small', scale: 2, top: '98px', durationSec: 98, delayFrac: 0.62, opacity: 0.88, staticLeft: '66%' },
+        { key: 'd-l0', sprite: 'cloud_large', scale: 2, top: '124px', durationSec: 80, delayFrac: 0.38, opacity: 0.92, staticLeft: '34%' },
+      ];
+    case 'DUSK':
+      return [
+        { key: 'u-s0', sprite: 'cloud_small', scale: 2, top: '70px', durationSec: 112, delayFrac: 0.2, opacity: 0.78, staticLeft: '18%' },
+        { key: 'u-s1', sprite: 'cloud_small', scale: 2, top: '104px', durationSec: 92, delayFrac: 0.68, opacity: 0.82, staticLeft: '68%' },
+        { key: 'u-l0', sprite: 'cloud_large', scale: 2, top: '130px', durationSec: 74, delayFrac: 0.42, opacity: 0.88, staticLeft: '32%' },
+      ];
+    case 'NIGHT':
+      return [
+        { key: 'n-s0', sprite: 'cloud_small', scale: 2, top: '78px', durationSec: 142, delayFrac: 0.22, opacity: 0.26, staticLeft: '20%' },
+        { key: 'n-l0', sprite: 'cloud_large', scale: 2, top: '126px', durationSec: 108, delayFrac: 0.64, opacity: 0.34, staticLeft: '54%' },
+      ];
+    case 'RAIN':
+      return [
+        { key: 'r-s0', sprite: 'cloud_small', scale: 2, top: '68px', durationSec: 74, delayFrac: 0.14, opacity: 0.78, staticLeft: '10%' },
+        { key: 'r-s1', sprite: 'cloud_small', scale: 2, top: '88px', durationSec: 64, delayFrac: 0.48, opacity: 0.82, staticLeft: '52%' },
+        { key: 'r-s2', sprite: 'cloud_small', scale: 2, top: '110px', durationSec: 56, delayFrac: 0.82, opacity: 0.84, staticLeft: '78%' },
+        { key: 'r-l0', sprite: 'cloud_large', scale: 2, top: '118px', durationSec: 48, delayFrac: 0.28, opacity: 0.88, staticLeft: '22%' },
+        { key: 'r-l1', sprite: 'cloud_large', scale: 2, top: '154px', durationSec: 43, delayFrac: 0.7, opacity: 0.9, staticLeft: '58%' },
+      ];
+    case 'SNOW':
+      return [
+        { key: 's-s0', sprite: 'cloud_small', scale: 2, top: '72px', durationSec: 108, delayFrac: 0.18, opacity: 0.62, staticLeft: '14%' },
+        { key: 's-s1', sprite: 'cloud_small', scale: 2, top: '96px', durationSec: 92, delayFrac: 0.64, opacity: 0.67, staticLeft: '64%' },
+        { key: 's-l0', sprite: 'cloud_large', scale: 2, top: '120px', durationSec: 76, delayFrac: 0.36, opacity: 0.73, staticLeft: '30%' },
+        { key: 's-l1', sprite: 'cloud_large', scale: 2, top: '158px', durationSec: 68, delayFrac: 0.82, opacity: 0.78, staticLeft: '58%' },
+      ];
+    case 'STORM':
+      return [
+        { key: 't-s0', sprite: 'cloud_small', scale: 2, top: '68px', durationSec: 48, delayFrac: 0.12, opacity: 0.85, staticLeft: '8%' },
+        { key: 't-s1', sprite: 'cloud_small', scale: 2, top: '86px', durationSec: 42, delayFrac: 0.46, opacity: 0.87, staticLeft: '48%' },
+        { key: 't-s2', sprite: 'cloud_small', scale: 2, top: '108px', durationSec: 36, delayFrac: 0.78, opacity: 0.89, staticLeft: '76%' },
+        { key: 't-l0', sprite: 'cloud_large', scale: 2, top: '112px', durationSec: 32, delayFrac: 0.24, opacity: 0.91, staticLeft: '18%' },
+        { key: 't-l1', sprite: 'cloud_large', scale: 2, top: '142px', durationSec: 28, delayFrac: 0.6, opacity: 0.93, staticLeft: '56%' },
+        { key: 't-l2', sprite: 'cloud_large', scale: 2, top: '176px', durationSec: 25, delayFrac: 0.86, opacity: 0.95, staticLeft: '34%' },
+      ];
+  }
+}
+
+type RGB = [number, number, number];
+
+function parseHexRGB(hex: string): RGB {
+  const clean = hex.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function mixRGB(a: RGB, b: RGB, t: number): RGB {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+const cloudSourceImages: Partial<Record<CloudSpriteKey, HTMLImageElement>> = {};
+const cloudSourceStatus: Partial<Record<CloudSpriteKey, 'loading' | 'ok' | 'error'>> = {};
+const cloudSourceWaiters: Partial<Record<CloudSpriteKey, Set<() => void>>> = {};
+const CLOUD_TINT_CACHE = new Map<string, string>();
+
+function loadCloudSource(key: CloudSpriteKey, onDone: () => void) {
+  const meta = SPRITE_MANIFEST[key];
+  if (!meta.enabled || cloudSourceStatus[key] === 'error') return;
+  if (cloudSourceStatus[key] === 'ok') {
+    onDone();
+    return;
+  }
+  if (!cloudSourceWaiters[key]) cloudSourceWaiters[key] = new Set();
+  cloudSourceWaiters[key]!.add(onDone);
+  if (cloudSourceStatus[key] === 'loading') return;
+
+  cloudSourceStatus[key] = 'loading';
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    cloudSourceImages[key] = img;
+    cloudSourceStatus[key] = 'ok';
+    cloudSourceWaiters[key]?.forEach((fn) => fn());
+    cloudSourceWaiters[key]?.clear();
+  };
+  img.onerror = () => {
+    cloudSourceStatus[key] = 'error';
+    cloudSourceWaiters[key]?.forEach((fn) => fn());
+    cloudSourceWaiters[key]?.clear();
+  };
+  img.src = getSpriteUrl(meta.path);
+}
+
+function getTintedCloudDataUrl(key: CloudSpriteKey, mode: AtmosphereMode): string | null {
+  const cacheKey = `${key}:${mode}`;
+  const cached = CLOUD_TINT_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const img = cloudSourceImages[key];
+  if (!img || typeof document === 'undefined') return null;
+
+  const w = img.naturalWidth || SPRITE_MANIFEST[key].width;
+  const h = img.naturalHeight || SPRITE_MANIFEST[key].height;
+  if (w <= 0 || h <= 0) return null;
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0);
+
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+
+  // Measure actual luminance range of opaque pixels (handles 3- or 4-tone neutral PNGs)
+  let minLum = 255;
+  let maxLum = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    if (lum < minLum) minLum = lum;
+    if (lum > maxLum) maxLum = lum;
+  }
+  const range = Math.max(1, maxLum - minLum);
+
+  const palette = CLOUD_PALETTES[mode];
+  const shadow = parseHexRGB(palette.shadow);
+  const mid = parseHexRGB(palette.mid);
+  const midHi = mixRGB(mid, parseHexRGB(palette.highlight), 0.55);
+  const hi = parseHexRGB(palette.highlight);
+
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    const norm = (lum - minLum) / range;
+    const out = norm < 0.25 ? shadow : norm < 0.62 ? mid : norm < 0.88 ? midHi : hi;
+    data[i] = out[0];
+    data[i + 1] = out[1];
+    data[i + 2] = out[2];
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  const url = off.toDataURL('image/png');
+  CLOUD_TINT_CACHE.set(cacheKey, url);
+  return url;
+}
+
+function useCloudTintedUrls(mode: AtmosphereMode): Record<CloudSpriteKey, string | null> {
+  const [, setVersion] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const bump = () => {
+      if (active) setVersion((v) => v + 1);
+    };
+    loadCloudSource('cloud_small', bump);
+    loadCloudSource('cloud_large', bump);
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
+  return {
+    cloud_small: SPRITE_MANIFEST.cloud_small.enabled ? getTintedCloudDataUrl('cloud_small', mode) : null,
+    cloud_large: SPRITE_MANIFEST.cloud_large.enabled ? getTintedCloudDataUrl('cloud_large', mode) : null,
+  };
+}
+
+function CloudFallbackSvg({
+  sprite,
+  width,
+  height,
+  palette,
+}: {
+  sprite: CloudSpriteKey;
+  width: number;
+  height: number;
+  palette: CloudPalette;
+}) {
+  if (sprite === 'cloud_small') {
+    return (
+      <svg className="block pixel-art" width={width} height={height} viewBox="0 0 24 12" shapeRendering="crispEdges">
+        <rect x="6" y="3" width="7" height="3" fill={palette.highlight} />
+        <rect x="12" y="4" width="5" height="3" fill={palette.highlight} />
+        <rect x="3" y="6" width="18" height="4" fill={palette.mid} />
+        <rect x="5" y="9" width="14" height="1" fill={palette.shadow} />
+      </svg>
+    );
+  }
+  return (
+    <svg className="block pixel-art" width={width} height={height} viewBox="0 0 48 20" shapeRendering="crispEdges">
+      <rect x="12" y="4" width="12" height="5" fill={palette.highlight} />
+      <rect x="22" y="6" width="12" height="4" fill={palette.highlight} />
+      <rect x="6" y="9" width="34" height="7" fill={palette.mid} />
+      <rect x="8" y="15" width="30" height="2" fill={palette.shadow} />
+    </svg>
+  );
+}
 
 export function usePixelFrame(intervalMs = 680): number {
   const [frame, setFrame] = useState(0);
@@ -152,6 +430,9 @@ export function SkyBackdrop({
   starBottomClip?: string;
 }) {
   const sky = getSkyConfig(mode);
+  const cloudUrls = useCloudTintedUrls(mode);
+  const cloudPalette = CLOUD_PALETTES[mode];
+  const cloudLayout = getCloudLayout(mode, compact || insideWindow);
   const [failedWeatherModes, setFailedWeatherModes] = useState<
     Partial<Record<WeatherParticleMode, boolean>>
   >({});
@@ -365,71 +646,52 @@ export function SkyBackdrop({
         </div>
       )}
 
-      {/* Drifting pixel clouds */}
-      {mode !== 'NIGHT' && (
-        <>
-          <svg
-            className="absolute left-3 top-4 pixel-art cloud-drift opacity-85"
-            width={compact ? 42 : 58}
-            height={compact ? 16 : 22}
-            viewBox="0 0 24 10"
-            shapeRendering="crispEdges"
-          >
-            <rect
-              x="5"
-              y="2"
-              width="7"
-              height="3"
-              fill={mode === 'STORM' ? '#495270' : mode === 'RAIN' ? '#C4CDD6' : mode === 'SNOW' ? '#EBF2F7' : '#FFFDF7'}
-            />
-            <rect
-              x="11"
-              y="3"
-              width="5"
-              height="3"
-              fill={mode === 'STORM' ? '#495270' : mode === 'RAIN' ? '#C4CDD6' : mode === 'SNOW' ? '#EBF2F7' : '#FFFDF7'}
-            />
-            <rect
-              x="2"
-              y="5"
-              width="18"
-              height="4"
-              fill={mode === 'STORM' ? '#363E59' : mode === 'RAIN' ? '#B2BEC9' : mode === 'SNOW' ? '#DCE6F0' : '#FFFDF7'}
-            />
-            <rect
-              x="4"
-              y="8"
-              width="14"
-              height="1"
-              fill={mode === 'STORM' ? '#262C42' : mode === 'RAIN' ? '#8F9EAD' : mode === 'SNOW' ? '#BCCBDB' : '#E6DCC8'}
-            />
-          </svg>
-          {!compact && (
-            <svg
-              className="absolute right-14 top-12 pixel-art cloud-drift opacity-75"
-              width="48"
-              height="18"
-              viewBox="0 0 24 10"
-              shapeRendering="crispEdges"
-              style={{ animationDelay: '-7s' }}
-            >
-              <rect
-                x="6"
-                y="3"
-                width="8"
-                height="2"
-                fill={mode === 'STORM' ? '#3E4766' : mode === 'RAIN' ? '#B8C3CE' : mode === 'SNOW' ? '#E2EBF2' : '#FFFDF7'}
-              />
-              <rect
-                x="3"
-                y="5"
-                width="16"
-                height="4"
-                fill={mode === 'STORM' ? '#2F3652' : mode === 'RAIN' ? '#A4B2BF' : mode === 'SNOW' ? '#CEDBE8' : '#FFFDF7'}
-              />
-            </svg>
-          )}
-        </>
+      {/* Drifting palette-tinted pixel clouds (behind weather particles & fireworks) */}
+      {cloudLayout.length > 0 && (
+        <div
+          className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+          style={{ containerType: 'inline-size' }}
+        >
+          {cloudLayout.map((c) => {
+            const meta = SPRITE_MANIFEST[c.sprite];
+            const w = meta.width * c.scale;
+            const h = meta.height * c.scale;
+            const tintedUrl = cloudUrls[c.sprite];
+            return (
+              <div
+                key={`${mode}-${c.key}`}
+                className="absolute cloud-drift-ltr"
+                style={{
+                  top: c.top,
+                  width: `${w}px`,
+                  height: `${h}px`,
+                  opacity: c.opacity,
+                  ['--cloud-duration' as string]: `${c.durationSec}s`,
+                  ['--cloud-delay' as string]: `${-(c.delayFrac * c.durationSec).toFixed(2)}s`,
+                  ['--cloud-static-left' as string]: c.staticLeft,
+                }}
+              >
+                {tintedUrl ? (
+                  <img
+                    src={tintedUrl}
+                    alt=""
+                    width={w}
+                    height={h}
+                    draggable={false}
+                    className="block max-w-none pixel-art select-none"
+                    style={{
+                      width: `${w}px`,
+                      height: `${h}px`,
+                      imageRendering: 'pixelated',
+                    }}
+                  />
+                ) : (
+                  <CloudFallbackSvg sprite={c.sprite} width={w} height={h} palette={cloudPalette} />
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Diagonal pixel rain/storm streaks (sprite canvas with CSS fallback) */}
@@ -487,6 +749,7 @@ export function SkyBackdrop({
           <WeatherParticlesCanvas
             mode="SNOW"
             compact={compact}
+            insideWindow={insideWindow}
             onLoadError={handleWeatherLoadError}
           />
         ) : (

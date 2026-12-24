@@ -75,15 +75,6 @@ function renderFallback(id: SpriteId, scale: number): ReactNode {
     case 'envelope_badge':
     case 'mail_slot':
       return <PixelEnvelope size={Math.min(w, 42)} hasUnread />;
-    case 'sidewalk_shrub':
-      return (
-        <svg className="pixel-art" width={w} height={h} viewBox="0 0 12 9" shapeRendering="crispEdges">
-          <rect x="2" y="2" width="8" height="6" fill="#1C1917" />
-          <rect x="1" y="4" width="10" height="4" fill="#1C1917" />
-          <rect x="3" y="3" width="6" height="4" fill="#5A7D5B" />
-          <rect x="2" y="5" width="8" height="2" fill="#466948" />
-        </svg>
-      );
     case 'rooftop_plant':
       return (
         <svg className="pixel-art" width={w} height={h} viewBox="0 0 12 12" shapeRendering="crispEdges">

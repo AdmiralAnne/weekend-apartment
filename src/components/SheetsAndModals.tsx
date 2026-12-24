@@ -274,7 +274,7 @@ export function HostMenuSheet({
                     setRentError(null);
                   }}
                   placeholder={DEFAULT_RENT_PROMPT}
-                  className="zine-input w-full px-2.5 py-2 text-[14px] min-h-[42px]"
+                  className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[14px] min-h-[42px]"
                 />
                 <p className="text-[11px] text-[#6B625A] text-right mt-0.5 tabular-nums">
                   {rentPrompt.length}/100
@@ -289,7 +289,7 @@ export function HostMenuSheet({
                   <button
                     type="button"
                     onClick={toggleSelectAll}
-                    className="font-pixel text-[9px] underline text-[#1C1917] min-h-[30px]"
+                    className="font-pixel text-[9px] underline text-[#1C1917] min-h-[36px]"
                   >
                     {selectedUnitIds.size === occupied.length ? 'Clear All' : 'Select All'}
                   </button>
@@ -857,7 +857,7 @@ export function HotspotModal({
                       setCrudError(null);
                     }}
                     placeholder="Game title"
-                    className="zine-input w-full px-2.5 py-2 text-[15px] min-h-[42px]"
+                    className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[15px] min-h-[42px]"
                   />
                   <input
                     type="text"
@@ -865,7 +865,7 @@ export function HotspotModal({
                     value={gameNote}
                     onChange={(e) => setGameNote(e.target.value)}
                     placeholder="Short 1-line note (optional)"
-                    className="zine-input w-full px-2.5 py-2 text-[14px] min-h-[42px]"
+                    className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[14px] min-h-[42px]"
                   />
                   <label className="inline-flex items-center gap-2 text-[14px] cursor-pointer select-none min-h-[34px]">
                     <input
@@ -932,7 +932,7 @@ export function HotspotModal({
                           type="button"
                           disabled={crudBusy}
                           onClick={() => toggleGamePlaying(idx)}
-                          className={`font-pixel text-[9px] px-2 min-h-[34px] border border-[#1C1917] whitespace-nowrap ${
+                          className={`font-pixel text-[9px] px-2 min-h-[36px] border border-[#1C1917] whitespace-nowrap ${
                             g.playing ? 'bg-[#DCE5CE] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#5C554F]'
                           }`}
                         >
@@ -1015,7 +1015,7 @@ export function HotspotModal({
                       setCrudError(null);
                     }}
                     placeholder="Title"
-                    className="zine-input w-full px-2.5 py-2 text-[15px] min-h-[42px]"
+                    className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[15px] min-h-[42px]"
                   />
                   <div className="grid grid-cols-4 gap-1.5">
                     {SHELF_KINDS.map((k) => (
@@ -1044,7 +1044,7 @@ export function HotspotModal({
                           onClick={() => {
                             setShelfRating(n);
                           }}
-                          className="p-1 min-w-[32px] min-h-[32px] flex items-center justify-center"
+                          className="p-1 min-w-[36px] min-h-[36px] flex items-center justify-center"
                         >
                           <PixelStar filled={n <= shelfRating} size={20} />
                         </button>
@@ -1160,7 +1160,7 @@ export function HotspotModal({
                             type="button"
                             disabled={crudBusy}
                             onClick={() => saveStatus(preset)}
-                            className={`border-2 border-[#1C1917] px-2 py-1 text-[12px] font-bold min-h-[34px] ${
+                            className={`border-2 border-[#1C1917] px-2 py-1 text-[12px] font-bold min-h-[36px] ${
                               active ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                             }`}
                           >
@@ -1182,7 +1182,7 @@ export function HotspotModal({
                         value={statusInput}
                         onChange={(e) => setStatusInput(e.target.value)}
                         placeholder="Custom status..."
-                        className="zine-input flex-1 px-2.5 py-1.5 text-[14px] min-h-[40px] min-w-0"
+                        className="zine-input flex-1 px-2.5 py-1.5 text-[16px] sm:text-[14px] min-h-[40px] min-w-0"
                       />
                       <button
                         type="submit"
@@ -1316,7 +1316,7 @@ export function HotspotModal({
                     onClick={() => {
                       setPromptIdx((i) => (i + 1) % NOTE_PROMPTS.length);
                     }}
-                    className="inline-flex items-center gap-1 font-pixel text-[9px] text-[#4E4944] hover:text-[#1C1917] min-h-[34px] px-1"
+                    className="inline-flex items-center gap-1 font-pixel text-[9px] text-[#4E4944] hover:text-[#1C1917] min-h-[36px] px-1"
                     title="Swap prompt"
                   >
                     <RefreshCw className="w-3 h-3" /> PROMPT
@@ -1334,7 +1334,7 @@ export function HotspotModal({
                     setNoteError(null);
                   }}
                   placeholder="Only the tenant can read this..."
-                  className="zine-input w-full p-2.5 text-[15px] resize-none"
+                  className="zine-input w-full p-2.5 text-[16px] sm:text-[15px] resize-none"
                 />
 
                 <div className="flex items-center justify-between text-[13px] text-[#5C554F]">
@@ -1518,7 +1518,7 @@ export function HotspotModal({
                                     onClick={() => {
                                       setRentDraftCat((prev) => ({ ...prev, [note.id]: cat }));
                                     }}
-                                    className={`font-pixel text-[8px] min-h-[32px] border border-[#1C1917] uppercase ${
+                                    className={`font-pixel text-[8px] min-h-[36px] border border-[#1C1917] uppercase ${
                                       draftCat === cat ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]'
                                     }`}
                                   >
@@ -1535,7 +1535,7 @@ export function HotspotModal({
                                   if (payErr) setRentPayError((prev) => ({ ...prev, [note.id]: '' }));
                                 }}
                                 placeholder={`Drop 1 ${draftCat} rec...`}
-                                className="zine-input w-full px-2.5 py-1.5 text-[14px] min-h-[40px]"
+                                className="zine-input w-full px-2.5 py-1.5 text-[16px] sm:text-[14px] min-h-[40px]"
                               />
                               {payErr && (
                                 <p
@@ -1736,7 +1736,7 @@ export function WaitlistModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[34px] min-h-[34px] flex items-center justify-center"
+            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[36px] flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1773,7 +1773,7 @@ export function WaitlistModal({
                     if (error) setError(null);
                   }}
                   placeholder="Your name"
-                  className="zine-input w-full px-3 py-2 text-[15px] min-h-[44px]"
+                  className="zine-input w-full px-3 py-2 text-[16px] sm:text-[15px] min-h-[44px]"
                 />
               </label>
 

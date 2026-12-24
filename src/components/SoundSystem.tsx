@@ -429,7 +429,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
               onClick={() => setWeatherSync(!weatherSync, currentWeather)}
               aria-pressed={weatherSync}
               title={weatherSync ? 'Weather sync ON' : 'Weather sync OFF'}
-              className={`zine-btn-sm font-pixel text-[7.5px] px-2 min-h-[32px] whitespace-nowrap inline-flex items-center gap-1 ${
+              className={`zine-btn-sm font-pixel text-[7.5px] px-2 min-w-[36px] min-h-[36px] whitespace-nowrap inline-flex items-center gap-1 ${
                 weatherSync ? 'bg-[#E5B85B] text-[#1C1917]' : 'bg-[#D8CFBC] text-[#4E4944]'
               }`}
             >
@@ -439,7 +439,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
             <button
               type="button"
               onClick={toggleMuteAll}
-              className={`zine-btn-sm font-pixel text-[8px] px-2 min-h-[32px] whitespace-nowrap inline-flex items-center gap-1 ${
+              className={`zine-btn-sm font-pixel text-[8px] px-2 min-w-[36px] min-h-[36px] whitespace-nowrap inline-flex items-center gap-1 ${
                 muted ? 'bg-[#E5B85B] text-[#1C1917]' : 'bg-[#FFFDF7] text-[#1C1917]'
               }`}
             >
@@ -450,7 +450,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Close sound system"
-              className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[32px] min-h-[32px] flex items-center justify-center"
+              className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[36px] flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -561,7 +561,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
 
             {/* Compact tracklist preview (title + M:SS only) */}
             {hasTracks && (
-              <div className="flex flex-col gap-1.5 max-h-[140px] overflow-y-auto zine-scroll pr-0.5">
+              <div className="flex flex-col gap-1.5 max-h-[162px] overflow-y-auto zine-scroll pr-0.5">
                 {tracks.map((track) => {
                   const selected = activeTrack?.id === track.id;
                   return (
@@ -613,7 +613,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
                           ? 'Crackle manually set (stays independent of weather)'
                           : `${meta.label} ${layer.enabled ? 'ON' : 'OFF'}`
                       }
-                      className={`font-pixel text-[8px] border-2 border-[#1C1917] px-2 min-w-[98px] min-h-[32px] shrink-0 inline-flex items-center justify-center gap-1.5 transition-colors ${
+                      className={`font-pixel text-[8px] border-2 border-[#1C1917] px-2 min-w-[98px] min-h-[36px] shrink-0 inline-flex items-center justify-center gap-1.5 transition-colors ${
                         layer.enabled
                           ? isActive
                             ? 'bg-[#E5B85B] text-[#1C1917]'

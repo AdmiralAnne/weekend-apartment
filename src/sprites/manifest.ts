@@ -249,14 +249,6 @@ export const SPRITE_MANIFEST = {
     frames: 1,
     note: 'Optional knock bubble emblem next to owner knock alert (16×14px at 1×).',
   },
-  sidewalk_shrub: {
-    path: 'exterior/sidewalk_shrub.png',
-    enabled: false,
-    width: 16,
-    height: 12,
-    frames: 1,
-    note: 'Potted shrub along the tower sidewalk footer (32×24px at 2×).',
-  },
   parapet_cornice: {
     path: 'exterior/parapet_cornice.png',
     enabled: true,
@@ -479,6 +471,15 @@ export const SPRITE_MANIFEST = {
     frames: 6,
     note: 'Weather/atmosphere cycle button strip (96×16 = 6× 16×16 frames): 0 DAY, 1 DUSK, 2 NIGHT, 3 RAIN, 4 SNOW, 5 STORM.',
   },
+  credits_icon: {
+    path: 'ui/credits_icon.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 4,
+    fps: 1.25,
+    note: 'Animated floating Credits & Info portrait strip (64×16 = 4× 16×16 frames, rendered 2× at 32×32px, 800ms/frame).',
+  },
 
   // === WEATHER PARTICLES (3) ===
   snow_particles: {
@@ -504,6 +505,54 @@ export const SPRITE_MANIFEST = {
     height: 8,
     frames: 3,
     note: 'Rain surface splash strip (24×8 = 3× 8×8 frames). Brief 3-frame animation along bottom edge/sill.',
+  },
+  firework_gold: {
+    path: 'weather/firework_gold.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 7,
+    note: 'Seasonal SNOW-only firework burst strip (224×32 = 7× 32×32 frames). Palette: #FFFDF0 / #FFD166 / #E08E26.',
+  },
+  firework_coral: {
+    path: 'weather/firework_coral.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 7,
+    note: 'Seasonal SNOW-only firework burst strip (224×32 = 7× 32×32 frames). Palette: #FFF5F0 / #FF6B6B / #C93B4B.',
+  },
+  firework_rose: {
+    path: 'weather/firework_rose.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 7,
+    note: 'Seasonal SNOW-only firework burst strip (224×32 = 7× 32×32 frames). Palette: #FFF5FA / #F472B6 / #9D3670.',
+  },
+  firework_mint: {
+    path: 'weather/firework_mint.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 7,
+    note: 'Seasonal SNOW-only firework burst strip (224×32 = 7× 32×32 frames). Palette: #F4FFF8 / #6EE7B7 / #227A5A.',
+  },
+  cloud_small: {
+    path: 'weather/cloud_small.png',
+    enabled: true,
+    width: 24,
+    height: 12,
+    frames: 1,
+    note: 'Neutral pixel cloud sprite (24×12, 4-tone luminance remapped per AtmosphereMode, cached data URL).',
+  },
+  cloud_large: {
+    path: 'weather/cloud_large.png',
+    enabled: true,
+    width: 48,
+    height: 20,
+    frames: 1,
+    note: 'Neutral pixel cloud sprite (48×20, 4-tone luminance remapped per AtmosphereMode, cached data URL).',
   },
 
   // === AUDIO UI (4) ===

@@ -84,7 +84,11 @@ export function LandingView({
             onOpenInstall();
           }}
           aria-label="Install Tiny Apartments"
-          className="fixed top-3 right-3 z-20 zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[9px] px-2.5 min-h-[36px] flex items-center gap-1.5 whitespace-nowrap"
+          className="fixed z-20 zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[9px] px-2.5 min-h-[36px] flex items-center gap-1.5 whitespace-nowrap"
+          style={{
+            top: 'calc(env(safe-area-inset-top) + 0.75rem)',
+            right: 'calc(env(safe-area-inset-right) + 0.75rem)',
+          }}
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
           <span>INSTALL</span>
@@ -187,7 +191,7 @@ export function LandingView({
                             onClick={() => {
                               onRemoveSavedTower(s.towerId);
                             }}
-                            className="min-w-[32px] min-h-[32px] flex items-center justify-center border border-transparent hover:border-[#1C1917] hover:bg-[#EFE7D4] text-[#5C554F] hover:text-[#1C1917] shrink-0"
+                            className="min-w-[36px] min-h-[36px] flex items-center justify-center border border-transparent hover:border-[#1C1917] hover:bg-[#EFE7D4] text-[#5C554F] hover:text-[#1C1917] shrink-0"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -294,7 +298,7 @@ export function LandingView({
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
                 placeholder="Tea drinkers & late-night gamers"
-                className="zine-input w-full px-3 py-2.5 text-[15px] min-h-[46px]"
+                className="zine-input w-full px-3 py-2.5 text-[16px] sm:text-[15px] min-h-[46px]"
               />
             </div>
 

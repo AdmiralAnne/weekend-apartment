@@ -39,6 +39,11 @@ body,
   font-family: "Space Mono", monospace;
 }
 
+button,
+a {
+  touch-action: manipulation;
+}
+
 .pixel-art {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
@@ -277,20 +282,20 @@ body,
   animation-delay: var(--rain-delay, 0s);
 }
 
-@keyframes cloud-drift {
-  0% {
-    transform: translateX(-16px);
+@keyframes cloud-drift-ltr {
+  from {
+    transform: translate3d(-100%, 0, 0);
   }
-  50% {
-    transform: translateX(16px);
-  }
-  100% {
-    transform: translateX(-16px);
+  to {
+    transform: translate3d(100cqw, 0, 0);
   }
 }
 
-.cloud-drift {
-  animation: cloud-drift 18s ease-in-out infinite;
+.cloud-drift-ltr {
+  left: 0;
+  animation: cloud-drift-ltr var(--cloud-duration, 90s) linear infinite;
+  animation-delay: var(--cloud-delay, 0s);
+  will-change: transform;
 }
 
 @keyframes string-light-sway {
@@ -701,7 +706,6 @@ body,
   .animate-chat-dot,
   .animate-skyline-beacon,
   .light-sway-rain,
-  .cloud-drift,
   .light-sway,
   .animate-spin-pixel,
   .animate-float-note,
@@ -709,6 +713,12 @@ body,
   .animate-twinkle,
   .animate-hotspot-ring {
     animation: none !important;
+  }
+
+  .cloud-drift-ltr {
+    animation: none !important;
+    transform: none !important;
+    left: var(--cloud-static-left, 16%) !important;
   }
 
   .animate-loading-sprite {

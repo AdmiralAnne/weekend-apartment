@@ -1,14 +1,14 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **61 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **67 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **14** slots
 - `room/` — **7** slots
-- `exterior/` — **10** slots
+- `exterior/` — **9** slots
 - `rooftop/` — **2** slots
-- `weather/` — **3** slots
+- `weather/` — **9** slots
 - `audio/` — **4** slots
-- `ui/` — **21** slots
-- **Enabled status:** `29` enabled (`enabled: true`) / `32` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- `ui/` — **22** slots
+- **Enabled status:** `36` enabled (`enabled: true`) / `31` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -73,7 +73,7 @@
 
 ---
 
-## Exterior Facade (`exterior/`, 10 slots)
+## Exterior Facade (`exterior/`, 9 slots)
 
 > All `exterior/` slots ship at `enabled: false` (except enabled sprites in `src/sprites/manifest.ts`) until you drop in matching PNGs. All integer scales below render crisply with `image-rendering: pixelated` and zero horizontal scrollbars on `390×844` mobile and `≥416px` desktop.
 
@@ -84,7 +84,6 @@
 | `mailbox_flag` | `exterior/mailbox_flag.png` | `12×12` | 2 | `24×12` | `2` (`500 ms`) | `12×12px` (`1×`) | `Overlay` — `TowerExteriorView.tsx` (`fallback={null}`) beside unread envelope pill on tenant's own unit. | Tiny mailbox flag accent next to unread badges. |
 | `envelope_badge` | `exterior/envelope_badge.png` | `14×10` | 1 | `14×10` | — | `14×10px` (`1×`) | `Wired (live)` — `<PixelEnvelope size={14} />` in `TowerExteriorView.tsx` unread pill (also fallback in `RoomInteriorView.tsx` & `SheetsAndModals.tsx`). | Unread private-mail pixel envelope badge. |
 | `knock_bubble` | `exterior/knock_bubble.png` | `16×14` | 1 | `16×14` | — | `16×14px` (`1×`) | `Overlay` — `TowerExteriorView.tsx` (`fallback={null}`, inside `max-w-[126px]` alert pill). | Optional knock bubble emblem next to owner knock alert. |
-| `sidewalk_shrub` | `exterior/sidewalk_shrub.png` | `16×12` | 1 | `16×12` | — | `32×24px` (`2×`) | `Wired (live)` — `TowerExteriorView.tsx` in sidewalk footer. | Potted shrub along the tower sidewalk footer. |
 | `parapet_cornice` | `exterior/parapet_cornice.png` | `20×4` | 1 | `20×4` | — | `10×` tiles of `40×8px` (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` (`axis="x"`, clipped across `376px` inner cornice inside the `380px` outer facade; fallback keeps CSS striped cornice). | Seamless horizontal repeating parapet cornice strip. |
 | `parapet_snow` | `exterior/parapet_snow.png` | `94×6` | 1 | `94×6` | — | `2×` tiles of `188×12px` (`2×`, `376px` inner width) | `Tiled Overlay` — `TowerExteriorView.tsx` (`SNOW` mode only, `left-0 right-0 top-0 h-3 z-[15]`, above `parapet_cornice` and behind `string_lights` / header text; currently `enabled: false`, `fallback={null}`). | Optional SNOW-only roof cap overlay; rows `y=0..3` cover the `8px` cornice and rows `y=4..5` drape `4px` over the top tan rim. |
 | `unit_wall_tile` | `exterior/unit_wall_tile.png` | `16×16` | 1 | `16×16` | — | `32×32px` repeat (`2×`) | `Tiled Overlay` — `TowerExteriorView.tsx` (`axis="both"`, `inset-x-0 top-2.5 bottom-3 z-0` behind trim/window/pet). | Seamless transparent wall grain / subtle brick overlay over tenant swatches. |
@@ -103,15 +102,21 @@
 
 ---
 
-## Weather Particles (`weather/`, 3 slots)
+## Weather Particles (`weather/`, 9 slots)
 
-> Rendered via `<WeatherParticlesCanvas />` inside `SkyBackdrop` (`TowerExteriorView`, `RooftopView`, `RoomInteriorView`, and the Windowsill preview). `LandingView` remains a daylight postcard (`mode="DAY"`).
+> Rendered via `<WeatherParticlesCanvas />` and the tinted cloud layer inside `SkyBackdrop` (`TowerExteriorView`, `RooftopView`, `RoomInteriorView`, and the Windowsill preview). `LandingView` remains a daylight postcard (`mode="DAY"`).
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
 | `snow_particles` | `weather/snow_particles.png` | `8×8` | 4 | `32×8` | `Wired (live)` — `<WeatherParticlesCanvas />` in `SkyBackdrop` (`SNOW` mode, CSS fallback on error/disabled). | Frames 0–1 soft bg (`1×`), Frame 2 (`1×` only), Frame 3 crystal flake (`1×`/`2×`). |
 | `rain_particles` | `weather/rain_particles.png` | `8×8` | 3 | `24×8` | `Wired (live)` — `<WeatherParticlesCanvas />` in `SkyBackdrop` (`RAIN` & `STORM` modes, CSS fallback on error/disabled). | Layered down-left slant (`vx = -0.5 * vy` rain, steeper storm; alphas `0.35`/`0.55`/`0.75`). |
 | `rain_splash` | `weather/rain_splash.png` | `8×8` | 3 | `24×8` | `Wired (live)` — `<WeatherParticlesCanvas />` bottom edge/sill splashes in `RAIN` & `STORM` modes. | Brief 3-frame splash (`6–10` max active, `1×`/`2×`, alpha `0.45–0.65`). |
+| `firework_gold` | `weather/firework_gold.png` | `32×32` | 7 | `224×32` | `Wired (live)` — `<WeatherParticlesCanvas />` seasonal `SNOW`-only burst behind snow (`CHRISTMAS_FIREWORKS_ENABLED`). | Warm gold (`#FFFDF0` / `#FFD166` / `#E08E26`), `1×`/`2×`, `~850ms` burst. |
+| `firework_coral` | `weather/firework_coral.png` | `32×32` | 7 | `224×32` | `Wired (live)` — `<WeatherParticlesCanvas />` seasonal `SNOW`-only burst behind snow (`CHRISTMAS_FIREWORKS_ENABLED`). | Coral red (`#FFF5F0` / `#FF6B6B` / `#C93B4B`), `1×`/`2×`, `~850ms` burst. |
+| `firework_rose` | `weather/firework_rose.png` | `32×32` | 7 | `224×32` | `Wired (live)` — `<WeatherParticlesCanvas />` seasonal `SNOW`-only burst behind snow (`CHRISTMAS_FIREWORKS_ENABLED`). | Rose pink (`#FFF5FA` / `#F472B6` / `#9D3670`), `1×`/`2×`, `~850ms` burst. |
+| `firework_mint` | `weather/firework_mint.png` | `32×32` | 7 | `224×32` | `Wired (live)` — `<WeatherParticlesCanvas />` seasonal `SNOW`-only burst behind snow (`CHRISTMAS_FIREWORKS_ENABLED`). | Mint green (`#F4FFF8` / `#6EE7B7` / `#227A5A`), biased to upper darker sky band. |
+| `cloud_small` | `weather/cloud_small.png` | `24×12` | 1 | `24×12` | `Wired (live)` — Cached palette-tinted cloud layer in `SkyBackdrop` (behind weather particles/fireworks, SVG fallback). | 4-tone neutral sprite remapped per `AtmosphereMode` (`DAY`/`DUSK`/`NIGHT`/`RAIN`/`SNOW`/`STORM`). |
+| `cloud_large` | `weather/cloud_large.png` | `48×20` | 1 | `48×20` | `Wired (live)` — Cached palette-tinted cloud layer in `SkyBackdrop` (behind weather particles/fireworks, SVG fallback). | 4-tone neutral sprite remapped per `AtmosphereMode`, seamless LTR parallax drift. |
 
 ---
 
@@ -128,7 +133,7 @@
 
 ---
 
-## UI Icons (`ui/`, 21 slots)
+## UI Icons (`ui/`, 22 slots)
 
 > **Weather Mapping (`WEATHER_TO_SPRITE_ID`):** `DAY` → `icon_weather_day`, `DUSK` → `icon_weather_dusk`, `NIGHT` → `icon_weather_night`, `RAIN` → `icon_weather_rain`, `SNOW` → `icon_weather_snow`, `STORM` → `icon_weather_storm`.
 > **Top-right Atmosphere Cycle Strip:** `atmosphere_icons` (`ui/atmosphere_icons.png`, `96×16` = 6× `16×16` frames) wired via `<AtmosphereIcon />` in `TowerExteriorView.tsx` & `RoomInteriorView.tsx` (`0` DAY, `1` DUSK, `2` NIGHT, `3` RAIN, `4` SNOW, `5` STORM).
@@ -136,6 +141,7 @@
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `WEATHER_TO_SPRITE_ID` | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | `atmosphere_icons` | `ui/atmosphere_icons.png` | `16×16` | 6 | `96×16` | all 6 | `Wired (live)` — `<AtmosphereIcon />` on top-right weather button in `TowerExteriorView.tsx` & `RoomInteriorView.tsx` (`16×16px`, `1×`, Lucide fallback). | Combined horizontal strip: `0` DAY, `1` DUSK, `2` NIGHT, `3` RAIN, `4` SNOW, `5` STORM. |
+| `credits_icon` | `ui/credits_icon.png` | `16×16` | 4 | `64×16` | — | `Wired (live)` — Floating Credits trigger on `ROOFTOP` banner in `TowerExteriorView.tsx` (`32×32px` at `2×` inside `44×44px` tap target, `800ms`/frame, pauses Frame 0 on reduced motion, pixel `i` fallback). | Animated portrait icon strip (`enabled: true`). |
 | `icon_heart` | `ui/icon_heart.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). *(Mismatch: floating Tap-to-Pet heart particle in `RoomInteriorView.tsx` is still an inline SVG.)* | Rooftop reaction + floating pet heart particle. |
 | `icon_sparkle` | `ui/icon_sparkle.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). *(Mismatch: floating Tap-to-Pet sparkle particle in `RoomInteriorView.tsx` is still an inline SVG.)* | Rooftop sparkle reaction + desk buddy pet sparkle. |
 | `icon_laugh` | `ui/icon_laugh.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). | Rooftop laugh reaction icon. |

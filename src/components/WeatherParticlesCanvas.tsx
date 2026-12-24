@@ -1,7 +1,74 @@
 import { useEffect, useRef } from 'react';
-import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
+import { getSpriteUrl, SPRITE_MANIFEST, type SpriteId } from '../sprites/manifest';
+
+/** One-line seasonal toggle for Christmas fireworks in SNOW mode. */
+export const CHRISTMAS_FIREWORKS_ENABLED = true;
 
 export type WeatherParticleMode = 'SNOW' | 'RAIN' | 'STORM';
+
+type FireworkVariantId = 'gold' | 'coral' | 'rose' | 'mint';
+
+interface FireworkVariantSpec {
+  id: FireworkVariantId;
+  spriteId: SpriteId;
+  core: string;
+  mid: string;
+  deep: string;
+}
+
+const FIREWORK_VARIANTS: FireworkVariantSpec[] = [
+  { id: 'gold', spriteId: 'firework_gold', core: '#FFFDF0', mid: '#FFD166', deep: '#E08E26' },
+  { id: 'coral', spriteId: 'firework_coral', core: '#FFF5F0', mid: '#FF6B6B', deep: '#C93B4B' },
+  { id: 'rose', spriteId: 'firework_rose', core: '#FFF5FA', mid: '#F472B6', deep: '#9D3670' },
+  { id: 'mint', spriteId: 'firework_mint', core: '#F4FFF8', mid: '#6EE7B7', deep: '#227A5A' },
+];
+
+const BURST_FRAME_TIMINGS_MS = [80, 90, 90, 110, 140, 160, 180];
+const BURST_TOTAL_SEC = BURST_FRAME_TIMINGS_MS.reduce((sum, ms) => sum + ms, 0) / 1000;
+const MAX_ACTIVE_FIREWORKS = 3;
+
+interface LoadedFireworkAsset {
+  spec: FireworkVariantSpec;
+  img: HTMLImageElement;
+  frameW: number;
+  frameH: number;
+  frames: number;
+  frameCumSec: number[];
+  totalSec: number;
+}
+
+interface FizzSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  color: string;
+}
+
+interface ActiveRocket {
+  variant: FireworkVariantId;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  age: number;
+  duration: number;
+  scale: 1 | 2 | 3;
+  alpha: number;
+  fizzCooldown: number;
+  fizz: FizzSpark[];
+}
+
+interface ActiveBurst {
+  variant: FireworkVariantId;
+  x: number;
+  y: number;
+  age: number;
+  scale: 1 | 2 | 3;
+  alpha: number;
+}
 
 interface SnowParticle {
   x: number;
@@ -36,11 +103,30 @@ interface SplashParticle {
 interface WeatherParticlesCanvasProps {
   mode: WeatherParticleMode;
   compact?: boolean;
+  insideWindow?: boolean;
   onLoadError?: (mode: WeatherParticleMode) => void;
 }
 
 function rand(min: number, max: number): number {
   return min + Math.random() * (max - min);
+}
+
+function randInt(min: number, max: number): number {
+  return Math.floor(rand(min, max + 1));
+}
+
+function buildFrameCumSec(frameCount: number): { cum: number[]; total: number } {
+  if (frameCount === BURST_FRAME_TIMINGS_MS.length) {
+    let acc = 0;
+    const cum = BURST_FRAME_TIMINGS_MS.map((ms) => {
+      acc += ms / 1000;
+      return acc;
+    });
+    return { cum, total: acc };
+  }
+  const perFrame = BURST_TOTAL_SEC / Math.max(1, frameCount);
+  const cum = Array.from({ length: frameCount }, (_, i) => (i + 1) * perFrame);
+  return { cum, total: BURST_TOTAL_SEC };
 }
 
 function createSnowParticle(width: number, height: number, compact: boolean, randomY: boolean): SnowParticle {
@@ -159,6 +245,7 @@ function createSplashParticle(width: number, isStorm: boolean, compact: boolean)
 export function WeatherParticlesCanvas({
   mode,
   compact = false,
+  insideWindow = false,
   onLoadError,
 }: WeatherParticlesCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -173,6 +260,8 @@ export function WeatherParticlesCanvas({
 
     const isSnow = mode === 'SNOW';
     const isStorm = mode === 'STORM';
+    const isWindowMode = insideWindow || compact;
+    const fireworksActive = isSnow && CHRISTMAS_FIREWORKS_ENABLED;
     const primaryMeta = isSnow ? SPRITE_MANIFEST.snow_particles : SPRITE_MANIFEST.rain_particles;
     const splashMeta = SPRITE_MANIFEST.rain_splash;
 
@@ -192,12 +281,30 @@ export function WeatherParticlesCanvas({
     let primaryImg: HTMLImageElement | null = null;
     let splashImg: HTMLImageElement | null = null;
 
+    // Lazy-loaded seasonal firework assets (only populated when mode === 'SNOW' && CHRISTMAS_FIREWORKS_ENABLED)
+    const fireworkAssets = new Map<FireworkVariantId, LoadedFireworkAsset>();
+    let rockets: ActiveRocket[] = [];
+    let bursts: ActiveBurst[] = [];
+    let volleyRemaining = 0;
+    let volleyCooldown = rand(1.2, 2.5);
+    let lastVariant: FireworkVariantId | null = null;
+    let nextIsDoublePop = false;
+
     let snowParticles: SnowParticle[] = [];
     let rainParticles: RainParticle[] = [];
     let splashes: SplashParticle[] = [];
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reducedMotion = motionQuery.matches;
+
+    const resetFireworks = () => {
+      rockets = [];
+      bursts = [];
+      volleyRemaining = 0;
+      volleyCooldown = rand(1.2, 2.5);
+      lastVariant = null;
+      nextIsDoublePop = false;
+    };
 
     const getCounts = () => {
       if (reducedMotion) {
@@ -235,6 +342,114 @@ export function WeatherParticlesCanvas({
       }
     };
 
+    const pickFireworkVariant = (allowRepeat: boolean): LoadedFireworkAsset | null => {
+      const loaded = [...fireworkAssets.values()];
+      if (loaded.length === 0) return null;
+      const pool =
+        !allowRepeat && loaded.length > 1 && lastVariant
+          ? loaded.filter((a) => a.spec.id !== lastVariant)
+          : loaded;
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+
+    const spawnRocket = (isDoublePop: boolean) => {
+      if (!fireworksActive || reducedMotion || width <= 0 || height <= 0) return;
+      if (rockets.length + bursts.length >= MAX_ACTIVE_FIREWORKS) return;
+
+      const asset = pickFireworkVariant(isDoublePop);
+      if (!asset) return;
+
+      const isMint = asset.spec.id === 'mint';
+      let scale: 1 | 2 | 3;
+      let targetX: number;
+      let targetY: number;
+      let startY: number;
+      let drift: number;
+
+      if (isWindowMode) {
+        // Window mode: 25% 1× (32×32) / 75% 2× (64×64)
+        const allow2x = width >= 150 && height >= 110;
+        scale = allow2x && Math.random() >= 0.25 ? 2 : 1;
+        let halfBurst = Math.ceil((asset.frameW * scale) / 2);
+        let minX = Math.max(halfBurst + 2, Math.round(width * 0.2));
+        let maxX = Math.min(width - halfBurst - 2, Math.round(width * 0.8));
+        if (scale === 2 && maxX <= minX) {
+          scale = 1;
+          halfBurst = Math.ceil((asset.frameW * scale) / 2);
+          minX = Math.max(halfBurst + 2, Math.round(width * 0.2));
+          maxX = Math.max(minX, Math.min(width - halfBurst - 2, Math.round(width * 0.8)));
+        }
+        const safeMinX = minX;
+        const safeMaxX = Math.max(safeMinX, maxX);
+
+        const baseMinY = Math.max(
+          scale === 2 ? Math.min(Math.round(height * 0.26), halfBurst + 4) : 0,
+          Math.round(height * 0.22)
+        );
+        const baseMaxY = Math.max(baseMinY + 6, Math.round(height * 0.46));
+        const maxY = isMint ? Math.round(baseMinY + (baseMaxY - baseMinY) * 0.45) : baseMaxY;
+
+        targetX = Math.round(rand(safeMinX, safeMaxX));
+        targetY = Math.round(rand(baseMinY, Math.max(baseMinY, maxY)));
+
+        // Nudge slightly below top-left SNOW badge (left-6 top-2)
+        if (targetX < width * 0.36 && targetY < height * 0.28) {
+          targetY = Math.min(baseMaxY, Math.max(targetY, Math.round(height * 0.32)));
+        }
+
+        // Launch strictly above the distant skyline edge (~62–68% window height)
+        startY = Math.round(rand(height * 0.62, height * 0.68));
+        drift = (Math.random() < 0.5 ? -1 : 1) * rand(6, 12);
+      } else {
+        // Full mode: 15% 1× (32×32) / 50% 2× (64×64) / 35% 3× (96×96)
+        const sr = Math.random();
+        scale = sr < 0.15 ? 1 : sr < 0.65 ? 2 : 3;
+        if (scale === 3 && (width < 260 || height < 340)) {
+          scale = 2;
+        }
+        let padX = Math.ceil((asset.frameW * scale) / 2) + 4;
+        if (scale === 3 && width - padX <= padX) {
+          scale = 2;
+          padX = Math.ceil((asset.frameW * scale) / 2) + 4;
+        }
+        const safeMinX = Math.min(width / 2, padX);
+        const safeMaxX = Math.max(safeMinX, width - padX);
+
+        // Nudge 3× bursts down slightly so a 96×96 bloom stays mostly clear of the ~58px top header
+        const baseMinY =
+          scale === 3
+            ? Math.max(106, Math.round(height * 0.16))
+            : Math.max(82, Math.round(height * 0.14));
+        const baseMaxY = Math.max(baseMinY + 20, Math.round(height * 0.36));
+        const maxY = isMint ? Math.round(baseMinY + (baseMaxY - baseMinY) * 0.45) : baseMaxY;
+
+        targetX = Math.round(rand(safeMinX, safeMaxX));
+        targetY = Math.round(rand(baseMinY, Math.max(baseMinY, maxY)));
+
+        const riseDist = rand(height * 0.28, height * 0.48);
+        startY = Math.round(Math.min(height - 8, targetY + riseDist));
+        drift = (Math.random() < 0.5 ? -1 : 1) * rand(10, 20);
+      }
+
+      const startX = Math.round(Math.max(4, Math.min(width - 4, targetX - drift)));
+      const alpha = scale === 3 ? 1 : scale === 2 ? 0.95 : rand(0.78, 0.85);
+
+      rockets.push({
+        variant: asset.spec.id,
+        startX,
+        startY,
+        targetX,
+        targetY,
+        age: 0,
+        duration: rand(0.45, 0.7),
+        scale,
+        alpha,
+        fizzCooldown: rand(0.06, 0.12),
+        fizz: [],
+      });
+      lastVariant = asset.spec.id;
+    };
+
     const syncSize = () => {
       const rect = canvas.getBoundingClientRect();
       const nextW = Math.max(0, Math.round(rect.width));
@@ -260,9 +475,99 @@ export function WeatherParticlesCanvas({
       }
     };
 
+    const drawFireworks = () => {
+      if (!fireworksActive || reducedMotion) return;
+
+      // Phase 1: Procedural rising rockets (behind bursts & snow)
+      for (let i = 0; i < rockets.length; i++) {
+        const r = rockets[i];
+        const asset = fireworkAssets.get(r.variant);
+        if (!asset) continue;
+        const { core, mid, deep } = asset.spec;
+        const headSize = r.scale;
+        const headOff = Math.floor(headSize / 2);
+        const t = Math.min(1, r.age / r.duration);
+
+        // Trailing dots (mid -> deep -> fade), thicker/taller for 2× and 3× rockets
+        const trailCount = r.scale === 3 ? 6 : 5;
+        const trailStep = r.scale === 3 ? 0.048 : 0.045;
+        for (let k = trailCount; k >= 1; k--) {
+          const tt = Math.max(0, t - k * trailStep);
+          if (tt <= 0) continue;
+          const easedT = 1 - Math.pow(1 - tt, 2);
+          const tx = Math.round(r.startX + (r.targetX - r.startX) * easedT);
+          const ty = Math.round(r.startY + (r.targetY - r.startY) * easedT);
+          const fade = 1 - k / (trailCount + 1);
+          ctx.globalAlpha = r.alpha * fade * 0.88;
+          ctx.fillStyle = k <= 2 ? mid : deep;
+          const dotW = r.scale >= 2 && k <= (r.scale === 3 ? 4 : 2) ? 2 : 1;
+          const dotH = r.scale === 3 && k <= 2 ? 3 : dotW;
+          ctx.fillRect(tx - Math.floor(dotW / 2), ty - Math.floor(dotH / 2), dotW, dotH);
+        }
+
+        // Occasional falling fizz spark (1×1, or 1×2 on 3× rockets)
+        for (let f = 0; f < r.fizz.length; f++) {
+          const sp = r.fizz[f];
+          const life = 1 - sp.age / sp.maxAge;
+          ctx.globalAlpha = Math.max(0, life * r.alpha * 0.72);
+          ctx.fillStyle = sp.color;
+          ctx.fillRect(Math.round(sp.x), Math.round(sp.y), 1, r.scale === 3 ? 2 : 1);
+        }
+
+        // Head dot (core color)
+        const eased = 1 - Math.pow(1 - t, 2);
+        const hx = Math.round(r.startX + (r.targetX - r.startX) * eased);
+        const hy = Math.round(r.startY + (r.targetY - r.startY) * eased);
+        ctx.globalAlpha = r.alpha;
+        ctx.fillStyle = core;
+        ctx.fillRect(hx - headOff, hy - headOff, headSize, headSize);
+      }
+
+      // Phase 2: Sprite bursts
+      for (let i = 0; i < bursts.length; i++) {
+        const b = bursts[i];
+        const asset = fireworkAssets.get(b.variant);
+        if (!asset) continue;
+
+        let frameIdx = asset.frames - 1;
+        for (let f = 0; f < asset.frameCumSec.length; f++) {
+          if (b.age < asset.frameCumSec[f]) {
+            frameIdx = f;
+            break;
+          }
+        }
+
+        const dw = asset.frameW * b.scale;
+        const dh = asset.frameH * b.scale;
+        const drawX = Math.round(b.x - dw / 2);
+        const drawY = Math.round(b.y - dh / 2);
+        ctx.globalAlpha = b.alpha;
+        ctx.drawImage(
+          asset.img,
+          frameIdx * asset.frameW,
+          0,
+          asset.frameW,
+          asset.frameH,
+          drawX,
+          drawY,
+          dw,
+          dh
+        );
+      }
+
+      // Reset alpha so snow particles remain completely unaffected
+      ctx.globalAlpha = 1;
+    };
+
     const drawFrame = () => {
       if (width <= 0 || height <= 0) return;
       ctx.clearRect(0, 0, width, height);
+
+      // Draw seasonal fireworks behind falling snow
+      if (isSnow) {
+        drawFireworks();
+      }
+
       if (!primaryImg) return;
 
       const fw = primaryMeta.width;
@@ -310,9 +615,97 @@ export function WeatherParticlesCanvas({
       ctx.globalAlpha = 1;
     };
 
+    const stepFireworks = (dt: number) => {
+      if (!fireworksActive || reducedMotion) return;
+
+      // Update active rockets & promote finished rockets to bursts
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.age += dt;
+
+        // Lightweight falling 1×1 fizz spark
+        const t = Math.min(1, r.age / r.duration);
+        r.fizzCooldown -= dt;
+        if (r.fizzCooldown <= 0 && t < 0.9 && r.fizz.length < 3) {
+          const eased = 1 - Math.pow(1 - t, 2);
+          const hx = r.startX + (r.targetX - r.startX) * eased;
+          const hy = r.startY + (r.targetY - r.startY) * eased;
+          const asset = fireworkAssets.get(r.variant);
+          if (asset) {
+            r.fizz.push({
+              x: hx + rand(-1.5, 1.5),
+              y: hy + 2,
+              vx: rand(-8, 8),
+              vy: rand(16, 32),
+              age: 0,
+              maxAge: rand(0.18, 0.3),
+              color: Math.random() < 0.5 ? asset.spec.mid : asset.spec.deep,
+            });
+          }
+          r.fizzCooldown = rand(0.08, 0.16);
+        }
+        for (let f = r.fizz.length - 1; f >= 0; f--) {
+          const sp = r.fizz[f];
+          sp.age += dt;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          if (sp.age >= sp.maxAge) r.fizz.splice(f, 1);
+        }
+
+        if (r.age >= r.duration) {
+          rockets.splice(i, 1);
+          bursts.push({
+            variant: r.variant,
+            x: r.targetX,
+            y: r.targetY,
+            age: 0,
+            scale: r.scale,
+            alpha: r.alpha,
+          });
+        }
+      }
+
+      // Update active bursts
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const b = bursts[i];
+        const asset = fireworkAssets.get(b.variant);
+        b.age += dt;
+        if (!asset || b.age >= asset.totalSec) {
+          bursts.splice(i, 1);
+        }
+      }
+
+      // Cozy volley & pause scheduler (only once at least one sprite is loaded)
+      if (fireworkAssets.size === 0) return;
+
+      volleyCooldown -= dt;
+      if (volleyCooldown <= 0) {
+        if (volleyRemaining <= 0) {
+          volleyRemaining = randInt(3, 6);
+          nextIsDoublePop = false;
+        }
+        if (rockets.length + bursts.length < MAX_ACTIVE_FIREWORKS) {
+          spawnRocket(nextIsDoublePop);
+          volleyRemaining -= 1;
+          if (volleyRemaining > 0) {
+            const doDouble = !nextIsDoublePop && Math.random() < 0.28;
+            nextIsDoublePop = doDouble;
+            volleyCooldown = doDouble ? rand(0.3, 0.6) : rand(0.7, 2.2);
+          } else {
+            nextIsDoublePop = false;
+            volleyCooldown = rand(10, 22);
+          }
+        } else {
+          // Wait gently until a slot opens (hard cap: 3 active)
+          volleyCooldown = 0.2;
+        }
+      }
+    };
+
     const stepSimulation = (dt: number) => {
       elapsed += dt;
       if (isSnow) {
+        stepFireworks(dt);
         for (let i = 0; i < snowParticles.length; i++) {
           const p = snowParticles[i];
           p.y += p.vy * dt;
@@ -388,7 +781,10 @@ export function WeatherParticlesCanvas({
     const handleVisibilityChange = () => {
       if (document.hidden) {
         stopLoop();
+        resetFireworks();
       } else {
+        // Clear any queued bursts/rockets so resuming never fires a pile-up
+        resetFireworks();
         startLoop();
       }
     };
@@ -396,6 +792,7 @@ export function WeatherParticlesCanvas({
     const handleMotionChange = (e: MediaQueryListEvent) => {
       reducedMotion = e.matches;
       stopLoop();
+      resetFireworks();
       seedParticles();
       if (reducedMotion) {
         drawFrame();
@@ -442,14 +839,48 @@ export function WeatherParticlesCanvas({
       sImg.src = getSpriteUrl(splashMeta.path);
     }
 
+    // Lazy-load seasonal firework sprite strips strictly in SNOW mode when enabled
+    if (fireworksActive) {
+      for (const spec of FIREWORK_VARIANTS) {
+        const meta = SPRITE_MANIFEST[spec.spriteId];
+        if (!meta.enabled) continue;
+        const fImg = new Image();
+        fImg.decoding = 'async';
+        fImg.onload = () => {
+          if (cancelled) return;
+          const frameH = fImg.naturalHeight || meta.height;
+          const frameW =
+            fImg.naturalWidth % meta.width === 0 && meta.width > 0 ? meta.width : frameH;
+          const frames = Math.max(1, Math.floor(fImg.naturalWidth / frameW));
+          const { cum, total } = buildFrameCumSec(frames);
+          fireworkAssets.set(spec.id, {
+            spec,
+            img: fImg,
+            frameW,
+            frameH,
+            frames,
+            frameCumSec: cum,
+            totalSec: total,
+          });
+        };
+        fImg.onerror = () => {
+          // Gracefully skip this variant with no crash or retry loop
+          fireworkAssets.delete(spec.id);
+        };
+        fImg.src = getSpriteUrl(meta.path);
+      }
+    }
+
     return () => {
       cancelled = true;
       stopLoop();
+      resetFireworks();
+      fireworkAssets.clear();
       ro.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       motionQuery.removeEventListener('change', handleMotionChange);
     };
-  }, [mode, compact]);
+  }, [mode, compact, insideWindow]);
 
   return (
     <canvas

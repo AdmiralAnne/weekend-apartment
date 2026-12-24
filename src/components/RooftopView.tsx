@@ -152,7 +152,7 @@ export function RooftopView({
               setError(null);
             }}
             placeholder="Share a quick update, joke, or song..."
-            className="zine-input w-full p-2.5 text-[15px] resize-none"
+            className="zine-input w-full p-2.5 text-[16px] sm:text-[15px] resize-none"
             style={{ backgroundColor: color }}
           />
 
@@ -217,7 +217,7 @@ export function RooftopView({
                         type="button"
                         onClick={() => onDeleteNote(note.id)}
                         aria-label="Delete rooftop note"
-                        className="min-w-[34px] min-h-[34px] flex items-center justify-center border border-[#1C1917] bg-[#FFFDF7]/70 hover:bg-[#F2E0E0] shrink-0"
+                        className="min-w-[36px] min-h-[36px] flex items-center justify-center border border-[#1C1917] bg-[#FFFDF7]/70 hover:bg-[#F2E0E0] shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5 text-[#7D1F1C]" />
                       </button>
