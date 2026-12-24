@@ -112,6 +112,7 @@ export function SpriteContactSheet() {
     { title: 'ROOM INTERIOR PROPS', prefix: 'room/' },
     { title: 'EXTERIOR FACADE', prefix: 'exterior/' },
     { title: 'ROOFTOP', prefix: 'rooftop/' },
+    { title: 'WEATHER PARTICLES', prefix: 'weather/' },
     { title: 'UI ICONS', prefix: 'ui/' },
   ];
 

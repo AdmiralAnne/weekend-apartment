@@ -12,7 +12,24 @@ if (
 ) {
   window.addEventListener('load', () => {
     try {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      if (hadController) {
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          try {
+            const key = 'tiny_apts_sw_v4_reloaded';
+            if (window.sessionStorage.getItem(key) === '1') return;
+            window.sessionStorage.setItem(key, '1');
+            window.location.reload();
+          } catch {
+            // Silently ignore sessionStorage or reload failures
+          }
+        });
+      }
+
+      navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((registration) => registration.update().catch(() => {}))
+        .catch(() => {});
     } catch {
       // Silently ignore SW registration errors
     }

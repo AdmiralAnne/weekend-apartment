@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
-import { X, Trash2, RefreshCw, Check, Pencil, Plus, Play, Pause, Receipt, Volume2 } from 'lucide-react';
-import { playBlip, playPaperSlide } from '../lib/sound';
+import { X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt } from 'lucide-react';
 import { sanitizeDisplayName } from '../lib/towerService';
 import {
   formatMessageTimestamp,
   NOTE_PROMPTS,
   PET_OPTIONS,
-  resolveVibeTrackId,
   STATUS_PRESETS,
-  VIBE_TRACKS,
   type AtmosphereMode,
   type GameItem,
   type HotspotId,
@@ -18,7 +15,6 @@ import {
   type ShelfItem,
   type ShelfKind,
   type Unit,
-  type VibeTrackId,
 } from '../lib/types';
 import { PetSprite, PixelEnvelope, PixelStar, SkyBackdrop } from './PixelArt';
 
@@ -46,7 +42,6 @@ export function DisplayNameSheet({
       setError('Use 2–14 characters.');
       return;
     }
-    playBlip(580);
     onConfirm(clean);
   }
 
@@ -186,7 +181,6 @@ export function HostMenuSheet({
   }
 
   function toggleUnitSelection(unitId: string) {
-    playBlip(520, 0.03);
     setSelectedUnitIds((prev) => {
       const next = new Set(prev);
       if (next.has(unitId)) next.delete(unitId);
@@ -196,7 +190,6 @@ export function HostMenuSheet({
   }
 
   function toggleSelectAll() {
-    playBlip(520, 0.035);
     if (selectedUnitIds.size === occupied.length) {
       setSelectedUnitIds(new Set());
     } else {
@@ -388,7 +381,6 @@ export function HostMenuSheet({
                 <button
                   type="button"
                   onClick={() => {
-                    playBlip(560, 0.045);
                     onOpenCollectRent();
                   }}
                   className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[9px] px-2.5 min-h-[40px] inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
@@ -455,7 +447,6 @@ export function HostMenuSheet({
                       <button
                         type="button"
                         onClick={() => {
-                          playBlip(440);
                           setEvictError(null);
                           onRequestEvict(u);
                         }}
@@ -488,11 +479,6 @@ export function HotspotModal({
   inboxNotes,
   sentNotes,
   knockBusy,
-  lofiPlaying,
-  lofiVolume = 85,
-  onChangeLofiVolume,
-  onToggleLofi,
-  onSelectVibeTrack,
   onKnock,
   onSlipNote,
   onPayRent,
@@ -513,11 +499,6 @@ export function HotspotModal({
   inboxNotes: PrivateNote[];
   sentNotes: PrivateNote[];
   knockBusy: boolean;
-  lofiPlaying: boolean;
-  lofiVolume?: number;
-  onChangeLofiVolume?: (pct: number) => void;
-  onToggleLofi: () => void;
-  onSelectVibeTrack: (trackId: VibeTrackId) => Promise<void>;
   onKnock: () => Promise<void>;
   onSlipNote: (prompt: string, body: string) => Promise<boolean>;
   onPayRent?: (noteId: string, category: RentCategory, answer: string) => Promise<void>;
@@ -592,7 +573,6 @@ export function HotspotModal({
 
   /* ----- Games CRUD ----- */
   function startAddGame() {
-    playBlip(560, 0.04);
     setCrudError(null);
     setGameTitle('');
     setGameNote('');
@@ -603,7 +583,6 @@ export function HotspotModal({
   function startEditGame(idx: number) {
     const g = unit.games[idx];
     if (!g) return;
-    playBlip(540, 0.04);
     setCrudError(null);
     setGameTitle(g.title);
     setGameNote(g.note);
@@ -681,7 +660,6 @@ export function HotspotModal({
 
   /* ----- Shelf CRUD ----- */
   function startAddShelf() {
-    playBlip(560, 0.04);
     setCrudError(null);
     setShelfTitle('');
     setShelfKind('BOOK');
@@ -692,7 +670,6 @@ export function HotspotModal({
   function startEditShelf(idx: number) {
     const s = unit.shelf[idx];
     if (!s) return;
-    playBlip(540, 0.04);
     setCrudError(null);
     setShelfTitle(s.title);
     setShelfKind(s.kind);
@@ -779,7 +756,6 @@ export function HotspotModal({
     try {
       const sent = await onSlipNote(currentPrompt, trimmed);
       if (sent) {
-        playPaperSlide();
         setNoteBody('');
         setSentSuccess(true);
         setTimeout(() => setSentSuccess(false), 2600);
@@ -793,16 +769,13 @@ export function HotspotModal({
 
   const titles: Record<HotspotId, string> = {
     desk: 'DESK & PC',
-    music: 'LO-FI VIBE PLAYER',
+    music: 'SOUND SYSTEM',
     shelf: 'BOOKSHELF',
     window: 'WINDOWSILL',
     door: isOwner ? 'MAIL SLOT' : 'FRONT DOOR',
   };
 
   const petLabel = PET_OPTIONS.find((p) => p.id === unit.pet)?.label || 'None';
-  const currentVibeTrackId = resolveVibeTrackId(unit.vibeTrackId);
-  const currentVibeTrack =
-    VIBE_TRACKS.find((t) => t.id === currentVibeTrackId) ?? VIBE_TRACKS[0];
   const critters = PET_OPTIONS.filter((p) => p.group === 'critter');
   const buddies = PET_OPTIONS.filter((p) => p.group === 'buddy');
   const noneOpt = PET_OPTIONS.find((p) => p.group === 'none');
@@ -994,145 +967,11 @@ export function HotspotModal({
           )}
 
           {hotspot === 'music' && (
-            <div className="flex flex-col gap-3">
-              {/* Now Playing compact card */}
-              <div className="bg-[#1C1917] text-[#F6F1E3] border-2 border-[#1C1917] p-3 flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-pixel text-[9px] text-[#C8C0B4]">
-                    {currentVibeTrackId === 'none'
-                      ? 'ROOM AUDIO'
-                      : lofiPlaying
-                      ? 'NOW PLAYING'
-                      : 'READY TO PLAY'}
-                  </p>
-                  <p className="font-pixel text-[12px] text-[#FFE194] truncate mt-0.5">
-                    {currentVibeTrack.title}
-                  </p>
-                  <p className="text-[12px] text-[#D8D0C4] truncate mt-0.5">
-                    {currentVibeTrack.subtitle}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={currentVibeTrackId === 'none'}
-                  onClick={onToggleLofi}
-                  aria-label={lofiPlaying ? 'Pause loop' : 'Play loop'}
-                  className={`min-w-[46px] min-h-[46px] border-2 border-[#F6F1E3] flex items-center justify-center shrink-0 ${
-                    currentVibeTrackId === 'none'
-                      ? 'bg-[#3B3734] text-[#8E857D] cursor-not-allowed'
-                      : lofiPlaying
-                      ? 'bg-[#E8A849] text-[#1C1917]'
-                      : 'bg-[#F6F1E3] text-[#1C1917]'
-                  }`}
-                >
-                  {lofiPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-                </button>
-              </div>
-
-              {/* Compact Lo-Fi Volume control */}
-              {onChangeLofiVolume && (
-                <div className="bg-[#FFFDF7] zine-card-sm p-3 flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-pixel text-[9px] text-[#5C554F] inline-flex items-center gap-1">
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>LO-FI VOLUME</span>
-                    </span>
-                    <span className="font-pixel text-[10px] tabular-nums text-[#1C1917]">
-                      {lofiVolume}%
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={lofiVolume}
-                      onChange={(e) => onChangeLofiVolume(Number(e.target.value))}
-                      aria-label="Lo-Fi music volume"
-                      className="flex-1 accent-[#1C1917] h-6 cursor-pointer"
-                    />
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { label: 'LOW', value: 35 },
-                      { label: 'MED', value: 65 },
-                      { label: 'HIGH', value: 85 },
-                    ].map((preset) => {
-                      const active = lofiVolume === preset.value;
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => {
-                            playBlip(520, 0.03);
-                            onChangeLofiVolume(preset.value);
-                          }}
-                          className={`font-pixel text-[9px] min-h-[32px] border-2 border-[#1C1917] ${
-                            active ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {isOwner ? (
-                <div className="flex flex-col gap-2">
-                  <p className="font-pixel text-[10px] text-[#5C554F]">
-                    PICK THIS ROOM&apos;S VIBE LOOP
-                  </p>
-                  {VIBE_TRACKS.map((track) => {
-                    const selected = track.id === currentVibeTrackId;
-                    return (
-                      <button
-                        key={track.id}
-                        type="button"
-                        disabled={crudBusy}
-                        onClick={async () => {
-                          setCrudError(null);
-                          setCrudBusy(true);
-                          try {
-                            await onSelectVibeTrack(track.id);
-                          } catch (err) {
-                            setCrudError(err instanceof Error ? err.message : 'Could not switch track.');
-                          } finally {
-                            setCrudBusy(false);
-                          }
-                        }}
-                        className={`text-left zine-card-sm p-2.5 flex items-center justify-between gap-2 transition-colors ${
-                          selected ? 'bg-[#FFE194]' : 'bg-[#FFFDF7] hover:bg-[#FAF0CA]'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-[14px] leading-tight truncate">
-                            {track.title}
-                          </p>
-                          <p className="text-[12px] text-[#5C554F] truncate mt-0.5">
-                            {track.subtitle}
-                          </p>
-                        </div>
-                        <span
-                          className={`font-pixel text-[9px] px-2 py-1 border border-[#1C1917] shrink-0 whitespace-nowrap ${
-                            selected ? 'bg-[#1C1917] text-[#FFE194]' : 'bg-[#EFE7D4] text-[#1C1917]'
-                          }`}
-                        >
-                          {selected ? 'SET ✓' : 'USE'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-3.5 text-center">
-                  <p className="text-[14px] text-[#4E4944] leading-snug">
-                    Built-in Web Audio lo-fi loop chosen by <strong>{unit.ownerName}</strong>. Tap play above to listen while you hang out.
-                  </p>
-                </div>
-              )}
+            <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center flex flex-col gap-2">
+              <p className="font-pixel text-[10px] text-[#1C1917]">USE THE SOUND SYSTEM BAR</p>
+              <p className="text-[13px] text-[#4E4944] leading-snug">
+                Tap <strong>MIXER</strong> at the bottom of the screen to adjust Radio and Room Sounds.
+              </p>
             </div>
           )}
 
@@ -1184,7 +1023,6 @@ export function HotspotModal({
                         key={k}
                         type="button"
                         onClick={() => {
-                          playBlip(520, 0.035);
                           setShelfKind(k);
                         }}
                         className={`font-pixel text-[9px] min-h-[36px] border-2 border-[#1C1917] ${
@@ -1204,7 +1042,6 @@ export function HotspotModal({
                           type="button"
                           aria-label={`Rate ${n} out of 5`}
                           onClick={() => {
-                            playBlip(480 + n * 45, 0.035);
                             setShelfRating(n);
                           }}
                           className="p-1 min-w-[32px] min-h-[32px] flex items-center justify-center"
@@ -1477,7 +1314,6 @@ export function HotspotModal({
                   <button
                     type="button"
                     onClick={() => {
-                      playBlip(540);
                       setPromptIdx((i) => (i + 1) % NOTE_PROMPTS.length);
                     }}
                     className="inline-flex items-center gap-1 font-pixel text-[9px] text-[#4E4944] hover:text-[#1C1917] min-h-[34px] px-1"
@@ -1536,7 +1372,6 @@ export function HotspotModal({
                 <button
                   type="button"
                   onClick={() => {
-                    playBlip(520);
                     setMailTab('inbox');
                   }}
                   className={`zine-btn-sm font-pixel text-[10px] min-h-[44px] px-2 ${
@@ -1548,7 +1383,6 @@ export function HotspotModal({
                 <button
                   type="button"
                   onClick={() => {
-                    playBlip(480);
                     setMailTab('sent');
                   }}
                   className={`zine-btn-sm font-pixel text-[10px] min-h-[44px] px-2 ${
@@ -1682,7 +1516,6 @@ export function HotspotModal({
                                     key={cat}
                                     type="button"
                                     onClick={() => {
-                                      playBlip(520, 0.03);
                                       setRentDraftCat((prev) => ({ ...prev, [note.id]: cat }));
                                     }}
                                     className={`font-pixel text-[8px] min-h-[32px] border border-[#1C1917] uppercase ${
@@ -1881,7 +1714,6 @@ export function WaitlistModal({
     setSubmitting(true);
     try {
       await onSubmit(trimmed);
-      playPaperSlide();
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not join waitlist right now.');

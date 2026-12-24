@@ -1,12 +1,14 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **53 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **61 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **14** slots
 - `room/` — **7** slots
 - `exterior/` — **10** slots
 - `rooftop/` — **2** slots
-- `ui/` — **20** slots
-- **Enabled status:** `21` enabled (`enabled: true`) / `32` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- `weather/` — **3** slots
+- `audio/` — **4** slots
+- `ui/` — **21** slots
+- **Enabled status:** `29` enabled (`enabled: true`) / `32` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -101,12 +103,39 @@
 
 ---
 
-## UI Icons (`ui/`, 20 slots)
+## Weather Particles (`weather/`, 3 slots)
+
+> Rendered via `<WeatherParticlesCanvas />` inside `SkyBackdrop` (`TowerExteriorView`, `RooftopView`, `RoomInteriorView`, and the Windowsill preview). `LandingView` remains a daylight postcard (`mode="DAY"`).
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :--- | :--- |
+| `snow_particles` | `weather/snow_particles.png` | `8×8` | 4 | `32×8` | `Wired (live)` — `<WeatherParticlesCanvas />` in `SkyBackdrop` (`SNOW` mode, CSS fallback on error/disabled). | Frames 0–1 soft bg (`1×`), Frame 2 (`1×` only), Frame 3 crystal flake (`1×`/`2×`). |
+| `rain_particles` | `weather/rain_particles.png` | `8×8` | 3 | `24×8` | `Wired (live)` — `<WeatherParticlesCanvas />` in `SkyBackdrop` (`RAIN` & `STORM` modes, CSS fallback on error/disabled). | Layered down-left slant (`vx = -0.5 * vy` rain, steeper storm; alphas `0.35`/`0.55`/`0.75`). |
+| `rain_splash` | `weather/rain_splash.png` | `8×8` | 3 | `24×8` | `Wired (live)` — `<WeatherParticlesCanvas />` bottom edge/sill splashes in `RAIN` & `STORM` modes. | Brief 3-frame splash (`6–10` max active, `1×`/`2×`, alpha `0.45–0.65`). |
+
+---
+
+## Audio UI (`audio/`, 4 slots)
+
+> Wired via `AudioIcon`, `DeckPlayerSprite`, and `.pixel-slider` inside `src/components/SoundSystem.tsx` and `src/index.css` with inline Lucide/CSS fallbacks on load error.
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | Rendered Size (Scale) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `deck_player` | `audio/deck_player.png` | `16×16` | 4 | `64×16` | `32×32px` (`2×`) | `Wired (live)` — Dark espresso display in collapsed bar & Mixer drawer. | Frame 0 idle/paused/reduced-motion; Frames 1–3 playing loop (`~220ms`/frame). |
+| `audio_controls` | `audio/audio_controls.png` | `16×16` | 7 | `112×16` | `16×16px` (`1×`) | `Wired (live)` — `AudioIcon` transport & header buttons. | `0` Play, `1` Pause, `2` Next (mirrored for Prev), `3` Shuffle, `4` Speaker On, `5` Speaker Muted, `6` Mixer. |
+| `ambience_icons` | `audio/ambience_icons.png` | `16×16` | 4 | `64×16` | `16×16px` (`1×`) | `Wired (live)` — `AudioIcon` 4-row `ROOM SOUNDS` Mixer buttons. | `0` Rain, `1` Storm, `2` Wind, `3` Crackle (dimmed when inactive/muted). |
+| `slider_knob` | `audio/slider_knob.png` | `8×12` | 1 | `8×12` | `16×24px` (`2×`) | `Wired (live)` — `.pixel-slider` Music + 4 Ambience range thumbs. | Crisp `image-rendering: pixelated` thumb centered vertically across WebKit & Firefox. |
+
+---
+
+## UI Icons (`ui/`, 21 slots)
 
 > **Weather Mapping (`WEATHER_TO_SPRITE_ID`):** `DAY` → `icon_weather_day`, `DUSK` → `icon_weather_dusk`, `NIGHT` → `icon_weather_night`, `RAIN` → `icon_weather_rain`, `SNOW` → `icon_weather_snow`, `STORM` → `icon_weather_storm`.
+> **Top-right Atmosphere Cycle Strip:** `atmosphere_icons` (`ui/atmosphere_icons.png`, `96×16` = 6× `16×16` frames) wired via `<AtmosphereIcon />` in `TowerExteriorView.tsx` & `RoomInteriorView.tsx` (`0` DAY, `1` DUSK, `2` NIGHT, `3` RAIN, `4` SNOW, `5` STORM).
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `WEATHER_TO_SPRITE_ID` | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `atmosphere_icons` | `ui/atmosphere_icons.png` | `16×16` | 6 | `96×16` | all 6 | `Wired (live)` — `<AtmosphereIcon />` on top-right weather button in `TowerExteriorView.tsx` & `RoomInteriorView.tsx` (`16×16px`, `1×`, Lucide fallback). | Combined horizontal strip: `0` DAY, `1` DUSK, `2` NIGHT, `3` RAIN, `4` SNOW, `5` STORM. |
 | `icon_heart` | `ui/icon_heart.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). *(Mismatch: floating Tap-to-Pet heart particle in `RoomInteriorView.tsx` is still an inline SVG.)* | Rooftop reaction + floating pet heart particle. |
 | `icon_sparkle` | `ui/icon_sparkle.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). *(Mismatch: floating Tap-to-Pet sparkle particle in `RoomInteriorView.tsx` is still an inline SVG.)* | Rooftop sparkle reaction + desk buddy pet sparkle. |
 | `icon_laugh` | `ui/icon_laugh.png` | `12×12` | 1 | `12×12` | — | `Wired (live)` — `RooftopView.tsx` reaction button (`15×15`). | Rooftop laugh reaction icon. |

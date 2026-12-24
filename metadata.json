@@ -1,6 +1,6 @@
 {
-  "name": "Tiny Walk-Up",
-  "description": "A cozy, tactile, mobile-first collaborative pixel-art apartment building where friends claim rooms, customize palettes, share favorite games, music, and books, slip private notes under doors, and hang out on a shared rooftop.",
+  "name": "Tiny Apartments",
+  "description": "For friends who can't live close to each other yet..",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -1,36 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  CloudLightning,
-  CloudRain,
-  Hand,
-  Mail,
-  Moon,
-  Music,
-  Palette,
-  Pause,
-  Play,
-  Snowflake,
-  Sun,
-  Sunset,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Hand, Mail, Palette } from 'lucide-react';
 import { getContrastText, mixHex } from '../lib/palettes';
-import { playPetChirp } from '../lib/sound';
 import {
-  resolveVibeTrackId,
-  VIBE_TRACKS,
   type AtmosphereMode,
   type HotspotId,
   type RoomPalette,
   type StormStrike,
   type Unit,
-  type VibeTrackId,
 } from '../lib/types';
-import { WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
+import { AtmosphereIcon } from './AtmosphereIcon';
 import { getRoomWeatherTint, PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
 import { SpriteSlot } from './SpriteSlot';
 
@@ -40,22 +18,17 @@ interface RoomInteriorViewProps {
   isOwner: boolean;
   atmosphere: AtmosphereMode;
   stormStrike?: StormStrike | null;
-  muted: boolean;
   unreadCount: number;
   rentDueCount?: number;
   newKnockCount: number;
   knockBusy: boolean;
   knockWiggle: boolean;
-  lofiPlaying: boolean;
-  activeTrackId?: VibeTrackId | null;
   slideDir: 'up' | 'down' | null;
   canGoUp: boolean;
   canGoDown: boolean;
   onBack: () => void;
   onElevator: (dir: 'up' | 'down') => void;
   onCycleAtmosphere: () => void;
-  onToggleMute: () => void;
-  onToggleLofi: () => void;
   onOpenEdit: (tab?: 'palette' | 'room') => void;
   onSelectHotspot: (hotspot: HotspotId) => void;
   onQuickKnock: () => void;
@@ -89,22 +62,17 @@ export function RoomInteriorView({
   isOwner,
   atmosphere,
   stormStrike = null,
-  muted,
   unreadCount,
   rentDueCount = 0,
   newKnockCount,
   knockBusy,
   knockWiggle,
-  lofiPlaying,
-  activeTrackId = null,
   slideDir,
   canGoUp,
   canGoDown,
   onBack,
   onElevator,
   onCycleAtmosphere,
-  onToggleMute,
-  onToggleLofi,
   onOpenEdit,
   onSelectHotspot,
   onQuickKnock,
@@ -115,12 +83,6 @@ export function RoomInteriorView({
   const accentDark = mixHex(palette.accent, '#1C1917', 0.22);
   const weatherTint = getRoomWeatherTint(atmosphere);
   const playingGame = unit.games.find((g) => g.playing) || unit.games[0];
-  const vibeTrackId =
-    lofiPlaying && activeTrackId && activeTrackId !== 'none'
-      ? activeTrackId
-      : resolveVibeTrackId(unit.vibeTrackId);
-  const vibeTrack = VIBE_TRACKS.find((t) => t.id === vibeTrackId) ?? VIBE_TRACKS[0];
-  const isQuiet = vibeTrackId === 'none';
 
   // Client-side only tap-to-pet state (zero Firestore writes)
   const [petBounceKey, setPetBounceKey] = useState(0);
@@ -144,7 +106,6 @@ export function RoomInteriorView({
 
   function handlePetTap(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    playPetChirp(unit.pet);
     setPetBounceKey((k) => k + 1);
     setPetBouncing(true);
 
@@ -177,19 +138,6 @@ export function RoomInteriorView({
       : slideDir === 'down'
       ? 'animate-elevator-down'
       : '';
-
-  const AtmoIcon =
-    atmosphere === 'DAY'
-      ? Sun
-      : atmosphere === 'DUSK'
-      ? Sunset
-      : atmosphere === 'NIGHT'
-      ? Moon
-      : atmosphere === 'SNOW'
-      ? Snowflake
-      : atmosphere === 'STORM'
-      ? CloudLightning
-      : CloudRain;
 
   const isCozyGlow = atmosphere === 'NIGHT' || atmosphere === 'DUSK' || atmosphere === 'STORM';
   const knockerLabel = unit.lastKnockedByName?.trim()
@@ -241,24 +189,7 @@ export function RoomInteriorView({
             title={`Sky: ${atmosphere}`}
             className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[34px] min-h-[40px] flex items-center justify-center"
           >
-            <SpriteSlot
-              id={WEATHER_TO_SPRITE_ID[atmosphere]}
-              width={16}
-              height={16}
-              fallback={<AtmoIcon className="w-3.5 h-3.5" />}
-            />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[34px] min-h-[40px] flex items-center justify-center"
-          >
-            {muted ? (
-              <SpriteSlot id="icon_sound_off" width={16} height={16} fallback={<VolumeX className="w-3.5 h-3.5" />} />
-            ) : (
-              <SpriteSlot id="icon_sound_on" width={16} height={16} fallback={<Volume2 className="w-3.5 h-3.5" />} />
-            )}
+            <AtmosphereIcon atmosphere={atmosphere} scale={1} fallbackClassName="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -827,73 +758,6 @@ export function RoomInteriorView({
           )}
         </div>
       </main>
-
-      {/* 5. SLIM BOTTOM LO-FI PLAYER STRIP (Flush at Bottom) */}
-      <footer className="relative z-20 bg-[#1C1917] text-[#F6F1E3] border-t-2 border-[#1C1917] px-2.5 py-2 shrink-0 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          {/* Play / Pause button */}
-          <button
-            type="button"
-            disabled={isQuiet && !lofiPlaying}
-            onClick={onToggleLofi}
-            aria-label={lofiPlaying ? 'Pause lo-fi music' : 'Play lo-fi music'}
-            className={`min-w-[38px] min-h-[38px] border-2 border-[#F6F1E3] flex items-center justify-center shrink-0 transition-transform active:translate-y-[1px] ${
-              isQuiet
-                ? 'bg-[#3B3734] text-[#8E857D] cursor-not-allowed'
-                : lofiPlaying
-                ? 'bg-[#E8A849] text-[#1C1917]'
-                : 'bg-[#F6F1E3] text-[#1C1917]'
-            }`}
-          >
-            {lofiPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-          </button>
-
-          {/* Animated pixel equalizer / reel (optional custom cassette sprite) */}
-          <SpriteSlot
-            id="lofi_cassette"
-            width={20}
-            height={14}
-            fallback={
-              <div className="flex items-end gap-[2px] h-4 w-5 shrink-0" aria-hidden="true">
-                {[0, 1, 2].map((i) => (
-                  <span
-                    key={i}
-                    className={`w-[5px] bg-[#FFE194] ${lofiPlaying && !isQuiet && !muted ? 'animate-eq-bar' : ''}`}
-                    style={{
-                      height: lofiPlaying && !isQuiet && !muted ? undefined : i === 1 ? '6px' : '4px',
-                      opacity: isQuiet ? 0.3 : 1,
-                      ['--eq-dur' as string]: `${0.58 + i * 0.16}s`,
-                      ['--eq-delay' as string]: `${i * 0.12}s`,
-                    }}
-                  />
-                ))}
-              </div>
-            }
-          />
-
-          <button
-            type="button"
-            onClick={() => onSelectHotspot('music')}
-            className="min-w-0 text-left flex-1 cursor-pointer focus-ring"
-          >
-            <p className="font-pixel text-[10px] leading-tight truncate text-[#FFE194]">
-              {vibeTrack.title}
-            </p>
-            <p className="text-[10px] text-[#C8C0B4] truncate leading-tight">
-              {isQuiet ? 'Silent vibe' : lofiPlaying && !muted ? 'Playing lo-fi loop' : muted ? 'Muted — unmute to listen' : 'Tap play for lo-fi'}
-            </p>
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onSelectHotspot('music')}
-          className="border-2 border-[#F6F1E3] bg-[#2C2824] hover:bg-[#3A3530] text-[#F6F1E3] font-pixel text-[9px] px-2.5 min-h-[38px] inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
-        >
-          <SpriteSlot id="icon_music" width={14} height={14} fallback={<Music className="w-3.5 h-3.5" />} />
-          <span>{isOwner ? 'CHANGE' : 'VIBE'}</span>
-        </button>
-      </footer>
     </div>
   );
 }

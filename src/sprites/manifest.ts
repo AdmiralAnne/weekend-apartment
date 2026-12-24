@@ -1,6 +1,6 @@
 import type { AtmosphereMode, PetType } from '../lib/types';
 
-export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui';
+export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui' | 'weather' | 'audio';
 
 export interface SpriteEntry {
   /** Path relative to public/sprites/ (e.g. "pets/orange_tabby.png") */
@@ -470,6 +470,75 @@ export const SPRITE_MANIFEST = {
     frames: 4,
     fps: 5,
     note: 'Animated startup loading spinner (64×16 4-frame strip = 16×16/frame, rendered 3× at 48×48px, 0.8s/loop).',
+  },
+  atmosphere_icons: {
+    path: 'ui/atmosphere_icons.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 6,
+    note: 'Weather/atmosphere cycle button strip (96×16 = 6× 16×16 frames): 0 DAY, 1 DUSK, 2 NIGHT, 3 RAIN, 4 SNOW, 5 STORM.',
+  },
+
+  // === WEATHER PARTICLES (3) ===
+  snow_particles: {
+    path: 'weather/snow_particles.png',
+    enabled: true,
+    width: 8,
+    height: 8,
+    frames: 4,
+    note: 'Snowfall particle strip (32×8 = 4× 8×8 frames). Frames 0–1 soft bg, Frame 2 1× only, Frame 3 crystal flake.',
+  },
+  rain_particles: {
+    path: 'weather/rain_particles.png',
+    enabled: true,
+    width: 8,
+    height: 8,
+    frames: 3,
+    note: 'Rain/storm streak strip (24×8 = 3× 8×8 frames). Layered down-left slant (0.35 / 0.55 / 0.75 alpha).',
+  },
+  rain_splash: {
+    path: 'weather/rain_splash.png',
+    enabled: true,
+    width: 8,
+    height: 8,
+    frames: 3,
+    note: 'Rain surface splash strip (24×8 = 3× 8×8 frames). Brief 3-frame animation along bottom edge/sill.',
+  },
+
+  // === AUDIO UI (4) ===
+  deck_player: {
+    path: 'audio/deck_player.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 4,
+    fps: 4.5,
+    note: 'Cassette/player deck strip (64×16 = 4× 16×16 frames). Frame 0 idle/paused, Frames 1–3 playing loop.',
+  },
+  audio_controls: {
+    path: 'audio/audio_controls.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 7,
+    note: 'Audio control icon strip (112×16 = 7× 16×16 frames): 0 Play, 1 Pause, 2 Next (mirror Prev), 3 Shuffle, 4 Speaker On, 5 Speaker Muted, 6 Mixer.',
+  },
+  ambience_icons: {
+    path: 'audio/ambience_icons.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 4,
+    note: 'Ambience layer icon strip (64×16 = 4× 16×16 frames): 0 Rain, 1 Storm, 2 Wind, 3 Crackle.',
+  },
+  slider_knob: {
+    path: 'audio/slider_knob.png',
+    enabled: true,
+    width: 8,
+    height: 12,
+    frames: 1,
+    note: 'Static volume fader knob (8×12), rendered at 2× (16×24) centered on .pixel-slider track.',
   },
 } satisfies Record<string, SpriteEntry>;
 

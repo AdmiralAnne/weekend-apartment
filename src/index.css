@@ -129,6 +129,88 @@ body,
   outline-offset: 2px;
 }
 
+/* Flat pixel-styled audio sliders with custom pixel knob sprite (8×12 at 2× = 16×24) */
+.pixel-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  background: #EFE7D4;
+  border: 2px solid #1C1917;
+  cursor: pointer;
+  outline: none;
+}
+
+.pixel-slider:focus-visible {
+  box-shadow: 0 0 0 2px #E5B85B;
+}
+
+.pixel-slider:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pixel-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+}
+
+.pixel-slider::-moz-range-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+}
+
+.pixel-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 24px;
+  margin-top: -9px;
+  background-color: transparent;
+  background-image: url('/sprites/audio/slider_knob.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px 24px;
+  border: none;
+  border-radius: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: pointer;
+}
+
+.pixel-slider::-moz-range-thumb {
+  width: 16px;
+  height: 24px;
+  background-color: transparent;
+  background-image: url('/sprites/audio/slider_knob.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px 24px;
+  border: none;
+  border-radius: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: pointer;
+}
+
+.pixel-slider.pixel-slider-fallback::-webkit-slider-thumb {
+  width: 14px;
+  height: 18px;
+  margin-top: -6px;
+  background-color: #E8A849;
+  background-image: none;
+  border: 2px solid #1C1917;
+}
+
+.pixel-slider.pixel-slider-fallback::-moz-range-thumb {
+  width: 14px;
+  height: 18px;
+  background-color: #E8A849;
+  background-image: none;
+  border: 2px solid #1C1917;
+}
+
 /* Custom pixel scrollbar */
 .zine-scroll::-webkit-scrollbar {
   width: 6px;
@@ -258,6 +340,20 @@ body,
 
 .animate-loading-sprite {
   animation: loading-sprite-step var(--loading-strip-dur, 0.8s) steps(var(--loading-strip-frames, 4)) infinite;
+}
+
+/* Loops Frames 1..3 of 64×16 deck_player.png scaled 2× (128×32px), skipping idle Frame 0 */
+@keyframes deck-player-step {
+  from {
+    background-position-x: -32px;
+  }
+  to {
+    background-position-x: -128px;
+  }
+}
+
+.animate-deck-player {
+  animation: deck-player-step 0.66s steps(3) infinite;
 }
 
 @keyframes float-note {
@@ -618,5 +714,10 @@ body,
   .animate-loading-sprite {
     animation: none !important;
     background-position-x: var(--loading-strip-reduced-x, 0px) !important;
+  }
+
+  .animate-deck-player {
+    animation: none !important;
+    background-position-x: 0px !important;
   }
 }

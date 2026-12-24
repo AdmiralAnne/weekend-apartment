@@ -14,27 +14,6 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType, testConnection } from './lib/firebase';
-import {
-  ensureAudioUnlocked,
-  getMuted,
-  playBlip,
-  playClaim,
-  playElevatorDing,
-  playKnock,
-  playPaperSlide,
-  setMuted as persistMuted,
-  setWeatherAmbience,
-  stopActiveThunder,
-  stopRain,
-  triggerStormThunder,
-} from './lib/sound';
-import {
-  getCurrentVibeTrack,
-  getLofiVolume,
-  setLofiVolume,
-  startVibeTrack,
-  stopVibeTrack,
-} from './lib/lofi';
 import { usePWAInstall } from './lib/usePWAInstall';
 import {
   clearSavedTowerUnit,
@@ -77,10 +56,8 @@ import {
   updateUnitRoom,
   updateUnitShelf,
   updateUnitStatus,
-  updateUnitVibeTrack,
 } from './lib/towerService';
 import {
-  resolveVibeTrackId,
   UNIT_ORDER_BOTTOM_UP,
   type AtmosphereMode,
   type HotspotId,
@@ -93,7 +70,6 @@ import {
   type Tower,
   type Unit,
   type UnitId,
-  type VibeTrackId,
 } from './lib/types';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingView } from './components/LandingView';
@@ -111,6 +87,8 @@ import {
 import { InstallModal } from './components/InstallModal';
 import { SpriteContactSheet } from './components/SpriteContactSheet';
 import { LoadingSprite } from './components/SpriteSlot';
+import { AudioProvider, useAudio } from './audio/audioStore';
+import { SoundSystemDrawer, SoundSystemPill } from './components/SoundSystem';
 
 type ViewMode = 'loading' | 'landing' | 'tower' | 'room' | 'rooftop';
 
@@ -151,6 +129,7 @@ const getInitialAtmosphere = (): AtmosphereMode =>
   new Date().getMonth() === 11 ? 'SNOW' : 'DAY';
 
 function TinyWalkUpApp() {
+  const { applyWeatherPreset } = useAudio();
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -179,7 +158,6 @@ function TinyWalkUpApp() {
   const [confirmEvictUnitId, setConfirmEvictUnitId] = useState<UnitId | null>(null);
   const [savedTowers, setSavedTowers] = useState<SavedTower[]>(() => loadSavedTowers());
   const [missingSavedTower, setMissingSavedTower] = useState<SavedTower | null>(null);
-  const [lofiVolume, setLofiVolumeState] = useState<number>(() => getLofiVolume());
 
   const [displayName, setDisplayName] = useState<string>(() => {
     try {
@@ -192,47 +170,25 @@ function TinyWalkUpApp() {
 
   const [atmosphere, setAtmosphere] = useState<AtmosphereMode>(getInitialAtmosphere);
   const [stormStrike, setStormStrike] = useState<StormStrike | null>(null);
-  const [muted, setMutedState] = useState<boolean>(() => getMuted());
-  const mutedRef = useRef(muted);
   const stormSeqRef = useRef(0);
 
-  useEffect(() => {
-    mutedRef.current = muted;
-  }, [muted]);
-
-  // Weather ambience loop follows atmosphere + mute
-  useEffect(() => {
-    if (!muted) {
-      setWeatherAmbience(atmosphere);
-    } else {
-      stopRain();
-    }
-    return () => {
-      stopRain();
-    };
-  }, [atmosphere, muted]);
-
-  // Shared STORM event controller: syncs visual lightning flash/bolt with delayed thunder audio
+  // Shared STORM visual lightning flash/bolt controller
   useEffect(() => {
     if (atmosphere !== 'STORM') {
       setStormStrike(null);
-      stopActiveThunder();
       return;
     }
 
     let cancelled = false;
     let nextTimer: number | null = null;
     let clearBoltTimer: number | null = null;
-    let thunderDelayTimer: number | null = null;
     let clusterPending = false;
 
     const clearAll = () => {
       if (nextTimer !== null) window.clearTimeout(nextTimer);
       if (clearBoltTimer !== null) window.clearTimeout(clearBoltTimer);
-      if (thunderDelayTimer !== null) window.clearTimeout(thunderDelayTimer);
       nextTimer = null;
       clearBoltTimer = null;
-      thunderDelayTimer = null;
     };
 
     const scheduleNext = (delayMs: number) => {
@@ -266,19 +222,6 @@ function TinyWalkUpApp() {
         if (!cancelled) setStormStrike(null);
       }, durationMs + 40);
 
-      // Physical lightning-to-thunder delay (close: 0.12–0.35s, distant: 0.6–1.4s)
-      const thunderDelay = isClose
-        ? 120 + Math.random() * 230
-        : 600 + Math.random() * 800;
-
-      if (thunderDelayTimer !== null) window.clearTimeout(thunderDelayTimer);
-      thunderDelayTimer = window.setTimeout(() => {
-        thunderDelayTimer = null;
-        if (!cancelled && !mutedRef.current) {
-          triggerStormThunder(kind);
-        }
-      }, thunderDelay);
-
       // Schedule next strike irregularly every 4.5–9.5s (with occasional moody 2-strike cluster)
       if (clusterPending) {
         clusterPending = false;
@@ -302,11 +245,8 @@ function TinyWalkUpApp() {
       cancelled = true;
       clearAll();
       setStormStrike(null);
-      stopActiveThunder();
     };
   }, [atmosphere]);
-  const [playingTrackId, setPlayingTrackId] = useState<VibeTrackId | null>(null);
-  const lofiPlaying = playingTrackId !== null && playingTrackId !== 'none';
   const [seenKnocksVersion, setSeenKnocksVersion] = useState(0);
   const [knockWiggle, setKnockWiggle] = useState(false);
   const [knockBusy, setKnockBusy] = useState(false);
@@ -335,8 +275,6 @@ function TinyWalkUpApp() {
 
   const resetToHomeState = useCallback(() => {
     openFrontDoorOnEnterRef.current = false;
-    setPlayingTrackId(null);
-    stopVibeTrack();
     setTower(null);
     setActiveUnitId(null);
     setActiveHotspot(null);
@@ -398,23 +336,9 @@ function TinyWalkUpApp() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Unlock Web Audio on first gesture
-  useEffect(() => {
-    const unlock = () => ensureAudioUnlocked();
-    window.addEventListener('pointerdown', unlock, { once: true });
-    return () => window.removeEventListener('pointerdown', unlock);
-  }, []);
-
   // Startup Firestore connection check
   useEffect(() => {
     testConnection();
-  }, []);
-
-  // Clean up lo-fi engine on unmount
-  useEffect(() => {
-    return () => {
-      stopVibeTrack();
-    };
   }, []);
 
   // Anonymous Auth initialization
@@ -1018,7 +942,6 @@ function TinyWalkUpApp() {
     if (prev !== null && myUnit.knocks > prev) {
       const who = myUnit.lastKnockedByName?.trim();
       showToast(who ? `${who} knocked on ${myUnit.unitId}!` : `Someone knocked on ${myUnit.unitId}!`);
-      playKnock();
       setKnockWiggle(true);
       window.setTimeout(() => setKnockWiggle(false), 380);
     }
@@ -1043,21 +966,8 @@ function TinyWalkUpApp() {
       } else {
         showToast(`New note slipped under ${targetUnit}`);
       }
-      playPaperSlide();
     }
   }, [towerCode, uid, inboxNotes, myUnitId, showToast]);
-
-  // Keep lifted lo-fi audio playing across Room <-> Tower <-> Rooftop without duplicate loops
-  useEffect(() => {
-    if (muted || !playingTrackId || playingTrackId === 'none') {
-      stopVibeTrack();
-      return;
-    }
-    if (getCurrentVibeTrack() === playingTrackId) {
-      return;
-    }
-    startVibeTrack(playingTrackId);
-  }, [muted, playingTrackId]);
 
   // One-time auto-open of the pre-existing FRONT DOOR modal when jumping via VISIT [UNIT]
   useEffect(() => {
@@ -1084,7 +994,6 @@ function TinyWalkUpApp() {
     if (action.type === 'claim') {
       try {
         await claimUnit(tower.code, action.unitId, uid, nameToUse);
-        playClaim();
         setLastSeenKnocks(tower.code, action.unitId, 0);
         setSavedTowers((prev) =>
           upsertSavedTower(
@@ -1121,7 +1030,6 @@ function TinyWalkUpApp() {
     } else if (action.type === 'knock') {
       setKnockBusy(true);
       setKnockWiggle(true);
-      playKnock();
       window.setTimeout(() => setKnockWiggle(false), 380);
       try {
         await knockOnDoor(tower.code, action.unitId, nameToUse);
@@ -1359,65 +1267,22 @@ function TinyWalkUpApp() {
 
   async function handleCopyInvite() {
     if (!tower) return;
-    playBlip(620, 0.05);
     const url = buildInviteUrl(tower.code);
     const ok = await copyToClipboard(url);
     showToast(ok ? `Copied invite link (${tower.code})` : `Code: ${tower.code}`);
   }
 
   function handleCycleAtmosphere() {
-    playBlip(460, 0.045);
-    setAtmosphere((curr) => ATMOSPHERE_CYCLE[(ATMOSPHERE_CYCLE.indexOf(curr) + 1) % ATMOSPHERE_CYCLE.length]);
-  }
-
-  function handleToggleMute() {
-    const next = !muted;
-    setMutedState(next);
-    persistMuted(next);
-    if (next) {
-      stopVibeTrack();
-      stopRain();
-    } else {
-      ensureAudioUnlocked();
-      playBlip(600, 0.045);
-      setWeatherAmbience(atmosphere);
-    }
-  }
-
-  function handleToggleLofi() {
-    ensureAudioUnlocked();
-    if (lofiPlaying) {
-      setPlayingTrackId(null);
-      stopVibeTrack();
-      return;
-    }
-    if (!activeUnit) return;
-    const trackId = resolveVibeTrackId(activeUnit.vibeTrackId);
-    if (trackId === 'none') {
-      setPlayingTrackId(null);
-      stopVibeTrack();
-      return;
-    }
-    if (muted) {
-      setMutedState(false);
-      persistMuted(false);
-      setWeatherAmbience(atmosphere);
-    }
-    setPlayingTrackId(trackId);
-    startVibeTrack(trackId);
-  }
-
-  function handleChangeLofiVolume(pct: number) {
-    setLofiVolumeState(pct);
-    setLofiVolume(pct);
+    const next = ATMOSPHERE_CYCLE[(ATMOSPHERE_CYCLE.indexOf(atmosphere) + 1) % ATMOSPHERE_CYCLE.length];
+    setAtmosphere(next);
+    applyWeatherPreset(next);
   }
 
   async function handleOpenInstall() {
-    playBlip(560, 0.045);
     if (pwa.canNativePrompt) {
       const result = await pwa.triggerInstall();
       if (result === 'accepted') {
-        showToast('Tiny Walk-Up installed!');
+        showToast('Tiny Apartments installed!');
       }
       return;
     }
@@ -1443,7 +1308,6 @@ function TinyWalkUpApp() {
   }
 
   function handleOpenWaitlist() {
-    playBlip(540, 0.045);
     setShowWaitlistModal(true);
     if (tower) {
       pushNav({
@@ -1493,7 +1357,6 @@ function TinyWalkUpApp() {
       showToast(`You already live in ${myUnitId}.`);
       return;
     }
-    playBlip(540, 0.05);
     runOrAskName({ type: 'claim', unitId });
   }
 
@@ -1510,7 +1373,6 @@ function TinyWalkUpApp() {
   }
 
   function handleVisitUnit(unit: Unit) {
-    playBlip(560, 0.045);
     openFrontDoorOnEnterRef.current = false;
     setActiveUnitId(unit.unitId);
     setActiveHotspot(null);
@@ -1531,7 +1393,6 @@ function TinyWalkUpApp() {
   }
 
   function handleVisitSenderFromNote(targetUnit: Unit) {
-    playBlip(560, 0.045);
     setCustomizeTab(null);
     setRoomDraft(null);
     setConfirmMoveOut(false);
@@ -1564,7 +1425,6 @@ function TinyWalkUpApp() {
 
   function handleElevator(dir: 'up' | 'down') {
     if (occupiedSortedBottomUp.length < 2 || activeOccIndex < 0) return;
-    playElevatorDing();
     const len = occupiedSortedBottomUp.length;
     const nextIdx =
       dir === 'up' ? (activeOccIndex + 1) % len : (activeOccIndex - 1 + len) % len;
@@ -1589,7 +1449,6 @@ function TinyWalkUpApp() {
 
   function handleOpenEdit(tab: 'palette' | 'room' = 'palette') {
     if (!activeUnit) return;
-    playBlip(580, 0.045);
     setRoomDraft({
       ownerName: activeUnit.ownerName,
       themeId: activeUnit.themeId,
@@ -1655,7 +1514,6 @@ function TinyWalkUpApp() {
   }
 
   function handleOpenHotspot(h: HotspotId) {
-    playBlip(560, 0.045);
     setActiveHotspot(h);
     if (tower && activeUnitId) {
       pushNav({
@@ -1684,7 +1542,6 @@ function TinyWalkUpApp() {
   }
 
   function handleOpenHostMenu() {
-    playBlip(480);
     setConfirmEvictUnitId(null);
     setShowCollectRent(false);
     setShowHostMenu(true);
@@ -1792,7 +1649,6 @@ function TinyWalkUpApp() {
   }
 
   async function handleBackToTower() {
-    playBlip(460);
     const cur = readCurrentNavState();
     const steps = cur ? Math.max(1, stepsAboveTower(cur)) : 1;
     const popped = await popNavStepsAsync(steps);
@@ -1806,7 +1662,6 @@ function TinyWalkUpApp() {
   }
 
   function handleGoHome() {
-    playBlip(440);
     popNavSteps(1, () => {
       replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
       resetToHomeState();
@@ -1814,7 +1669,6 @@ function TinyWalkUpApp() {
   }
 
   function handleOpenRooftop() {
-    playBlip(580);
     if (tower) {
       pushNav({
         view: 'rooftop',
@@ -1846,7 +1700,6 @@ function TinyWalkUpApp() {
         prev
       )
     );
-    playBlip(680, 0.06);
     handleCloseCustomize();
     showToast(`Saved ${activeUnit.unitId}!`);
   }
@@ -1886,7 +1739,6 @@ function TinyWalkUpApp() {
     if (!tower || !isHost || !uid) return;
     const hostName = myUnit?.ownerName || displayName.trim() || 'Landlord';
     await collectRentBatch(tower.code, uid, hostName, targetUnits, promptBody);
-    playPaperSlide();
     handleCancelCollectRent();
     showToast(`Sent ${targetUnits.length} rent slip${targetUnits.length === 1 ? '' : 's'}!`);
   }
@@ -1914,7 +1766,16 @@ function TinyWalkUpApp() {
           <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 bg-[#F6F1E3]">
             <LoadingSprite
               scale={3}
-              fallback={<div className="w-10 h-10 border-4 border-[#1C1917] bg-[#FFE194] animate-pulse" />}
+              fallback={
+                <img
+                  src="/icons/favicon-32.png"
+                  alt=""
+                  width={48}
+                  height={48}
+                  className="block shrink-0 pixel-art select-none"
+                  style={{ imageRendering: 'pixelated' }}
+                />
+              }
             />
             <p className="font-pixel text-[11px] tracking-wider">OPENING TOWER...</p>
           </div>
@@ -1948,12 +1809,10 @@ function TinyWalkUpApp() {
             rooftopCount={rooftopNotes.length}
             atmosphere={atmosphere}
             stormStrike={stormStrike}
-            muted={muted}
             isHost={isHost}
             showInstall={!pwa.isStandalone}
             onOpenInstall={handleOpenInstall}
             onCycleAtmosphere={handleCycleAtmosphere}
-            onToggleMute={handleToggleMute}
             onCopyInvite={handleCopyInvite}
             onOpenHostMenu={handleOpenHostMenu}
             onOpenRooftop={handleOpenRooftop}
@@ -1972,26 +1831,20 @@ function TinyWalkUpApp() {
             isOwner={isOwnerOfActive}
             atmosphere={atmosphere}
             stormStrike={stormStrike}
-            muted={muted}
             unreadCount={unreadCount}
             rentDueCount={isOwnerOfActive ? rentDueCount : 0}
             newKnockCount={isOwnerOfActive ? newKnockCount : 0}
             knockBusy={knockBusy}
             knockWiggle={knockWiggle}
-            lofiPlaying={lofiPlaying}
-            activeTrackId={playingTrackId}
             slideDir={slideDir}
             canGoUp={canGoUp}
             canGoDown={canGoDown}
             onBack={handleBackToTower}
             onElevator={handleElevator}
             onCycleAtmosphere={handleCycleAtmosphere}
-            onToggleMute={handleToggleMute}
-            onToggleLofi={handleToggleLofi}
             onOpenEdit={handleOpenEdit}
             onSelectHotspot={handleOpenHotspot}
             onQuickKnock={() => {
-              playBlip(540, 0.045);
               runOrAskName({ type: 'knock', unitId: activeUnit.unitId });
             }}
           />
@@ -2019,7 +1872,6 @@ function TinyWalkUpApp() {
             }}
             onToggleReaction={async (note, rKey: ReactionKey) => {
               if (!uid) return;
-              playBlip(640, 0.04);
               const list = note.reactions?.[rKey] || [];
               await toggleRooftopReaction(tower.code, note.id, rKey, uid, list.includes(uid));
             }}
@@ -2044,29 +1896,7 @@ function TinyWalkUpApp() {
             inboxNotes={inboxNotes}
             sentNotes={sentNotes}
             knockBusy={knockBusy}
-            lofiPlaying={lofiPlaying}
-            lofiVolume={lofiVolume}
-            onChangeLofiVolume={handleChangeLofiVolume}
-            onToggleLofi={handleToggleLofi}
             onVisitSender={handleVisitSenderFromNote}
-            onSelectVibeTrack={async (trackId: VibeTrackId) => {
-              await updateUnitVibeTrack(tower.code, activeUnit.unitId, trackId);
-              playBlip(640, 0.05);
-              if (trackId === 'none') {
-                setPlayingTrackId(null);
-                stopVibeTrack();
-              } else {
-                ensureAudioUnlocked();
-                if (muted) {
-                  setMutedState(false);
-                  persistMuted(false);
-                  setWeatherAmbience(atmosphere);
-                }
-                setPlayingTrackId(trackId);
-                startVibeTrack(trackId);
-              }
-              showToast('Saved!');
-            }}
             onKnock={() => runOrAskName({ type: 'knock', unitId: activeUnit.unitId })}
             onSlipNote={async (prompt, body) => {
               if (displayName.trim().length < 2) {
@@ -2081,11 +1911,9 @@ function TinyWalkUpApp() {
             }}
             onPayRent={async (noteId: string, category: RentCategory, answer: string) => {
               await payRentNote(tower.code, noteId, category, answer);
-              playClaim();
               showToast('Rent paid! Receipt stamped.');
             }}
             onMarkRead={async (note) => {
-              playBlip(520, 0.04);
               await markPrivateNoteRead(tower.code, note.id, !note.isRead);
             }}
             onDeleteNote={async (noteId) => {
@@ -2094,22 +1922,18 @@ function TinyWalkUpApp() {
             }}
             onSaveGames={async (games) => {
               await updateUnitGames(tower.code, activeUnit.unitId, games);
-              playBlip(640, 0.05);
               showToast('Saved!');
             }}
             onSaveShelf={async (shelf) => {
               await updateUnitShelf(tower.code, activeUnit.unitId, shelf);
-              playBlip(640, 0.05);
               showToast('Saved!');
             }}
             onSaveStatus={async (status) => {
               await updateUnitStatus(tower.code, activeUnit.unitId, status);
-              playBlip(640, 0.05);
               showToast('Saved!');
             }}
             onSavePet={async (pet) => {
               await updateUnitPet(tower.code, activeUnit.unitId, pet);
-              playBlip(640, 0.05);
               showToast('Saved!');
             }}
             onClose={handleCloseHotspot}
@@ -2198,7 +2022,12 @@ function TinyWalkUpApp() {
             {toast}
           </div>
         )}
+        {/* Persistent non-overlapping Sound System pill */}
+        <SoundSystemPill />
       </div>
+
+      {/* Expanded Sound System Drawer / Mixer */}
+      <SoundSystemDrawer currentWeather={atmosphere} />
     </div>
   );
 }
@@ -2213,7 +2042,9 @@ export default function App() {
   }
   return (
     <ErrorBoundary>
-      <TinyWalkUpApp />
+      <AudioProvider>
+        <TinyWalkUpApp />
+      </AudioProvider>
     </ErrorBoundary>
   );
 }

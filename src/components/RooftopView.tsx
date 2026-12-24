@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Copy, Trash2 } from 'lucide-react';
 import { ROOFTOP_NOTE_COLORS } from '../lib/palettes';
-import { playBlip, playPaperSlide } from '../lib/sound';
 import {
   formatRelativeTime,
   type AtmosphereMode,
@@ -68,7 +67,6 @@ export function RooftopView({
     try {
       const posted = await onPostNote(color, trimmed);
       if (posted) {
-        playPaperSlide();
         setBody('');
       }
     } catch (err) {
@@ -166,7 +164,6 @@ export function RooftopView({
                   type="button"
                   aria-label={`Note color ${c.name}`}
                   onClick={() => {
-                    playBlip(580, 0.04);
                     setColor(c.hex);
                   }}
                   className={`w-7 h-7 border-2 border-[#1C1917] ${

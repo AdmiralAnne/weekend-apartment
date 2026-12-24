@@ -1,5 +1,4 @@
 import React from 'react';
-import { playBlip } from '../lib/sound';
 
 interface InstallModalProps {
   isIOS: boolean;
@@ -17,7 +16,6 @@ export const InstallModal: React.FC<InstallModalProps> = ({
       className="fixed inset-0 z-50 bg-[#1C1917]/55 flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          playBlip(480, 0.04);
           onClose();
         }
       }}
@@ -38,13 +36,12 @@ export const InstallModal: React.FC<InstallModalProps> = ({
               id="install-modal-title"
               className="text-[16px] font-bold uppercase tracking-[0.06em] text-[#1C1917] leading-tight mt-0.5"
             >
-              INSTALL TINY WALK-UP
+              INSTALL TINY APARTMENTS
             </h2>
           </div>
           <button
             type="button"
             onClick={() => {
-              playBlip(480, 0.04);
               onClose();
             }}
             className="w-8 h-8 flex items-center justify-center border-2 border-[#1C1917] bg-[#EFE7D2] text-[#1C1917] font-bold text-[13px] active:translate-y-[1px]"
@@ -56,7 +53,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
         </div>
 
         <p className="text-[12px] text-[#3B352F] leading-snug">
-          Add Tiny Walk-Up to your home screen so it opens full-screen and jumps straight back to your apartment.
+          Add Tiny Apartments to your home screen so it opens full-screen and jumps straight back to your apartment.
         </p>
 
         {isInAppBrowser ? (
@@ -95,7 +92,6 @@ export const InstallModal: React.FC<InstallModalProps> = ({
         <button
           type="button"
           onClick={() => {
-            playBlip(480, 0.04);
             onClose();
           }}
           className="w-full py-2.5 border-2 border-[#1C1917] bg-[#1C1917] text-[#F6F1E3] text-[12px] font-bold uppercase tracking-[0.12em] active:translate-y-[1px]"

@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { Download, X } from 'lucide-react';
-import { playBlip } from '../lib/sound';
 import { normalizeTowerCode } from '../lib/towerService';
 import type { SavedTower } from '../lib/types';
-import { PixelTowerLogo, SkyBackdrop } from './PixelArt';
+import { SkyBackdrop } from './PixelArt';
 import { LoadingSprite } from './SpriteSlot';
 
 interface LandingViewProps {
@@ -53,7 +52,6 @@ export function LandingView({
       return;
     }
     try {
-      playBlip(580, 0.06);
       await onCreateTower(name, subtitle);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create tower.');
@@ -69,7 +67,6 @@ export function LandingView({
       return;
     }
     try {
-      playBlip(520, 0.06);
       await onJoinTower(clean);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not find that tower.');
@@ -84,7 +81,6 @@ export function LandingView({
         <button
           type="button"
           onClick={() => {
-            playBlip(540, 0.05);
             onOpenInstall();
           }}
           aria-label="Install Tiny Apartments"
@@ -102,7 +98,16 @@ export function LandingView({
             scale={4}
             durationSec={1.2}
             reducedMotionFrame="last"
-            fallback={<PixelTowerLogo size={50} />}
+            fallback={
+              <img
+                src="/icons/favicon-32.png"
+                alt=""
+                width={64}
+                height={64}
+                className="block shrink-0 pixel-art select-none"
+                style={{ imageRendering: 'pixelated' }}
+              />
+            }
           />
           <h1 className="font-pixel text-[17px] sm:text-[18px] tracking-wide mt-2.5 text-[#1C1917] leading-snug uppercase">
             Tiny Apartments
@@ -137,7 +142,6 @@ export function LandingView({
             <button
               type="button"
               onClick={() => {
-                playBlip(420);
                 onRemoveSavedTower(missingSavedTower.towerId);
               }}
               className="zine-btn-sm bg-[#F6F1E3] text-[#7D1F1C] font-pixel text-[10px] px-3 min-h-[40px] w-full"
@@ -181,7 +185,6 @@ export function LandingView({
                             type="button"
                             aria-label={`Remove ${s.name} from saved list`}
                             onClick={() => {
-                              playBlip(420, 0.04);
                               onRemoveSavedTower(s.towerId);
                             }}
                             className="min-w-[32px] min-h-[32px] flex items-center justify-center border border-transparent hover:border-[#1C1917] hover:bg-[#EFE7D4] text-[#5C554F] hover:text-[#1C1917] shrink-0"
@@ -196,7 +199,6 @@ export function LandingView({
                               type="button"
                               disabled={busy || Boolean(authError)}
                               onClick={() => {
-                                playBlip(580, 0.05);
                                 onEnterSavedTower(s, true);
                               }}
                               className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] min-h-[40px] px-3 flex-1"
@@ -207,7 +209,6 @@ export function LandingView({
                               type="button"
                               disabled={busy || Boolean(authError)}
                               onClick={() => {
-                                playBlip(500, 0.045);
                                 onEnterSavedTower(s, false);
                               }}
                               className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] font-pixel text-[10px] min-h-[40px] px-3 shrink-0"
@@ -220,7 +221,6 @@ export function LandingView({
                             type="button"
                             disabled={busy || Boolean(authError)}
                             onClick={() => {
-                              playBlip(520, 0.05);
                               onEnterSavedTower(s, false);
                             }}
                             className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[10px] min-h-[40px] px-3 w-full"
@@ -239,7 +239,6 @@ export function LandingView({
               type="button"
               disabled={busy || Boolean(authError)}
               onClick={() => {
-                playBlip(560);
                 setError(null);
                 setMode('create');
               }}
@@ -252,7 +251,6 @@ export function LandingView({
               type="button"
               disabled={busy || Boolean(authError)}
               onClick={() => {
-                playBlip(480);
                 setError(null);
                 setMode('join');
               }}
@@ -310,7 +308,6 @@ export function LandingView({
               <button
                 type="button"
                 onClick={() => {
-                  playBlip(420);
                   setMode('home');
                 }}
                 className="zine-btn bg-[#EFE7D4] font-pixel text-[11px] min-h-[48px] px-4 shrink-0"
@@ -356,7 +353,6 @@ export function LandingView({
               <button
                 type="button"
                 onClick={() => {
-                  playBlip(420);
                   setError(null);
                   setMode('home');
                 }}

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { SWATCH_PALETTE_32, THEME_PRESETS } from '../lib/palettes';
-import { playBlip } from '../lib/sound';
 import { sanitizeDisplayName } from '../lib/towerService';
 import type { RoomPalette, Unit } from '../lib/types';
 
@@ -113,7 +112,6 @@ export function CustomizeSheet({
               key={t}
               type="button"
               onClick={() => {
-                playBlip(520);
                 setTab(t);
               }}
               className={`font-pixel text-[10px] min-h-[44px] border-r-2 last:border-r-0 border-[#1C1917] transition-colors ${
@@ -146,7 +144,6 @@ export function CustomizeSheet({
                         key={preset.id}
                         type="button"
                         onClick={() => {
-                          playBlip(600, 0.04);
                           onChangeDraft({
                             ...draft,
                             themeId: preset.id,
@@ -182,7 +179,6 @@ export function CustomizeSheet({
                       key={key}
                       type="button"
                       onClick={() => {
-                        playBlip(500, 0.04);
                         setActiveSwatch(key);
                       }}
                       className={`border-2 border-[#1C1917] px-1 py-1.5 flex flex-col items-center gap-1 min-h-[48px] ${
@@ -207,7 +203,6 @@ export function CustomizeSheet({
                         type="button"
                         aria-label={`Set ${activeSwatch} to ${hex}`}
                         onClick={() => {
-                          playBlip(640, 0.035);
                           onChangeDraft({
                             ...draft,
                             themeId: 'custom',

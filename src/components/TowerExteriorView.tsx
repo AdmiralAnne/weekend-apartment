@@ -1,20 +1,9 @@
 import { useState } from 'react';
-import {
-  CloudLightning,
-  CloudRain,
-  Copy,
-  Download,
-  MoreHorizontal,
-  Moon,
-  Snowflake,
-  Sun,
-  Sunset,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Copy, Download, MoreHorizontal } from 'lucide-react';
 import { getContrastText, mixHex } from '../lib/palettes';
 import type { AtmosphereMode, StormStrike, Tower, Unit, UnitId } from '../lib/types';
-import { getSpriteUrl, SPRITE_MANIFEST, WEATHER_TO_SPRITE_ID } from '../sprites/manifest';
+import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
+import { AtmosphereIcon } from './AtmosphereIcon';
 import { PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
 import { SpriteSlot, StringLightsStrip, TiledSpriteOverlay } from './SpriteSlot';
 
@@ -28,12 +17,10 @@ interface TowerExteriorViewProps {
   rooftopCount: number;
   atmosphere: AtmosphereMode;
   stormStrike?: StormStrike | null;
-  muted: boolean;
   isHost: boolean;
   showInstall?: boolean;
   onOpenInstall?: () => void;
   onCycleAtmosphere: () => void;
-  onToggleMute: () => void;
   onCopyInvite: () => void;
   onOpenHostMenu: () => void;
   onOpenRooftop: () => void;
@@ -152,12 +139,10 @@ export function TowerExteriorView({
   rooftopCount,
   atmosphere,
   stormStrike = null,
-  muted,
   isHost,
   showInstall = false,
   onOpenInstall,
   onCycleAtmosphere,
-  onToggleMute,
   onCopyInvite,
   onOpenHostMenu,
   onOpenRooftop,
@@ -179,19 +164,6 @@ export function TowerExteriorView({
     ['2A', '2B'],
     ['1A', '1B'],
   ];
-
-  const AtmoIcon =
-    atmosphere === 'DAY'
-      ? Sun
-      : atmosphere === 'DUSK'
-      ? Sunset
-      : atmosphere === 'NIGHT'
-      ? Moon
-      : atmosphere === 'SNOW'
-      ? Snowflake
-      : atmosphere === 'STORM'
-      ? CloudLightning
-      : CloudRain;
 
   return (
     <div className="relative w-full h-full flex flex-col overflow-hidden">
@@ -256,25 +228,7 @@ export function TowerExteriorView({
             title={`Sky: ${atmosphere}`}
             className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[38px] flex items-center justify-center"
           >
-            <SpriteSlot
-              id={WEATHER_TO_SPRITE_ID[atmosphere]}
-              width={16}
-              height={16}
-              fallback={<AtmoIcon className="w-4 h-4" />}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
-            className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[38px] flex items-center justify-center"
-          >
-            {muted ? (
-              <SpriteSlot id="icon_sound_off" width={16} height={16} fallback={<VolumeX className="w-4 h-4" />} />
-            ) : (
-              <SpriteSlot id="icon_sound_on" width={16} height={16} fallback={<Volume2 className="w-4 h-4" />} />
-            )}
+            <AtmosphereIcon atmosphere={atmosphere} scale={1} fallbackClassName="w-4 h-4" />
           </button>
 
           {isHost && (

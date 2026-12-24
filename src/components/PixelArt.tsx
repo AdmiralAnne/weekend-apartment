@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AtmosphereMode, PetType, StormStrike } from '../lib/types';
-import { PET_TO_SPRITE_ID } from '../sprites/manifest';
+import { PET_TO_SPRITE_ID, SPRITE_MANIFEST } from '../sprites/manifest';
 import { SpriteSlot } from './SpriteSlot';
+import { WeatherParticlesCanvas, type WeatherParticleMode } from './WeatherParticlesCanvas';
 
 export function usePixelFrame(intervalMs = 680): number {
   const [frame, setFrame] = useState(0);
@@ -151,6 +152,20 @@ export function SkyBackdrop({
   starBottomClip?: string;
 }) {
   const sky = getSkyConfig(mode);
+  const [failedWeatherModes, setFailedWeatherModes] = useState<
+    Partial<Record<WeatherParticleMode, boolean>>
+  >({});
+  const handleWeatherLoadError = useCallback((failedMode: WeatherParticleMode) => {
+    setFailedWeatherModes((prev) => (prev[failedMode] ? prev : { ...prev, [failedMode]: true }));
+  }, []);
+
+  const useSpriteRain =
+    (mode === 'RAIN' || mode === 'STORM') &&
+    SPRITE_MANIFEST.rain_particles.enabled &&
+    !failedWeatherModes[mode];
+  const useSpriteSnow =
+    mode === 'SNOW' && SPRITE_MANIFEST.snow_particles.enabled && !failedWeatherModes.SNOW;
+
   const rainCount = mode === 'STORM' ? (compact ? 22 : 34) : compact ? 10 : 18;
   const rainDrops = Array.from({ length: rainCount }, (_, i) => ({
     left: `${(i * 17 + 4) % 98}%`,
@@ -417,30 +432,37 @@ export function SkyBackdrop({
         </>
       )}
 
-      {/* Diagonal pixel rain streaks (steeper & faster in STORM) */}
-      {(mode === 'RAIN' || mode === 'STORM') && (
-        <div className="absolute inset-0 overflow-hidden">
-          {rainDrops.map((d, i) => (
-            <span
-              key={i}
-              className={`absolute ${
-                mode === 'STORM'
-                  ? 'rain-streak-storm bg-[#D2E2F7]'
-                  : 'rain-streak bg-[#DCE7F2]'
-              }`}
-              style={{
-                left: d.left,
-                top: d.top,
-                width: '2px',
-                height: `${d.h}px`,
-                transform: mode === 'STORM' ? 'rotate(29deg)' : 'rotate(18deg)',
-                ['--rain-dur' as string]: d.dur,
-                ['--rain-delay' as string]: d.delay,
-              }}
-            />
-          ))}
-        </div>
-      )}
+      {/* Diagonal pixel rain/storm streaks (sprite canvas with CSS fallback) */}
+      {(mode === 'RAIN' || mode === 'STORM') &&
+        (useSpriteRain ? (
+          <WeatherParticlesCanvas
+            mode={mode}
+            compact={compact}
+            onLoadError={handleWeatherLoadError}
+          />
+        ) : (
+          <div className="absolute inset-0 overflow-hidden">
+            {rainDrops.map((d, i) => (
+              <span
+                key={i}
+                className={`absolute ${
+                  mode === 'STORM'
+                    ? 'rain-streak-storm bg-[#D2E2F7]'
+                    : 'rain-streak bg-[#DCE7F2]'
+                }`}
+                style={{
+                  left: d.left,
+                  top: d.top,
+                  width: '2px',
+                  height: `${d.h}px`,
+                  transform: mode === 'STORM' ? 'rotate(29deg)' : 'rotate(18deg)',
+                  ['--rain-dur' as string]: d.dur,
+                  ['--rain-delay' as string]: d.delay,
+                }}
+              />
+            ))}
+          </div>
+        ))}
 
       {/* Sliding glass raindrops inside window */}
       {insideWindow && (mode === 'RAIN' || mode === 'STORM') && (
@@ -459,26 +481,33 @@ export function SkyBackdrop({
         </div>
       )}
 
-      {/* Swaying pixel snowflakes */}
-      {mode === 'SNOW' && (
-        <div className="absolute inset-0 overflow-hidden">
-          {snowFlakes.map((s, i) => (
-            <span
-              key={i}
-              className={`absolute bg-[#FFFDF7] ${compact ? 'snow-flake' : 'snow-flake-tall'}`}
-              style={{
-                left: s.left,
-                top: s.top,
-                width: `${s.size}px`,
-                height: `${s.size}px`,
-                boxShadow: '0 0 0 1px rgba(28,25,23,0.12)',
-                ['--snow-dur' as string]: s.dur,
-                ['--snow-delay' as string]: s.delay,
-              }}
-            />
-          ))}
-        </div>
-      )}
+      {/* Swaying pixel snowflakes (sprite canvas with CSS fallback) */}
+      {mode === 'SNOW' &&
+        (useSpriteSnow ? (
+          <WeatherParticlesCanvas
+            mode="SNOW"
+            compact={compact}
+            onLoadError={handleWeatherLoadError}
+          />
+        ) : (
+          <div className="absolute inset-0 overflow-hidden">
+            {snowFlakes.map((s, i) => (
+              <span
+                key={i}
+                className={`absolute bg-[#FFFDF7] ${compact ? 'snow-flake' : 'snow-flake-tall'}`}
+                style={{
+                  left: s.left,
+                  top: s.top,
+                  width: `${s.size}px`,
+                  height: `${s.size}px`,
+                  boxShadow: '0 0 0 1px rgba(28,25,23,0.12)',
+                  ['--snow-dur' as string]: s.dur,
+                  ['--snow-delay' as string]: s.delay,
+                }}
+              />
+            ))}
+          </div>
+        ))}
 
       {/* Delicate snow dusting along bottom sill of window */}
       {insideWindow && mode === 'SNOW' && (

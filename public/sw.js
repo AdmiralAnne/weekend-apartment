@@ -1,16 +1,11 @@
-// Minimal, safe service worker for Tiny Walk-Up
-// - Versioned cache cleans old caches on activate
-// - Network-first for HTML navigations and JS/CSS bundles (never traps users on stale builds)
-// - Cache-first only for static icons and webmanifest
+// Self-healing service worker for Tiny Apartments
+// - Deletes every cache other than tiny-apartments-v4 on activate
+// - Network-first with cache: 'no-store' for navigations, *.webmanifest, and /icons/*
+// - Never precaches .webmanifest or /icons/* cache-first
+// - Cache-first only for the startup loading sprite so initial animation stays instant
 // - Strictly NEVER intercepts Firebase / Firestore / Auth / Google APIs requests
-const CACHE_NAME = 'tiny-walkup-v1';
-const STATIC_ASSETS = [
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-512-maskable.png',
-  '/icons/apple-touch-icon-180.png',
-];
+const CACHE_NAME = 'tiny-apartments-v4';
+const STATIC_ASSETS = ['/sprites/ui/loading_icon.png'];
 
 const EXCLUDED_HOSTS = [
   'firestore.googleapis.com',
@@ -57,7 +52,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith('tiny-walkup-') && key !== CACHE_NAME)
+            .filter((key) => key !== CACHE_NAME)
             .map((key) => caches.delete(key))
         )
       )
@@ -78,17 +73,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const isStaticIconOrManifest =
-    url.pathname === '/manifest.webmanifest' ||
-    url.pathname.startsWith('/icons/') ||
-    url.pathname === '/favicon.ico';
+  // Never intercept or cache /audio/ so MP3 byte-range streaming works smoothly
+  if (url.pathname.startsWith('/audio/')) {
+    return;
+  }
 
-  if (isStaticIconOrManifest) {
+  // Keep startup sprite cache-first so initial animation stays instant
+  if (url.pathname === '/sprites/ui/loading_icon.png') {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
         return fetch(request).then((res) => {
-          if (res && res.ok) {
+          if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
           }
@@ -99,25 +95,46 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML navigations and JS/CSS bundles so updates appear immediately
   const isNav = request.mode === 'navigate';
+  const isManifest = url.pathname.endsWith('.webmanifest');
+  const isIcon = url.pathname.startsWith('/icons/');
   const isBundle =
     url.pathname.endsWith('.js') ||
     url.pathname.endsWith('.mjs') ||
     url.pathname.endsWith('.css') ||
     url.pathname.endsWith('.html');
 
-  if (isNav || isBundle) {
+  // Force fresh network fetch (no-store) for navigations, manifests, and icons
+  if (isNav || isManifest || isIcon) {
     event.respondWith(
-      fetch(request)
+      fetch(request.url, { cache: 'no-store', credentials: 'same-origin' })
         .then((res) => {
-          if (res && res.ok && res.type === 'basic') {
+          if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
           }
           return res;
         })
-        .catch(() => caches.match(request).then((cached) => cached || (isNav ? caches.match('/') : Response.error())))
+        .catch(() =>
+          caches
+            .match(request, isIcon ? { ignoreSearch: true } : undefined)
+            .then((cached) => cached || (isNav ? caches.match('/') : Response.error()))
+        )
+    );
+    return;
+  }
+
+  if (isBundle) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || Response.error()))
     );
   }
 });
