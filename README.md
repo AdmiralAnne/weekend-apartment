@@ -163,5 +163,10 @@ Starting from the very first working build all the way through the `v0.1` holida
 * Verified full shelf math on `360px` mobile: `w-[288px]` centered in `332px` (`22px` margins), `272px` usable plank (`px-2`) holds 4 books (`108px`) + 2 decor items (`120px`) = `228px`, leaving a `44px` gap in the middle and `10px` headroom above the `44px` decor inside the `54px` row.
 * Sprite registry now sits at `74 total / 13 room / 44 enabled / 30 disabled`, with zero changes needed to `firestore.rules`, `RoomInteriorView.tsx`, or `SheetsAndModals.tsx`.
 
+### v0.14 - Borderless ceiling lamp & weather ON/OFF states (Dec 2026)
+* Drew and wired `public/sprites/room/ceiling_lamp.png` (`442 B`, `62x20` 2-frame horizontal strip, `31x20` per frame -> `62x40` at `2x`), replacing the old bordered CSS hanging lamp box.
+* Built it with `topPad: 0` (`14` canopy pixels flush on row `y = 0`) so it attaches cleanly under `<header>`, keeping the unused `desk_lamp` manifest slot untouched for a future desk lamp.
+* Wired static weather-driven frame switching via `frame={atmosphere === 'DAY' ? 0 : 1}`: muted unlit glass on `DAY` (Frame 0) and warm lit yellow bulb on darker/cozy modes (Frame 1), with zero looping timers or blur filters.
+* Verified vertical spacing (`22px` clear air above `book_2`, `496px` total height / `524px` with the hint strip on short screens) and synced `manifest.ts` + `ASSET_GUIDE.md` to `75 total / 14 room / 45 enabled / 30 disabled`.
 
 Built slowly, mostly late at night, for the soul. :3 Thank u for dropping by.
