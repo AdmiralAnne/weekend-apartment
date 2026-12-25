@@ -17,10 +17,8 @@ import { auth, db, handleFirestoreError, OperationType, testConnection } from '.
 import { usePWAInstall } from './lib/usePWAInstall';
 import {
   clearSavedTowerUnit,
-  getLastSeenKnocks,
   loadSavedTowers,
   removeSavedTower,
-  setLastSeenKnocks,
   upsertSavedTower,
 } from './lib/savedTowers';
 import {
@@ -40,24 +38,29 @@ import {
   createTower,
   deletePrivateNote,
   deleteRooftopNote,
+  deleteUnitStamp,
   fetchTower,
   fetchUnitOwner,
   hostEvictUnit,
-  knockOnDoor,
+  leaveDoorStamp,
   markPrivateNoteRead,
   moveOutUnit,
   normalizeTowerCode,
   payRentNote,
   postRooftopNote,
   slipPrivateNote,
+  subscribeToUnitStamps,
   toggleRooftopReaction,
   updateUnitGames,
   updateUnitPet,
   updateUnitRoom,
   updateUnitShelf,
+  updateUnitShelfDecor,
   updateUnitStatus,
 } from './lib/towerService';
 import {
+  filterActiveStamps,
+  pickVisitorStampToast,
   UNIT_ORDER_BOTTOM_UP,
   type AtmosphereMode,
   type HotspotId,
@@ -66,10 +69,12 @@ import {
   type RentCategory,
   type RooftopNote,
   type SavedTower,
+  type StampId,
   type StormStrike,
   type Tower,
   type Unit,
   type UnitId,
+  type UnitStamp,
 } from './lib/types';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingView } from './components/LandingView';
@@ -94,9 +99,43 @@ type ViewMode = 'loading' | 'landing' | 'tower' | 'room' | 'rooftop';
 
 type PendingAction =
   | { type: 'claim'; unitId: UnitId }
-  | { type: 'knock'; unitId: UnitId }
+  | { type: 'stamp'; unitId: UnitId }
   | { type: 'slipNote'; unit: Unit; prompt: string; body: string }
   | { type: 'rooftopNote'; color: string; body: string };
+
+const STAMP_COOLDOWN_MS = 15_000;
+
+function readStampCooldown(towerCode: string, unitId: UnitId): number {
+  try {
+    return Number(localStorage.getItem(`tiny_walkup_stamp_cd_${towerCode}_${unitId}`)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStampCooldown(towerCode: string, unitId: UnitId, ts: number): void {
+  try {
+    localStorage.setItem(`tiny_walkup_stamp_cd_${towerCode}_${unitId}`, String(ts));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readLastSeenStampsAt(towerCode: string, unitId: UnitId): number {
+  try {
+    return Number(localStorage.getItem(`tiny_walkup_last_seen_stamps_${towerCode}_${unitId}`)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeLastSeenStampsAt(towerCode: string, unitId: UnitId, ts: number): void {
+  try {
+    localStorage.setItem(`tiny_walkup_last_seen_stamps_${towerCode}_${unitId}`, String(ts));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readCodeFromUrl(): string {
   try {
@@ -143,10 +182,13 @@ function TinyWalkUpApp() {
   const [myUnitId, setMyUnitId] = useState<UnitId | null>(null);
   const [inboxNotes, setInboxNotes] = useState<PrivateNote[]>([]);
   const [sentNotes, setSentNotes] = useState<PrivateNote[]>([]);
+  const [myStamps, setMyStamps] = useState<UnitStamp[]>([]);
   const [rooftopNotes, setRooftopNotes] = useState<RooftopNote[]>([]);
 
   const [activeUnitId, setActiveUnitId] = useState<UnitId | null>(null);
   const [activeHotspot, setActiveHotspot] = useState<HotspotId | null>(null);
+  const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>('inbox');
+  const [shelfTab, setShelfTab] = useState<'books' | 'decor'>('books');
   const [customizeTab, setCustomizeTab] = useState<'palette' | 'room' | null>(null);
   const [roomDraft, setRoomDraft] = useState<RoomDraft | null>(null);
   const [confirmMoveOut, setConfirmMoveOut] = useState(false);
@@ -247,16 +289,16 @@ function TinyWalkUpApp() {
       setStormStrike(null);
     };
   }, [atmosphere]);
-  const [seenKnocksVersion, setSeenKnocksVersion] = useState(0);
-  const [knockWiggle, setKnockWiggle] = useState(false);
-  const [knockBusy, setKnockBusy] = useState(false);
+  const [seenStampsVersion, setSeenStampsVersion] = useState(0);
+  const [stampBusy, setStampBusy] = useState(false);
+  const [floatingStamp, setFloatingStamp] = useState<{ key: number; stampId: StampId } | null>(null);
+  const [lastLeftStampByUnit, setLastLeftStampByUnit] = useState<Record<string, StampId>>({});
   const [slideDir, setSlideDir] = useState<'up' | 'down' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
-  const unitsLoadedRef = useRef(false);
+  const floatingStampTimerRef = useRef<number | null>(null);
   const inboxLoadedRef = useRef(false);
-  const prevMyKnocksRef = useRef<number | null>(null);
   const prevUnreadIdsRef = useRef<Set<string>>(new Set());
   const initialHistorySeededRef = useRef(false);
   const handlingPopStateRef = useRef(false);
@@ -728,9 +770,7 @@ function TinyWalkUpApp() {
   const uid = user?.uid ?? null;
 
   useEffect(() => {
-    unitsLoadedRef.current = false;
     inboxLoadedRef.current = false;
-    prevMyKnocksRef.current = null;
     prevUnreadIdsRef.current = new Set();
 
     if (!authReady || !uid || !towerCode) {
@@ -738,6 +778,7 @@ function TinyWalkUpApp() {
       setMyUnitId(null);
       setInboxNotes([]);
       setSentNotes([]);
+      setMyStamps([]);
       setRooftopNotes([]);
       return;
     }
@@ -908,44 +949,60 @@ function TinyWalkUpApp() {
     [units, myUnitId]
   );
 
-  const newKnockCount = useMemo(() => {
-    if (!towerCode || !myUnit) return 0;
-    const seen = getLastSeenKnocks(towerCode, myUnit.unitId);
-    return Math.max(0, myUnit.knocks - seen);
-  }, [towerCode, myUnit, seenKnocksVersion]);
-
-  // Clear active knock alert when viewing your own room or inbox
+  // Subscribe to door stamps strictly for the user's own occupied unit (even on exterior)
+  const myUnitClaimed = Boolean(myUnit && myUnit.occupied && myUnit.ownerUid === uid);
   useEffect(() => {
-    if (!towerCode || !myUnit) return;
-    if (view === 'room' && activeUnitId === myUnit.unitId) {
-      const seen = getLastSeenKnocks(towerCode, myUnit.unitId);
-      if (myUnit.knocks > seen) {
-        setLastSeenKnocks(towerCode, myUnit.unitId, myUnit.knocks);
-        setSeenKnocksVersion((v) => v + 1);
+    if (!authReady || !uid || !towerCode || !myUnitId || !myUnitClaimed) {
+      setMyStamps([]);
+      return;
+    }
+    const unsub = subscribeToUnitStamps(
+      towerCode,
+      myUnitId,
+      (items) => setMyStamps(items),
+      (err) => {
+        console.error('Could not subscribe to door stamps:', err);
       }
-    }
-  }, [towerCode, myUnit, view, activeUnitId]);
+    );
+    return unsub;
+  }, [authReady, uid, towerCode, myUnitId, myUnitClaimed]);
 
-  // Live toast + subtle wooden knock sound when a new knock arrives after initial load
+  // Clear floating stamp timer on unmount
   useEffect(() => {
-    if (!towerCode || !myUnit) {
-      prevMyKnocksRef.current = null;
-      return;
-    }
-    if (!unitsLoadedRef.current) {
-      unitsLoadedRef.current = true;
-      prevMyKnocksRef.current = myUnit.knocks;
-      return;
-    }
-    const prev = prevMyKnocksRef.current;
-    prevMyKnocksRef.current = myUnit.knocks;
-    if (prev !== null && myUnit.knocks > prev) {
-      const who = myUnit.lastKnockedByName?.trim();
-      showToast(who ? `${who} knocked on ${myUnit.unitId}!` : `Someone knocked on ${myUnit.unitId}!`);
-      setKnockWiggle(true);
-      window.setTimeout(() => setKnockWiggle(false), 380);
-    }
-  }, [towerCode, myUnit, showToast]);
+    return () => {
+      if (floatingStampTimerRef.current !== null) {
+        window.clearTimeout(floatingStampTimerRef.current);
+      }
+    };
+  }, []);
+
+  const activeStamps = useMemo(
+    () => filterActiveStamps(myStamps, myUnit?.claimedAt),
+    [myStamps, myUnit?.claimedAt]
+  );
+
+  const totalStampVisits = useMemo(
+    () => activeStamps.reduce((sum, s) => sum + s.visits, 0),
+    [activeStamps]
+  );
+
+  const unreadStampCount = useMemo(() => {
+    if (!towerCode || !myUnitId || activeStamps.length === 0) return 0;
+    const seenAt = readLastSeenStampsAt(towerCode, myUnitId);
+    return activeStamps.filter((s) => (s.visitedAt?.toMillis?.() ?? 0) > seenAt).length;
+  }, [towerCode, myUnitId, activeStamps, seenStampsVersion]);
+
+  const hasUnreadStamps = unreadStampCount > 0;
+
+  const markStampsSeen = useCallback(() => {
+    if (!towerCode || !myUnitId) return;
+    const newestMs = activeStamps.reduce(
+      (max, s) => Math.max(max, s.visitedAt?.toMillis?.() ?? 0),
+      0
+    );
+    writeLastSeenStampsAt(towerCode, myUnitId, Math.max(Date.now(), newestMs));
+    setSeenStampsVersion((v) => v + 1);
+  }, [towerCode, myUnitId, activeStamps]);
 
   // Live toast + paper-slide foley when a new unread private note arrives after initial load
   useEffect(() => {
@@ -994,7 +1051,7 @@ function TinyWalkUpApp() {
     if (action.type === 'claim') {
       try {
         await claimUnit(tower.code, action.unitId, uid, nameToUse);
-        setLastSeenKnocks(tower.code, action.unitId, 0);
+        writeLastSeenStampsAt(tower.code, action.unitId, 0);
         setSavedTowers((prev) =>
           upsertSavedTower(
             {
@@ -1027,17 +1084,33 @@ function TinyWalkUpApp() {
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not claim unit.');
       }
-    } else if (action.type === 'knock') {
-      setKnockBusy(true);
-      setKnockWiggle(true);
-      window.setTimeout(() => setKnockWiggle(false), 380);
+    } else if (action.type === 'stamp') {
+      const lastTs = readStampCooldown(tower.code, action.unitId);
+      if (Date.now() - lastTs < STAMP_COOLDOWN_MS) {
+        showToast('Easy there — give their doorframe a breather.');
+        return;
+      }
+      setStampBusy(true);
       try {
-        await knockOnDoor(tower.code, action.unitId, nameToUse);
-        showToast(`Knock knock on ${action.unitId}!`);
+        const result = await leaveDoorStamp(tower.code, action.unitId, uid, nameToUse);
+        writeStampCooldown(tower.code, action.unitId, Date.now());
+        setLastLeftStampByUnit((prev) => ({
+          ...prev,
+          [`${tower.code}_${action.unitId}`]: result.stampId,
+        }));
+        setFloatingStamp({ key: Date.now(), stampId: result.stampId });
+        if (floatingStampTimerRef.current !== null) {
+          window.clearTimeout(floatingStampTimerRef.current);
+        }
+        floatingStampTimerRef.current = window.setTimeout(() => {
+          setFloatingStamp(null);
+          floatingStampTimerRef.current = null;
+        }, 950);
+        showToast(pickVisitorStampToast());
       } catch {
-        showToast('Could not knock right now.');
+        showToast('Could not leave a stamp right now.');
       } finally {
-        setKnockBusy(false);
+        setStampBusy(false);
       }
     } else if (action.type === 'slipNote') {
       await slipPrivateNote(tower.code, {
@@ -1513,7 +1586,17 @@ function TinyWalkUpApp() {
     });
   }
 
-  function handleOpenHotspot(h: HotspotId) {
+  function handleOpenHotspot(h: HotspotId, options?: { shelfTab?: 'books' | 'decor' }) {
+    if (h === 'shelf') {
+      setShelfTab(options?.shelfTab ?? 'books');
+    }
+    if (h === 'door' && isOwnerOfActive) {
+      const nextTab = hasUnreadStamps && unreadCount === 0 ? 'stamps' : 'inbox';
+      setMailTab(nextTab);
+      if (nextTab === 'stamps') {
+        markStampsSeen();
+      }
+    }
     setActiveHotspot(h);
     if (tower && activeUnitId) {
       pushNav({
@@ -1746,8 +1829,8 @@ function TinyWalkUpApp() {
   const pendingActionLabel =
     pendingAction?.type === 'claim'
       ? `claim Unit ${pendingAction.unitId}`
-      : pendingAction?.type === 'knock'
-      ? `knock on ${pendingAction.unitId}`
+      : pendingAction?.type === 'stamp'
+      ? `leave a stamp on ${pendingAction.unitId}`
       : pendingAction?.type === 'slipNote'
       ? `slip a note under ${pendingAction.unit.unitId}`
       : 'pin a rooftop note';
@@ -1805,12 +1888,15 @@ function TinyWalkUpApp() {
             myUnitId={myUnitId}
             unreadCount={unreadCount}
             rentDueCount={rentDueCount}
-            newKnockCount={newKnockCount}
+            unreadStampCount={unreadStampCount}
             rooftopCount={rooftopNotes.length}
             atmosphere={atmosphere}
             stormStrike={stormStrike}
             isHost={isHost}
             showInstall={!pwa.isStandalone}
+            currentUid={uid}
+            displayName={displayName}
+            isStandalone={pwa.isStandalone}
             onOpenInstall={handleOpenInstall}
             onCycleAtmosphere={handleCycleAtmosphere}
             onCopyInvite={handleCopyInvite}
@@ -1833,9 +1919,10 @@ function TinyWalkUpApp() {
             stormStrike={stormStrike}
             unreadCount={unreadCount}
             rentDueCount={isOwnerOfActive ? rentDueCount : 0}
-            newKnockCount={isOwnerOfActive ? newKnockCount : 0}
-            knockBusy={knockBusy}
-            knockWiggle={knockWiggle}
+            totalStampVisits={isOwnerOfActive ? totalStampVisits : 0}
+            hasUnreadStamps={isOwnerOfActive ? hasUnreadStamps : false}
+            stampBusy={stampBusy}
+            floatingStamp={floatingStamp}
             slideDir={slideDir}
             canGoUp={canGoUp}
             canGoDown={canGoDown}
@@ -1844,8 +1931,8 @@ function TinyWalkUpApp() {
             onCycleAtmosphere={handleCycleAtmosphere}
             onOpenEdit={handleOpenEdit}
             onSelectHotspot={handleOpenHotspot}
-            onQuickKnock={() => {
-              runOrAskName({ type: 'knock', unitId: activeUnit.unitId });
+            onLeaveStamp={() => {
+              runOrAskName({ type: 'stamp', unitId: activeUnit.unitId });
             }}
           />
         )}
@@ -1895,9 +1982,18 @@ function TinyWalkUpApp() {
             atmosphere={atmosphere}
             inboxNotes={inboxNotes}
             sentNotes={sentNotes}
-            knockBusy={knockBusy}
+            stamps={isOwnerOfActive ? activeStamps : []}
+            initialMailTab={mailTab}
+            hasUnreadStamps={isOwnerOfActive ? hasUnreadStamps : false}
+            onMarkStampsSeen={markStampsSeen}
+            onDeleteStamp={async (visitorUid) => {
+              await deleteUnitStamp(tower.code, activeUnit.unitId, visitorUid);
+              showToast('Stamp removed.');
+            }}
+            stampBusy={stampBusy}
+            lastLeftStampId={lastLeftStampByUnit[`${tower.code}_${activeUnit.unitId}`] ?? null}
             onVisitSender={handleVisitSenderFromNote}
-            onKnock={() => runOrAskName({ type: 'knock', unitId: activeUnit.unitId })}
+            onLeaveStamp={() => runOrAskName({ type: 'stamp', unitId: activeUnit.unitId })}
             onSlipNote={async (prompt, body) => {
               if (displayName.trim().length < 2) {
                 openDisplayNameSheet({ type: 'slipNote', unit: activeUnit, prompt, body });
@@ -1924,8 +2020,13 @@ function TinyWalkUpApp() {
               await updateUnitGames(tower.code, activeUnit.unitId, games);
               showToast('Saved!');
             }}
+            initialShelfTab={shelfTab}
             onSaveShelf={async (shelf) => {
               await updateUnitShelf(tower.code, activeUnit.unitId, shelf);
+              showToast('Saved!');
+            }}
+            onSaveShelfDecor={async (decor) => {
+              await updateUnitShelfDecor(tower.code, activeUnit.unitId, decor);
               showToast('Saved!');
             }}
             onSaveStatus={async (status) => {

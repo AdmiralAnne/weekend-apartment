@@ -1,14 +1,15 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **67 total slots** in `src/sprites/manifest.ts`
-- `pets/` — **14** slots
-- `room/` — **7** slots
+**Current Registry Count:** **85 total slots** in `src/sprites/manifest.ts`
+- `pets/` — **15** slots
+- `room/` — **14** slots
 - `exterior/` — **9** slots
 - `rooftop/` — **2** slots
 - `weather/` — **9** slots
 - `audio/` — **4** slots
 - `ui/` — **22** slots
-- **Enabled status:** `36` enabled (`enabled: true`) / `31` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- `stamps/` — **10** slots
+- **Enabled status:** `45` enabled (`enabled: true`) / `40` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -36,15 +37,16 @@
 
 ---
 
-## Pets / Companions (`pets/`, 14 slots)
+## Pets / Companions (`pets/`, 15 slots)
 
-> **Filename mismatch note:** Most PNG filenames in `PET_TO_SPRITE_ID` differ from the internal `PetType` key stored in Firestore. Only `black_cat`, `capybara`, and `lava_lamp` match verbatim (e.g., `cat` → `orange_tabby.png`, `mug` → `steaming_mug.png`, `bonsai` → `pixel_bonsai.png`).
+> **Filename mismatch note:** Most PNG filenames in `PET_TO_SPRITE_ID` differ from the internal `PetType` key stored in Firestore. Only `black_cat`, `dog`, `capybara`, and `lava_lamp` match verbatim (e.g., `cat` → manifest key `calico` / file `orange_tabby.png`, `mug` → `steaming_mug.png`, `bonsai` → `pixel_bonsai.png`).
 
 | `PET_TO_SPRITE_ID` Key | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| `cat` | `orange_tabby` | `pets/orange_tabby.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal (`64×64` preview & `32×32` picker) | Sleeping tabby cat. 2-frame strip: tail twitch + zZz drift. |
+| `cat` | `calico` | `pets/orange_tabby.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal (`64×64` preview & `32×32` picker) | Sleeping calico cat. 2-frame strip: tail twitch + zZz drift. |
 | `black_cat` | `black_cat` | `pets/black_cat.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Black cat with collar. 2-frame strip: golden eye blink + tail. |
 | `shiba` | `shiba_pup` | `pets/shiba_pup.png` | `16×16` | 2 | `32×16` | `1.8` (`556 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Shiba puppy. 2-frame strip: tail wag, ear twitch, tongue bob. |
+| `dog` | `dog` | `pets/dog.png` | `16×16` | 2 | `32×16` | `1.5` (`667 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Cozy dog companion. 2-frame strip: gentle idle animation (bottom-flush). |
 | `bunny` | `lop_bunny` | `pets/lop_bunny.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Lop-eared bunny. 2-frame strip: ear twitch + cotton tail. |
 | `frog` | `sleepy_frog` | `pets/sleepy_frog.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Sleepy frog. 2-frame strip: eyelid blink + sleepy bubble. |
 | `capybara` | `capybara` | `pets/capybara.png` | `16×16` | 2 | `32×16` | `1.2` (`833 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Capybara with yuzu citrus. 2-frame strip: citrus bob + zZz. |
@@ -59,16 +61,25 @@
 
 ---
 
-## Room Interior Props (`room/`, 7 slots)
+## Room Interior Props (`room/`, 14 slots)
+
+> **Shelf decor naming convention:** Drop additional pre-colored right-side shelf sprites in `public/sprites/room/decor/` as **`room_decor_N.png`** (target **`28×22`** static = `56×44` at `2×`, or **`56×22`** 2-frame horizontal strip), bottom-flush (`bottomPad: 0`). Register each in `manifest.ts` and add a short display label in `SHELF_DECOR_OPTIONS` (`src/lib/types.ts`).
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | `pc_desk` | `room/pc_desk.png` | `96×52` | 1 | `96×52` | — | `Overlay` — `RoomInteriorView.tsx` (`286×136`, centered `z-30`, `fallback={null}`). Keep monitor screen interior transparent so live game title stays readable. | Optional overlay frame for the foreground PC monitor + desk slab. |
-| `bookshelf_frame` | `room/bookshelf_frame.png` | `96×24` | 1 | `96×24` | — | `Overlay` — `RoomInteriorView.tsx` (`320×12`, `object-cover`, `fallback={null}` inside plank bar). Aspect ratio differs from live plank bar; keep edges clean. | Optional wall-mounted shelf plank frame (keeps book spines live). |
+| `bookshelf_frame` | `room/bookshelf_frame.png` | `144×16` | 1 | `144×16` | — | `Wired (live)` — `RoomInteriorView.tsx` (`288×32` at `2×`; plank top `y=0`, brackets `y=9..15`). Replaces flat CSS plank + brackets. | Colored wood shelf plank + brackets (enabled). |
+| `book_1` | `room/book_1.png` | `11×17` | 1 | `11×17` | — | `Wired (live)` — Cached 3-tone tinted spine (`22×34` at `2×`) on left side of shelf via `ShelfBookSprite`. | 3-tone borderless grayscale (`#666666/#B3B3B3/#FFFFFF`), 12 vintage swatches. |
+| `book_2` | `room/book_2.png` | `11×20` | 1 | `11×20` | — | `Wired (live)` — Cached 3-tone tinted spine (`22×40` at `2×`) on left side of shelf via `ShelfBookSprite`. | Tall 3-tone borderless grayscale spine, 12 vintage swatches. |
+| `book_3` | `room/book_3.png` | `13×16` | 1 | `13×16` | — | `Wired (live)` — Cached 3-tone tinted spine (`26×32` at `2×`) on left side of shelf via `ShelfBookSprite`. | Wide 3-tone borderless grayscale spine, 12 vintage swatches. |
+| `book_4` | `room/book_4.png` | `10×19` | 1 | `10×19` | — | `Wired (live)` — Cached 3-tone tinted spine (`20×38` at `2×`) on left side of shelf via `ShelfBookSprite`. | Slim 3-tone borderless grayscale spine, 12 vintage swatches. |
+| `room_decor_1` | `room/decor/room_decor_1.png` | `28×22` | 1 | `28×22` | — | `Wired (live)` — Right-side shelf decor slot (`56×44` at `2×`, up to 2 picked via Shelf `DECOR` tab). | Pre-colored decor sprite (`bottomPad: 0`, enabled). |
+| `room_decor_2` | `room/decor/room_decor_2.png` | `28×22` | 1 | `28×22` | — | `Wired (live)` — Right-side shelf decor slot (`56×44` at `2×`, up to 2 picked via Shelf `DECOR` tab). | Pre-colored decor sprite (`bottomPad: 0`, enabled). |
 | `window_frame` | `room/window_frame.png` | `96×56` | 1 | `96×56` | — | `Overlay` — `RoomInteriorView.tsx` (`362×190`, `object-fill`, `fallback={null}`). Center pane **must** stay transparent for live sky, weather, and curtains. | Optional window frame overlay (transparent center for live sky). |
 | `mail_slot` | `room/mail_slot.png` | `24×16` | 1 | `24×16` | — | `Wired (live)` — `RoomInteriorView.tsx` (`20×14`) inside owner Mail Slot bar (fallback: `<PixelEnvelope />`). | Small brass/wood mail slot icon inside the floor Mail bar. |
 | `lofi_cassette` | `room/lofi_cassette.png` | `20×14` | 2 | `40×14` | `2` (`500 ms`) | `Wired (live)` — `RoomInteriorView.tsx` (`20×14`) in bottom Lo-Fi player strip (fallback: 3-bar CSS equalizer). | Mini cassette/reel graphic for the bottom Lo-Fi player strip. |
-| `desk_lamp` | `room/desk_lamp.png` | `24×14` | 1 | `24×14` | — | `Wired (live)` — `RoomInteriorView.tsx` (`64×24`) replaces the procedural hanging ceiling lamp shade box directly (code note: manifest says "overlay", actual wiring swaps the shade rectangle). | Optional hanging ceiling lamp shade sprite overlay. |
+| `desk_lamp` | `room/desk_lamp.png` | `24×14` | 1 | `24×14` | — | `Unwired` (slot kept disabled; superseded by `ceiling_lamp` in `RoomInteriorView.tsx`). | Optional hanging ceiling lamp shade sprite overlay. |
+| `ceiling_lamp` | `room/ceiling_lamp.png` | `31×20` | 2 | `62×20` | — (static) | `Wired (live)` — `RoomInteriorView.tsx` (`62×40` at `2×`, flush to `<header>`, `topPad: 0`). Frame 0 = `DAY` (unlit), Frame 1 = darker modes (lit). | Borderless 2-frame ON/OFF ceiling lamp strip (enabled, no loop). |
 | `room_backdrop` | `room/room_backdrop.png` | `128×160` | 1 | `128×160` | — | `Overlay` — `RoomInteriorView.tsx` (`440×660`, `object-cover opacity-35`, `fallback={null}`). Keep transparent background so tenant wall swatch colors show through. | Optional subtle transparent wall grain/molding overlay (preserves swatches). |
 
 ---
@@ -165,6 +176,25 @@
 
 ---
 
+## Door Stamps (`stamps/`, 10 slots)
+
+> Pre-registered `18×28` RGBA transparent PNG slots (`public/sprites/stamps/stamp_1.png`..`stamp_10.png`), rendered at exact `2×` integer scale (`36×56px`) via `<StampSprite />` in `RoomInteriorView.tsx` (floating visitor stamp) and `SheetsAndModals.tsx` (`MAIL SLOT` → `STAMPS` tab). While `enabled: false`, each slot renders a unique vintage coded postage-stamp fallback with zero network requests.
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Rendered Size (Scale) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :--- | :--- |
+| `stamp_1` | `stamps/stamp_1.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #1 |
+| `stamp_2` | `stamps/stamp_2.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #2 |
+| `stamp_3` | `stamps/stamp_3.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #3 |
+| `stamp_4` | `stamps/stamp_4.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #4 |
+| `stamp_5` | `stamps/stamp_5.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #5 |
+| `stamp_6` | `stamps/stamp_6.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #6 |
+| `stamp_7` | `stamps/stamp_7.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #7 |
+| `stamp_8` | `stamps/stamp_8.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #8 |
+| `stamp_9` | `stamps/stamp_9.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #9 |
+| `stamp_10` | `stamps/stamp_10.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #10 |
+
+---
+
 ## PWA App Icons (`public/icons/`)
 
 Verified binary RGBA PNG files referenced by `public/manifest.webmanifest` and `index.html`:
@@ -198,7 +228,7 @@ These visuals are currently drawn inline in SVG, CSS, or `lucide-react` and requ
   - `HOST` verified badge, `FOR RENT` vacant plaque, `MY ROOM (unit)` / `CLAIM OPEN` bottom-bar buttons
   - `RENT DUE`, `DUE`, `PAID ✓`, `Already due`, `YOU`, `RECEIPT`, and `STATUS · EDIT` / `STATUS` pills
 - **Room & desk props (CSS/HTML):**
-  - Bookshelf book spines (colors/heights), decorative mini print, wooden brackets, hanging lamp cord, side curtains, window mullions & sill, PC monitor screen/stand/speaker, keyboard/cup, desk slab, and 3-bar Lo-Fi equalizer fallback
+  - Hanging lamp cord, side curtains, window mullions & sill, PC monitor screen/stand/speaker, keyboard/cup, desk slab, and 3-bar Lo-Fi equalizer fallback
 - **Particles & mood cues (inline SVG / CSS):**
   - Floating Tap-to-Pet particles inside `RoomInteriorView.tsx` (`heart`, `leaf`, `bubble`, `sparkle`) — note `icon_heart` and `icon_sparkle` are only wired on `RooftopView.tsx` right now
   - Mood cues: `zZz` floating badge, green Open-for-Chat pulsing dot, PC flicker overlay, studying amber glint

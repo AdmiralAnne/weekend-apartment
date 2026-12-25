@@ -37,7 +37,7 @@ service cloud.firestore {
 
     function isValidPet(pet) {
       return pet is string && pet in [
-        'cat', 'black_cat', 'shiba', 'bunny', 'frog', 'capybara', 'goldfish', 'bird', 'bat',
+        'cat', 'black_cat', 'shiba', 'dog', 'bunny', 'frog', 'capybara', 'goldfish', 'bird', 'bat',
         'monstera', 'cactus', 'bonsai', 'mug', 'lava_lamp', 'none'
       ];
     }
@@ -150,6 +150,18 @@ service cloud.firestore {
         && (arr.size() < 4 || isValidShelfItem(arr[3]));
     }
 
+    function isValidDecorId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 32 && id.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidShelfDecor(val) {
+      return val is list && (
+        val.size() == 0
+        || (val.size() == 1 && isValidDecorId(val[0]))
+        || (val.size() == 2 && isValidDecorId(val[0]) && isValidDecorId(val[1]))
+      );
+    }
+
     // Tower parent lookup helpers
     function towerPath(towerId) {
       return /databases/$(database)/documents/towers/$(towerId);
@@ -157,6 +169,51 @@ service cloud.firestore {
 
     function isTowerHost(towerId) {
       return isSignedIn() && exists(towerPath(towerId)) && get(towerPath(towerId)).data.hostUid == request.auth.uid;
+    }
+
+    function unitPath(towerId, unitId) {
+      return /databases/$(database)/documents/towers/$(towerId)/units/$(unitId);
+    }
+
+    function isUnitOwner(towerId, unitId) {
+      return isSignedIn()
+        && exists(unitPath(towerId, unitId))
+        && get(unitPath(towerId, unitId)).data.occupied == true
+        && get(unitPath(towerId, unitId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isValidStampId(stampId) {
+      return stampId is string && stampId.matches('^stamp_([1-9]|10)$');
+    }
+
+    function isValidStamp(data, visitorUid) {
+      return data.keys().hasAll(['byUid', 'byName', 'stampId', 'visits', 'visitedAt'])
+        && data.keys().hasOnly(['byUid', 'byName', 'stampId', 'visits', 'visitedAt'])
+        && data.byUid is string && data.byUid == visitorUid
+        && data.byName is string && data.byName.size() >= 1 && data.byName.size() <= 14
+        && isValidStampId(data.stampId)
+        && data.visits is int && data.visits >= 1 && data.visits <= 1000000
+        && data.visitedAt is timestamp;
+    }
+
+    function isValidAppFeedback(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'platform', 'note',
+          'isStandalone', 'viewport', 'userAgent', 'appVersion', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'platform', 'note',
+          'isStandalone', 'viewport', 'userAgent', 'appVersion', 'createdAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid
+        && data.name is string && data.name.size() <= 14
+        && data.platform is string && data.platform in ['ios_safari', 'ios_chrome', 'android', 'desktop', 'other']
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 300
+        && data.isStandalone is bool
+        && data.viewport is string && data.viewport.size() <= 20
+        && data.userAgent is string && data.userAgent.size() <= 240
+        && data.appVersion is string && data.appVersion.size() <= 24
+        && data.createdAt is timestamp && data.createdAt == request.time;
     }
 
     // Validation Blueprints
@@ -180,7 +237,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'unitId', 'floor', 'side', 'occupied', 'ownerUid', 'ownerName',
           'themeId', 'palette', 'status', 'pet', 'knocks', 'lastKnockedAt',
-          'lastKnockedByName', 'vibeTrackId', 'games', 'music', 'shelf', 'updatedAt'
+          'lastKnockedByName', 'vibeTrackId', 'games', 'music', 'shelf', 'shelfDecor', 'claimedAt', 'updatedAt'
         ])
         && isValidUnitId(data.unitId)
         && data.unitId == unitId
@@ -204,6 +261,8 @@ service cloud.firestore {
         && isValidGamesList(data.games)
         && isValidMusicList(data.music)
         && isValidShelfList(data.shelf)
+        && (!('shelfDecor' in data) || isValidShelfDecor(data.shelfDecor))
+        && (!('claimedAt' in data) || data.claimedAt == null || data.claimedAt is timestamp)
         && data.updatedAt is timestamp;
     }
 
@@ -309,8 +368,9 @@ service cloud.firestore {
               && incoming().occupied == true
               && incoming().ownerUid == existing().ownerUid
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'ownerName', 'themeId', 'palette', 'status', 'pet', 'games', 'music', 'vibeTrackId', 'shelf', 'updatedAt'
+                'ownerName', 'themeId', 'palette', 'status', 'pet', 'games', 'music', 'vibeTrackId', 'shelf', 'shelfDecor', 'updatedAt'
               ])
+              && (!('shelfDecor' in incoming().diff(existing()).affectedKeys()) || isValidShelfDecor(incoming().shelfDecor))
             )
             // Strict full-document checks preserved for Claim, Knock, Move Out, and Host Reset
             || (
@@ -327,6 +387,7 @@ service cloud.firestore {
                   && incoming().knocks == 0
                   && incoming().lastKnockedAt == null
                   && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && (!('claimedAt' in incoming()) || incoming().claimedAt == request.time)
                   && getAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(request.auth.uid)).data.unitId == unitId
                 )
                 // Action 3: Any signed-in visitor knocks on an occupied door
@@ -349,6 +410,7 @@ service cloud.firestore {
                   && incoming().knocks == 0
                   && incoming().lastKnockedAt == null
                   && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && (!('claimedAt' in incoming()) || incoming().claimedAt == null)
                   && !existsAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(request.auth.uid))
                 )
                 // Action 5: Host force-vacates / evicts a stuck unit (does NOT expose private notes)
@@ -361,6 +423,7 @@ service cloud.firestore {
                   && incoming().knocks == 0
                   && incoming().lastKnockedAt == null
                   && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && (!('claimedAt' in incoming()) || incoming().claimedAt == null)
                   && !existsAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(existing().ownerUid))
                 )
               )
@@ -368,6 +431,61 @@ service cloud.firestore {
           );
 
         allow delete: if false;
+
+        // /towers/{towerId}/units/{unitId}/stamps/{visitorUid}
+        // One stamp doc per visitor (updates in place on repeat drop-ins).
+        // Privacy matches privateNotes: list/delete are unit-owner only.
+        match /stamps/{visitorUid} {
+          allow get: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && (request.auth.uid == visitorUid || isUnitOwner(towerId, unitId));
+
+          allow list: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isUnitOwner(towerId, unitId);
+
+          allow create: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && request.auth.uid == visitorUid
+            && exists(unitPath(towerId, unitId))
+            && get(unitPath(towerId, unitId)).data.occupied == true
+            && get(unitPath(towerId, unitId)).data.ownerUid != request.auth.uid
+            && isValidStamp(incoming(), visitorUid)
+            && incoming().visits == 1
+            && incoming().visitedAt == request.time;
+
+          allow update: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && request.auth.uid == visitorUid
+            && exists(unitPath(towerId, unitId))
+            && get(unitPath(towerId, unitId)).data.occupied == true
+            && get(unitPath(towerId, unitId)).data.ownerUid != request.auth.uid
+            && isValidStamp(incoming(), visitorUid)
+            && incoming().byUid == existing().byUid
+            && (
+              incoming().visits == existing().visits + 1
+              || (
+                incoming().visits == 1
+                && 'claimedAt' in get(unitPath(towerId, unitId)).data
+                && get(unitPath(towerId, unitId)).data.claimedAt is timestamp
+                && existing().visitedAt < get(unitPath(towerId, unitId)).data.claimedAt
+              )
+            )
+            && incoming().visitedAt == request.time;
+
+          allow delete: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && isUnitOwner(towerId, unitId);
+        }
       }
 
       // /towers/{towerId}/tenants/{uid}
@@ -504,6 +622,15 @@ service cloud.firestore {
           && isValidId(noteId)
           && (existing().authorUid == request.auth.uid || isTowerHost(towerId));
       }
+    }
+
+    // /appFeedback/{feedbackId}
+    // Strictly private write-only drop-box visible only in Firebase Console.
+    match /appFeedback/{feedbackId} {
+      allow read, update, delete: if false;
+      allow create: if isSignedIn()
+        && isValidId(feedbackId)
+        && isValidAppFeedback(incoming());
     }
   }
 }

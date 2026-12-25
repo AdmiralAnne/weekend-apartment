@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Hand, Mail, Palette, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Mail, Palette, Stamp, X } from 'lucide-react';
 import { getContrastText, mixHex } from '../lib/palettes';
 import {
+  normalizeShelfDecor,
+  SHELF_DECOR_OPTIONS,
   type AtmosphereMode,
   type HotspotId,
   type RoomPalette,
+  type StampId,
   type StormStrike,
   type Unit,
 } from '../lib/types';
 import { AtmosphereIcon } from './AtmosphereIcon';
-import { getRoomWeatherTint, PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
+import {
+  getRoomWeatherTint,
+  PetSprite,
+  PixelEnvelope,
+  resolveShelfBooks,
+  ShelfBookSprite,
+  ShelfDecorSprite,
+  SkyBackdrop,
+  StampSprite,
+} from './PixelArt';
 import { SpriteSlot } from './SpriteSlot';
 
 interface RoomInteriorViewProps {
@@ -20,9 +32,10 @@ interface RoomInteriorViewProps {
   stormStrike?: StormStrike | null;
   unreadCount: number;
   rentDueCount?: number;
-  newKnockCount: number;
-  knockBusy: boolean;
-  knockWiggle: boolean;
+  totalStampVisits: number;
+  hasUnreadStamps: boolean;
+  stampBusy: boolean;
+  floatingStamp: { key: number; stampId: StampId } | null;
   slideDir: 'up' | 'down' | null;
   canGoUp: boolean;
   canGoDown: boolean;
@@ -30,8 +43,8 @@ interface RoomInteriorViewProps {
   onElevator: (dir: 'up' | 'down') => void;
   onCycleAtmosphere: () => void;
   onOpenEdit: (tab?: 'palette' | 'room') => void;
-  onSelectHotspot: (hotspot: HotspotId) => void;
-  onQuickKnock: () => void;
+  onSelectHotspot: (hotspot: HotspotId, options?: { shelfTab?: 'books' | 'decor' }) => void;
+  onLeaveStamp: () => void;
 }
 
 interface PetParticle {
@@ -41,13 +54,6 @@ interface PetParticle {
   driftX: number;
   delayMs: number;
 }
-
-const BOOK_SPINES = [
-  { color: '#2D5D9B', h: 28, w: 12 },
-  { color: '#C46246', h: 34, w: 11 },
-  { color: '#5A7D5B', h: 26, w: 13 },
-  { color: '#E8A849', h: 32, w: 11 },
-];
 
 function getParticleKind(pet: Unit['pet']): PetParticle['kind'] {
   if (pet === 'monstera' || pet === 'cactus' || pet === 'bonsai') return 'leaf';
@@ -82,9 +88,10 @@ export function RoomInteriorView({
   stormStrike = null,
   unreadCount,
   rentDueCount = 0,
-  newKnockCount,
-  knockBusy,
-  knockWiggle,
+  totalStampVisits,
+  hasUnreadStamps,
+  stampBusy,
+  floatingStamp,
   slideDir,
   canGoUp,
   canGoDown,
@@ -93,7 +100,7 @@ export function RoomInteriorView({
   onCycleAtmosphere,
   onOpenEdit,
   onSelectHotspot,
-  onQuickKnock,
+  onLeaveStamp,
 }: RoomInteriorViewProps) {
   const palette = previewPalette || unit.palette;
   const wallText = getContrastText(palette.wall);
@@ -166,13 +173,10 @@ export function RoomInteriorView({
       : '';
 
   const isCozyGlow = atmosphere === 'NIGHT' || atmosphere === 'DUSK' || atmosphere === 'STORM';
-  const knockerLabel = unit.lastKnockedByName?.trim()
-    ? `${unit.lastKnockedByName.trim()} knocked`
-    : 'Someone knocked';
-  const showKnockAlert = isOwner && newKnockCount > 0;
+  const showStampAlert = isOwner && hasUnreadStamps;
   const showMailAlert = isOwner && unreadCount > 0;
   const showRentAlert = isOwner && rentDueCount > 0;
-  const hasOwnerAlert = showMailAlert || showKnockAlert || showRentAlert;
+  const hasOwnerAlert = showMailAlert || showStampAlert || showRentAlert;
 
   return (
     <div className="relative w-full h-full flex flex-col bg-[#F6F1E3] overflow-hidden">
@@ -280,83 +284,36 @@ export function RoomInteriorView({
           aria-hidden="true"
         />
 
-        {/* Flat-stepped interior ambient lighting pools (no glossy blur gradients) */}
-        <div className="pointer-events-none absolute inset-0 z-[1]" aria-hidden="true">
-          {/* NIGHT: subtle darkened outer wall frame + flat stepped warm amber pool */}
-          {atmosphere === 'NIGHT' && (
-            <>
-              <div className="absolute inset-0 border-x-[18px] border-t-[10px] border-[#151326]/30" />
-              <div
-                className="absolute top-[52px] left-1/2 -translate-x-1/2 w-[310px] h-[300px]"
-                style={{ backgroundColor: palette.lamp, opacity: 0.1 }}
-              />
-              <div
-                className="absolute top-[110px] left-1/2 -translate-x-1/2 w-[230px] h-[210px]"
-                style={{ backgroundColor: palette.lamp, opacity: 0.12 }}
-              />
-              <div className="absolute top-[120px] left-1/2 -translate-x-1/2 w-[274px] h-[6px]" style={{ backgroundColor: palette.lamp, opacity: 0.22 }} />
-            </>
-          )}
-
-          {/* STORM: deep slate outer room shadow + warm amber desk refuge */}
-          {atmosphere === 'STORM' && (
-            <>
-              <div className="absolute inset-0 border-x-[22px] border-t-[12px] border-[#121626]/38" />
-              <div
-                className="absolute bottom-[82px] left-1/2 -translate-x-1/2 w-[300px] h-[190px]"
-                style={{ backgroundColor: palette.lamp, opacity: 0.14 }}
-              />
-              <div
-                className="absolute bottom-[90px] left-1/2 -translate-x-1/2 w-[210px] h-[120px]"
-                style={{ backgroundColor: palette.lamp, opacity: 0.12 }}
-              />
-            </>
-          )}
-
-          {/* RAIN: cool slate frame around window + gentle warm desk-lamp pool */}
-          {atmosphere === 'RAIN' && (
-            <>
-              <div className="absolute inset-x-0 top-0 h-[160px] bg-[#3E4C5E]/10" />
-              <div
-                className="absolute bottom-[84px] left-1/2 -translate-x-1/2 w-[260px] h-[160px]"
-                style={{ backgroundColor: palette.lamp, opacity: 0.12 }}
-              />
-            </>
-          )}
-
-          {/* DUSK: muted peach-amber edge wash across sill and wall */}
-          {atmosphere === 'DUSK' && (
-            <>
-              <div className="absolute inset-x-0 bottom-[82px] h-[140px] bg-[#F2A679]/12" />
-              <div
-                className="absolute top-[30px] left-1/2 -translate-x-1/2 w-[260px] h-[190px]"
-                style={{ backgroundColor: palette.lamp, opacity: 0.09 }}
-              />
-            </>
-          )}
-
-          {/* DAY: crisp pale warm upper wall light rectangle */}
-          {atmosphere === 'DAY' && (
-            <div className="absolute top-[18px] left-1/2 -translate-x-1/2 w-[230px] h-[110px] bg-[#FFF8DC]/10" />
-          )}
-
-          {/* SNOW: subtle pale frost rim */}
-          {atmosphere === 'SNOW' && (
-            <div className="absolute inset-0 border-x-[12px] border-t-[6px] border-[#DCEBF7]/18" />
-          )}
-        </div>
-
         {/* UPPER WALL + WINDOW + DESK (Cohesive Vertical Diorama) */}
         <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-3.5 pt-0">
-          {/* Hanging Ceiling Lamp */}
-          <div className="flex justify-center shrink-0">
-            <div className="flex flex-col items-center">
-              <div className="w-[2px] h-3.5 bg-[#1C1917]" />
-              <SpriteSlot
-                id="desk_lamp"
-                width={64}
-                height={24}
-                fallback={
+          {/* Hanging Ceiling Lamp (31×20 × 2f @ 2× = 62×40, topPad: 0 flush to header; static ON/OFF state) */}
+          <div className="relative flex justify-center shrink-0">
+            {atmosphere !== 'DAY' && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[440px] -z-10"
+              >
+                <div
+                  className="w-full h-full animate-lamp-glow transition-opacity duration-300"
+                  style={{
+                    transformOrigin: '50% 36px',
+                    backgroundImage:
+                      atmosphere === 'NIGHT' || atmosphere === 'STORM'
+                        ? 'radial-gradient(95px 72px at 50% 36px, rgba(255, 228, 154, 0.44) 0%, rgba(253, 205, 71, 0.16) 45%, transparent 100%), radial-gradient(280px 210px at 50% 72px, rgba(253, 205, 71, 0.24) 0%, rgba(251, 152, 14, 0.11) 42%, rgba(251, 152, 14, 0.03) 72%, transparent 100%)'
+                        : 'radial-gradient(95px 72px at 50% 36px, rgba(255, 228, 154, 0.30) 0%, rgba(253, 205, 71, 0.10) 45%, transparent 100%), radial-gradient(280px 210px at 50% 72px, rgba(253, 205, 71, 0.15) 0%, rgba(251, 152, 14, 0.06) 42%, transparent 85%)',
+                  }}
+                />
+              </div>
+            )}
+            <SpriteSlot
+              id="ceiling_lamp"
+              width={62}
+              height={40}
+              frame={atmosphere === 'DAY' ? 0 : 1}
+              alt=""
+              fallback={
+                <div className="flex flex-col items-center">
+                  <div className="w-[2px] h-3.5 bg-[#1C1917]" />
                   <div
                     className="w-16 h-5 border-2 border-[#1C1917]"
                     style={{
@@ -364,82 +321,119 @@ export function RoomInteriorView({
                       boxShadow: isCozyGlow ? `0 3px 0 ${palette.lamp}66` : 'none',
                     }}
                   />
-                }
-              />
-            </div>
+                </div>
+              }
+            />
           </div>
 
-          {/* 1. TOP WALL: Mounted Floating Bookshelf */}
-          <div className="relative flex flex-col items-center mt-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                dismissRoomHint();
-                onSelectHotspot('shelf');
-              }}
-              className="group relative w-[86%] max-w-[320px] flex flex-col items-center focus-ring cursor-pointer"
-              aria-label="Open Bookshelf"
-            >
-              <div className="relative w-full h-[54px] flex items-end justify-between px-3 pb-[4px]">
-                {/* Pixel books / cases proportional to saved items (0–4) */}
-                <div className="flex items-end gap-1.5 min-w-0">
-                  {unit.shelf.length === 0 ? (
-                    <span className="font-pixel text-[9px] opacity-65 mb-1.5 px-1.5 py-0.5 border border-dashed border-current whitespace-nowrap">
-                      {isOwner ? 'EMPTY SHELF · TAP' : 'EMPTY SHELF'}
-                    </span>
-                  ) : (
-                    unit.shelf.slice(0, 4).map((item, idx) => {
-                      const spine = BOOK_SPINES[idx % BOOK_SPINES.length];
-                      return (
-                        <div
-                          key={`${item.title}-${idx}`}
-                          className="relative border-2 border-[#1C1917] flex flex-col justify-between items-center py-0.5 shadow-[1px_1px_0_#1C1917]"
-                          style={{
-                            width: `${spine.w + 10}px`,
-                            height: `${spine.h + 6}px`,
-                            backgroundColor: spine.color,
-                          }}
-                          title={item.title}
-                        >
-                          <span className="w-full h-[2px] bg-[#FFFDF7]/50" />
-                          <span className="w-1.5 h-1.5 bg-[#FFE194] border border-[#1C1917]/50" />
+          {/* 1. TOP WALL: Mounted Floating Bookshelf (144×16 @ 2× = 288×32) */}
+          {(() => {
+            const resolvedBooks = resolveShelfBooks(unit.shelf.slice(0, 4));
+            const placedDecor = normalizeShelfDecor(unit.shelfDecor).filter((id) =>
+              SHELF_DECOR_OPTIONS.some((opt) => opt.id === id)
+            );
+            const bothEmpty = resolvedBooks.length === 0 && placedDecor.length === 0;
+
+            return (
+              <div className="relative flex flex-col items-center mt-2 shrink-0">
+                <div className="relative w-[288px] flex flex-col items-center">
+                  {/* Top surface items row — flush at 0px gap directly onto plank row y=0 */}
+                  <div className="relative w-full h-[54px] flex items-end justify-between px-2 pb-0 pointer-events-none">
+                    {/* Left zone: tinted 4-tone books (up to 4) */}
+                    <div className="flex items-end gap-1.5 min-w-0">
+                      {resolvedBooks.map((b, idx) => (
+                        <ShelfBookSprite
+                          key={`${b.item.title}-${idx}`}
+                          bookSpriteId={b.bookSpriteId}
+                          swatch={b.swatch}
+                          title={b.item.title}
+                        />
+                      ))}
+                      {!bothEmpty && resolvedBooks.length === 0 && isOwner && (
+                        <span className="font-pixel text-[8px] opacity-55 mb-2 px-1.5 py-0.5 border border-dashed border-current whitespace-nowrap">
+                          + BOOKS
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Right zone: pre-colored decor sprites (up to 2) */}
+                    <div className="flex items-end gap-2 shrink-0">
+                      {placedDecor.map((decorId) => (
+                        <ShelfDecorSprite key={decorId} decorId={decorId} />
+                      ))}
+                      {!bothEmpty && placedDecor.length === 0 && isOwner && (
+                        <span className="font-pixel text-[8px] opacity-55 mb-2 px-1.5 py-0.5 border border-dashed border-current whitespace-nowrap">
+                          + DECOR
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Centered empty-shelf cue when both zones are empty */}
+                    {bothEmpty && (
+                      <div className="absolute inset-0 flex items-end justify-center pb-2">
+                        <span className="font-pixel text-[9px] opacity-65 px-1.5 py-0.5 border border-dashed border-current whitespace-nowrap">
+                          {isOwner ? 'EMPTY SHELF · TAP' : 'EMPTY SHELF'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Wooden plank + brackets (custom 144×16 @ 2× = 288×32, top row y=0 flush under items) */}
+                  <div className="relative w-full pointer-events-none">
+                    <SpriteSlot
+                      id="bookshelf_frame"
+                      width={288}
+                      height={32}
+                      alt=""
+                      fallback={
+                        <div className="w-full">
+                          <div className="w-full h-3 bg-[#8A6548] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917]" />
+                          <div className="w-[82%] mx-auto flex justify-between px-2">
+                            <div className="w-2.5 h-2.5 bg-[#5E4034] border-x-2 border-b-2 border-[#1C1917]" />
+                            <div className="w-2.5 h-2.5 bg-[#5E4034] border-x-2 border-b-2 border-[#1C1917]" />
+                          </div>
                         </div>
-                      );
-                    })
+                      }
+                    />
+                  </div>
+
+                  {/* Tap targets: split left (Books) / right (Decor) for owners; single read-only target for visitors */}
+                  {isOwner ? (
+                    <div className="absolute inset-0 z-10 flex">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          dismissRoomHint();
+                          onSelectHotspot('shelf', { shelfTab: 'books' });
+                        }}
+                        aria-label="Edit bookshelf books"
+                        className="flex-1 h-full bg-transparent border-0 p-0 cursor-pointer focus-ring"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          dismissRoomHint();
+                          onSelectHotspot('shelf', { shelfTab: 'decor' });
+                        }}
+                        aria-label="Edit shelf decor"
+                        className="flex-1 h-full bg-transparent border-0 p-0 cursor-pointer focus-ring"
+                      />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dismissRoomHint();
+                        onSelectHotspot('shelf');
+                      }}
+                      aria-label="Open Bookshelf"
+                      className="absolute inset-0 z-10 w-full h-full bg-transparent border-0 p-0 cursor-pointer focus-ring"
+                    />
                   )}
                 </div>
-
-                {/* Small decorative framed mini print / bookend on right side of shelf */}
-                <div className="flex items-end gap-1.5 shrink-0">
-                  <div
-                    className="w-5 h-7 border-2 border-[#1C1917] flex items-center justify-center"
-                    style={{ backgroundColor: palette.accent }}
-                    aria-hidden="true"
-                  >
-                    <span className="w-2 h-2 bg-[#FFE194]" />
-                  </div>
-                  <span className="font-pixel text-[8px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-1.5 py-0.5 shadow-[1px_1px_0_#1C1917] mb-0.5">
-                    {unit.shelf.length}/4
-                  </span>
-                </div>
               </div>
-
-              {/* Shelf wooden plank + brackets (optional custom PNG overlay) */}
-              <div className="relative w-full h-3 bg-[#8A6548] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917] group-active:translate-y-[1px] overflow-hidden">
-                <SpriteSlot
-                  id="bookshelf_frame"
-                  width={320}
-                  height={12}
-                  className="absolute inset-0 w-full h-full object-cover"
-                  fallback={null}
-                />
-              </div>
-              <div className="w-[82%] flex justify-between px-2 pointer-events-none">
-                <div className="w-2.5 h-2.5 bg-[#5E4034] border-x-2 border-b-2 border-[#1C1917]" />
-                <div className="w-2.5 h-2.5 bg-[#5E4034] border-x-2 border-b-2 border-[#1C1917]" />
-              </div>
-            </button>
-          </div>
+            );
+          })()}
 
           {/* 2. MID-BACK + 3. CENTER HERO: Wide Framed Window Behind Overlapping PC Desk */}
           <div className="relative flex-1 min-h-[210px] [@media(max-height:660px)]:min-h-[168px] flex flex-col justify-end my-1">
@@ -738,9 +732,7 @@ export function RoomInteriorView({
 
         {/* 4. FLOOR + DEDICATED MAIL & DOOR BAR */}
         <div
-          className={`relative z-20 px-3 pt-3 pb-3 border-t-2 border-[#1C1917] shrink-0 ${
-            knockWiggle ? 'animate-knock' : ''
-          }`}
+          className="relative z-20 px-3 pt-3 pb-3 border-t-2 border-[#1C1917] shrink-0"
           style={{
             backgroundColor: palette.floor,
             backgroundImage: `repeating-linear-gradient(90deg, transparent 0 38px, ${floorDark}44 38px 40px)`,
@@ -765,23 +757,25 @@ export function RoomInteriorView({
                   <span className="font-pixel text-[10px] text-[#1C1917]">
                     {showMailAlert ? `${unreadCount} NEW MAIL` : 'MAIL SLOT'}
                   </span>
+                  {showStampAlert && (
+                    <span
+                      className="w-2.5 h-2.5 bg-[#D9534F] border border-[#1C1917] shrink-0"
+                      title="New door stamp"
+                      aria-label="New door stamp"
+                    />
+                  )}
                   {showRentAlert && (
                     <span className="font-pixel text-[8px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1.5 py-0.5 whitespace-nowrap">
                       RENT DUE
-                    </span>
-                  )}
-                  {showKnockAlert && (
-                    <span className="font-pixel text-[8px] bg-[#E8A849] text-[#1C1917] border border-[#1C1917] px-1.5 py-0.5 whitespace-nowrap">
-                      {newKnockCount} NEW KNOCK{newKnockCount > 1 ? 'S' : ''}
                     </span>
                   )}
                 </div>
                 <p className="text-[12px] text-[#4E4944] truncate mt-0.5">
                   {showRentAlert
                     ? `${rentDueCount} rent slip${rentDueCount > 1 ? 's' : ''} waiting for 1 rec`
-                    : showKnockAlert
-                    ? `👋 ${knockerLabel} · ${unit.knocks} total`
-                    : `${unit.knocks} knock${unit.knocks === 1 ? '' : 's'} · Private inbox`}
+                    : totalStampVisits > 0
+                    ? `${totalStampVisits} ${totalStampVisits === 1 ? 'visit' : 'visits'} · Private inbox`
+                    : 'No stamps yet · Private inbox'}
                 </p>
               </div>
               <span
@@ -794,19 +788,30 @@ export function RoomInteriorView({
             </button>
           ) : (
             <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={knockBusy}
-                onClick={onQuickKnock}
-                className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[11px] min-h-[50px] px-3 flex items-center justify-center gap-1.5"
-              >
-                <SpriteSlot id="icon_knock" width={16} height={16} fallback={<Hand className="w-4 h-4 shrink-0" />} />
-                <span>{knockBusy ? 'KNOCK...' : `KNOCK (${unit.knocks})`}</span>
-              </button>
+              <div className="relative">
+                {floatingStamp && (
+                  <div
+                    key={floatingStamp.key}
+                    className="pointer-events-none absolute left-1/2 -top-2 z-30 animate-stamp-float"
+                    aria-hidden="true"
+                  >
+                    <StampSprite stampId={floatingStamp.stampId} />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={stampBusy}
+                  onClick={onLeaveStamp}
+                  className="zine-btn w-full bg-[#E8A849] text-[#1C1917] font-pixel text-[9.5px] min-[380px]:text-[10.5px] min-h-[50px] px-2 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <Stamp className="w-4 h-4 shrink-0" />
+                  <span>{stampBusy ? 'STAMPING...' : 'LEAVE STAMP'}</span>
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => onSelectHotspot('door')}
-                className="zine-btn bg-[#2D5D9B] text-[#FFFDF7] font-pixel text-[11px] min-h-[50px] px-3 flex items-center justify-center gap-1.5"
+                className="zine-btn w-full bg-[#2D5D9B] text-[#FFFDF7] font-pixel text-[9.5px] min-[380px]:text-[10.5px] min-h-[50px] px-2 flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <SpriteSlot id="icon_mail" width={16} height={16} fallback={<Mail className="w-4 h-4 shrink-0" />} />
                 <span>SLIP NOTE</span>

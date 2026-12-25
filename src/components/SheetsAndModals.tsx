@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
-import { X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt } from 'lucide-react';
+import { X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt, Stamp } from 'lucide-react';
 import { sanitizeDisplayName } from '../lib/towerService';
 import {
+  filterActiveStamps,
   formatMessageTimestamp,
+  getStampResidentLine,
+  MAX_SHELF_DECOR,
+  normalizePetType,
+  normalizeShelfDecor,
   NOTE_PROMPTS,
   PET_OPTIONS,
+  SHELF_DECOR_OPTIONS,
+  STAMP_META,
   STATUS_PRESETS,
   type AtmosphereMode,
   type GameItem,
@@ -14,9 +21,18 @@ import {
   type RentCategory,
   type ShelfItem,
   type ShelfKind,
+  type StampId,
   type Unit,
+  type UnitStamp,
 } from '../lib/types';
-import { PetSprite, PixelEnvelope, PixelStar, SkyBackdrop } from './PixelArt';
+import {
+  PetSprite,
+  PixelEnvelope,
+  PixelStar,
+  ShelfDecorSprite,
+  SkyBackdrop,
+  StampSprite,
+} from './PixelArt';
 
 export const WAITLIST_PROMPT = 'NO VACANCIES · WAITLIST';
 
@@ -478,8 +494,14 @@ export function HotspotModal({
   atmosphere,
   inboxNotes,
   sentNotes,
-  knockBusy,
-  onKnock,
+  stamps = [],
+  initialMailTab = 'inbox',
+  hasUnreadStamps = false,
+  onMarkStampsSeen,
+  onDeleteStamp,
+  stampBusy,
+  lastLeftStampId = null,
+  onLeaveStamp,
   onSlipNote,
   onPayRent,
   onMarkRead,
@@ -487,6 +509,8 @@ export function HotspotModal({
   onVisitSender,
   onSaveGames,
   onSaveShelf,
+  onSaveShelfDecor,
+  initialShelfTab = 'books',
   onSaveStatus,
   onSavePet,
   onClose,
@@ -498,8 +522,14 @@ export function HotspotModal({
   atmosphere: AtmosphereMode;
   inboxNotes: PrivateNote[];
   sentNotes: PrivateNote[];
-  knockBusy: boolean;
-  onKnock: () => Promise<void>;
+  stamps?: UnitStamp[];
+  initialMailTab?: 'inbox' | 'stamps' | 'sent';
+  hasUnreadStamps?: boolean;
+  onMarkStampsSeen?: () => void;
+  onDeleteStamp?: (visitorUid: string) => Promise<void>;
+  stampBusy: boolean;
+  lastLeftStampId?: StampId | null;
+  onLeaveStamp: () => Promise<void>;
   onSlipNote: (prompt: string, body: string) => Promise<boolean>;
   onPayRent?: (noteId: string, category: RentCategory, answer: string) => Promise<void>;
   onMarkRead: (note: PrivateNote) => Promise<void>;
@@ -507,11 +537,13 @@ export function HotspotModal({
   onVisitSender?: (unit: Unit) => void;
   onSaveGames: (games: GameItem[]) => Promise<void>;
   onSaveShelf: (shelf: ShelfItem[]) => Promise<void>;
+  onSaveShelfDecor?: (decor: string[]) => Promise<void>;
+  initialShelfTab?: 'books' | 'decor';
   onSaveStatus: (status: string) => Promise<void>;
   onSavePet: (pet: PetType) => Promise<void>;
   onClose: () => void;
 }) {
-  const [mailTab, setMailTab] = useState<'inbox' | 'sent'>('inbox');
+  const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>(initialMailTab);
   const [promptIdx, setPromptIdx] = useState(() =>
     Math.floor(Math.random() * NOTE_PROMPTS.length)
   );
@@ -537,6 +569,8 @@ export function HotspotModal({
   const [gamePlaying, setGamePlaying] = useState(false);
 
   // Shelf draft
+  const [shelfTab, setShelfTab] = useState<'books' | 'decor'>(initialShelfTab);
+  const [decorBusy, setDecorBusy] = useState(false);
   const [shelfTitle, setShelfTitle] = useState('');
   const [shelfKind, setShelfKind] = useState<ShelfKind>('BOOK');
   const [shelfRating, setShelfRating] = useState(4);
@@ -548,6 +582,8 @@ export function HotspotModal({
     setEditingIndex(null);
     setCrudError(null);
     setCrudBusy(false);
+    setDecorBusy(false);
+    setShelfTab(initialShelfTab);
     setGameTitle('');
     setGameNote('');
     setGamePlaying(false);
@@ -556,7 +592,7 @@ export function HotspotModal({
     setShelfRating(4);
     setStatusInput(unit.status);
     setNoteError(null);
-  }, [hotspot, unit.unitId]);
+  }, [hotspot, unit.unitId, initialShelfTab]);
 
   useEffect(() => {
     setStatusInput(unit.status);
@@ -719,6 +755,28 @@ export function HotspotModal({
     }
   }
 
+  async function saveDecorSelection(nextDecor: string[]) {
+    if (!onSaveShelfDecor) return;
+    setCrudError(null);
+    setDecorBusy(true);
+    try {
+      await onSaveShelfDecor(nextDecor);
+    } catch (err) {
+      setCrudError(err instanceof Error ? err.message : 'Could not update shelf decor.');
+    } finally {
+      setDecorBusy(false);
+    }
+  }
+
+  async function toggleDecor(decorId: string) {
+    const current = normalizeShelfDecor(unit.shelfDecor);
+    if (current.includes(decorId)) {
+      await saveDecorSelection(current.filter((id) => id !== decorId));
+    } else if (current.length < MAX_SHELF_DECOR) {
+      await saveDecorSelection([...current, decorId]);
+    }
+  }
+
   /* ----- Windowsill CRUD ----- */
   async function saveStatus(nextStatus: string) {
     setCrudError(null);
@@ -775,7 +833,8 @@ export function HotspotModal({
     door: isOwner ? 'MAIL SLOT' : 'FRONT DOOR',
   };
 
-  const petLabel = PET_OPTIONS.find((p) => p.id === unit.pet)?.label || 'None';
+  const currentPet = normalizePetType(unit.pet);
+  const petLabel = PET_OPTIONS.find((p) => p.id === currentPet)?.label || 'None';
   const critters = PET_OPTIONS.filter((p) => p.group === 'critter');
   const buddies = PET_OPTIONS.filter((p) => p.group === 'buddy');
   const noneOpt = PET_OPTIONS.find((p) => p.group === 'none');
@@ -867,7 +926,7 @@ export function HotspotModal({
                     placeholder="Short 1-line note (optional)"
                     className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[14px] min-h-[42px]"
                   />
-                  <label className="inline-flex items-center gap-2 text-[14px] cursor-pointer select-none min-h-[34px]">
+                  <label className="inline-flex items-center gap-2 text-[14px] cursor-pointer select-none min-h-[36px]">
                     <input
                       type="checkbox"
                       checked={gamePlaying}
@@ -975,156 +1034,288 @@ export function HotspotModal({
             </div>
           )}
 
-          {hotspot === 'shelf' && (
-            <div className="flex flex-col gap-3">
-              {/* Count + Add bar */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-pixel text-[10px] text-[#5C554F] tabular-nums">
-                  {unit.shelf.length >= 4 && isOwner
-                    ? '4 / 4 full — remove one to add'
-                    : `${unit.shelf.length} / 4 PICKS`}
-                </span>
-                {isOwner && editingIndex === null && unit.shelf.length < 4 && (
-                  <button
-                    type="button"
-                    disabled={crudBusy}
-                    onClick={startAddShelf}
-                    className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-2.5 min-h-[38px] inline-flex items-center gap-1 shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> ADD PICK
-                  </button>
-                )}
-              </div>
+          {hotspot === 'shelf' && (() => {
+            const currentDecor = normalizeShelfDecor(unit.shelfDecor);
+            const placedDecorOptions = currentDecor
+              .map((id) => SHELF_DECOR_OPTIONS.find((opt) => opt.id === id))
+              .filter((opt): opt is (typeof SHELF_DECOR_OPTIONS)[number] => Boolean(opt));
+            const atDecorLimit = currentDecor.length >= MAX_SHELF_DECOR;
 
-              {/* Inline Add / Edit Form anchored at top */}
-              {isOwner && editingIndex !== null && (
-                <form
-                  onSubmit={submitShelf}
-                  className="bg-[#EFE7D4] zine-card-sm p-3 flex flex-col gap-2.5"
-                >
-                  <p className="font-pixel text-[9px] text-[#5C554F]">
-                    {editingIndex === 'new' ? 'NEW PICK' : 'EDIT PICK'}
-                  </p>
-                  <input
-                    type="text"
-                    maxLength={40}
-                    autoFocus
-                    value={shelfTitle}
-                    onChange={(e) => {
-                      setShelfTitle(e.target.value);
-                      setCrudError(null);
-                    }}
-                    placeholder="Title"
-                    className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[15px] min-h-[42px]"
-                  />
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {SHELF_KINDS.map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => {
-                          setShelfKind(k);
-                        }}
-                        className={`font-pixel text-[9px] min-h-[36px] border-2 border-[#1C1917] ${
-                          shelfKind === k ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]'
-                        }`}
-                      >
-                        {k}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 bg-[#FFFDF7] border-2 border-[#1C1917] px-2.5 py-1.5">
-                    <span className="font-pixel text-[9px] text-[#5C554F]">RATING</span>
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          aria-label={`Rate ${n} out of 5`}
-                          onClick={() => {
-                            setShelfRating(n);
-                          }}
-                          className="p-1 min-w-[36px] min-h-[36px] flex items-center justify-center"
-                        >
-                          <PixelStar filled={n <= shelfRating} size={20} />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
+            return (
+              <div className="flex flex-col gap-3">
+                {/* 2-tab bar for owners (Books / Decor) */}
+                {isOwner && (
+                  <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="Bookshelf sections">
                     <button
                       type="button"
-                      disabled={crudBusy}
-                      onClick={cancelInlineEdit}
-                      className="zine-btn-sm bg-[#F6F1E3] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                      role="tab"
+                      aria-selected={shelfTab === 'books'}
+                      onClick={() => {
+                        setShelfTab('books');
+                        setCrudError(null);
+                      }}
+                      className={`font-pixel text-[9px] min-h-[36px] border-2 border-[#1C1917] whitespace-nowrap cursor-pointer ${
+                        shelfTab === 'books' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4] text-[#5C554F]'
+                      }`}
                     >
-                      CANCEL
+                      BOOKS ({unit.shelf.length}/4)
                     </button>
                     <button
-                      type="submit"
-                      disabled={crudBusy}
-                      className="zine-btn-sm bg-[#5A7D5B] text-[#FFFDF7] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                      type="button"
+                      role="tab"
+                      aria-selected={shelfTab === 'decor'}
+                      onClick={() => {
+                        setShelfTab('decor');
+                        setEditingIndex(null);
+                        setCrudError(null);
+                      }}
+                      className={`font-pixel text-[9px] min-h-[36px] border-2 border-[#1C1917] whitespace-nowrap cursor-pointer ${
+                        shelfTab === 'decor' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4] text-[#5C554F]'
+                      }`}
                     >
-                      {crudBusy ? 'SAVING...' : 'SAVE'}
+                      DECOR ({currentDecor.length}/{MAX_SHELF_DECOR})
                     </button>
                   </div>
-                </form>
-              )}
+                )}
 
-              {unit.shelf.length === 0 ? (
-                editingIndex === null && (
-                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
-                    <p className="text-[15px] text-[#4E4944]">
-                      {isOwner ? 'The bookshelf is empty.' : 'No books, films, or shows shelved yet.'}
-                    </p>
-                  </div>
-                )
-              ) : (
-                unit.shelf.map((s, idx) => (
-                  <div
-                    key={`${s.title}-${idx}`}
-                    className={`zine-card-sm p-3 ${editingIndex === idx ? 'bg-[#FAF0CA]' : 'bg-[#FFFDF7]'}`}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <p className="font-bold text-[16px] leading-snug break-words flex-1">{s.title}</p>
-                      <span className="font-pixel text-[9px] text-[#4E4944] bg-[#EFE7D4] border border-[#1C1917] px-1.5 py-0.5 shrink-0">
-                        {s.kind}
-                      </span>
-                    </div>
+                {(!isOwner || shelfTab === 'books') && (
+                  <>
+                    {/* Count + Add bar */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1" aria-label={`${s.rating} out of 5 stars`}>
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <PixelStar key={n} filled={n <= s.rating} size={17} />
-                        ))}
-                      </div>
-                      {isOwner && (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={crudBusy}
-                            aria-label={`Edit ${s.title}`}
-                            onClick={() => startEditShelf(idx)}
-                            className="zine-btn-sm bg-[#EFE7D4] min-w-[36px] min-h-[36px] flex items-center justify-center"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={crudBusy}
-                            aria-label={`Delete ${s.title}`}
-                            onClick={() => deleteShelf(idx)}
-                            className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[36px] min-h-[36px] flex items-center justify-center"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
+                      <span className="font-pixel text-[10px] text-[#5C554F] tabular-nums">
+                        {unit.shelf.length >= 4 && isOwner
+                          ? '4 / 4 full — remove one to add'
+                          : `${unit.shelf.length} / 4 PICKS`}
+                      </span>
+                      {isOwner && editingIndex === null && unit.shelf.length < 4 && (
+                        <button
+                          type="button"
+                          disabled={crudBusy}
+                          onClick={startAddShelf}
+                          className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-2.5 min-h-[38px] inline-flex items-center gap-1 shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> ADD PICK
+                        </button>
                       )}
                     </div>
+
+                    {/* Inline Add / Edit Form anchored at top */}
+                    {isOwner && editingIndex !== null && (
+                      <form
+                        onSubmit={submitShelf}
+                        className="bg-[#EFE7D4] zine-card-sm p-3 flex flex-col gap-2.5"
+                      >
+                        <p className="font-pixel text-[9px] text-[#5C554F]">
+                          {editingIndex === 'new' ? 'NEW PICK' : 'EDIT PICK'}
+                        </p>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          autoFocus
+                          value={shelfTitle}
+                          onChange={(e) => {
+                            setShelfTitle(e.target.value);
+                            setCrudError(null);
+                          }}
+                          placeholder="Title"
+                          className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[15px] min-h-[42px]"
+                        />
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {SHELF_KINDS.map((k) => (
+                            <button
+                              key={k}
+                              type="button"
+                              onClick={() => {
+                                setShelfKind(k);
+                              }}
+                              className={`font-pixel text-[9px] min-h-[36px] border-2 border-[#1C1917] ${
+                                shelfKind === k ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]'
+                              }`}
+                            >
+                              {k}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 bg-[#FFFDF7] border-2 border-[#1C1917] px-2.5 py-1.5">
+                          <span className="font-pixel text-[9px] text-[#5C554F]">RATING</span>
+                          <div className="flex items-center gap-1">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <button
+                                key={n}
+                                type="button"
+                                aria-label={`Rate ${n} out of 5`}
+                                onClick={() => {
+                                  setShelfRating(n);
+                                }}
+                                className="p-1 min-w-[36px] min-h-[36px] flex items-center justify-center"
+                              >
+                                <PixelStar filled={n <= shelfRating} size={20} />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={crudBusy}
+                            onClick={cancelInlineEdit}
+                            className="zine-btn-sm bg-[#F6F1E3] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                          >
+                            CANCEL
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={crudBusy}
+                            className="zine-btn-sm bg-[#5A7D5B] text-[#FFFDF7] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+                          >
+                            {crudBusy ? 'SAVING...' : 'SAVE'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {unit.shelf.length === 0 ? (
+                      editingIndex === null && (
+                        <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
+                          <p className="text-[15px] text-[#4E4944]">
+                            {isOwner ? 'The bookshelf is empty.' : 'No books, films, or shows shelved yet.'}
+                          </p>
+                        </div>
+                      )
+                    ) : (
+                      unit.shelf.map((s, idx) => (
+                        <div
+                          key={`${s.title}-${idx}`}
+                          className={`zine-card-sm p-3 ${editingIndex === idx ? 'bg-[#FAF0CA]' : 'bg-[#FFFDF7]'}`}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-1.5">
+                            <p className="font-bold text-[16px] leading-snug break-words flex-1">{s.title}</p>
+                            <span className="font-pixel text-[9px] text-[#4E4944] bg-[#EFE7D4] border border-[#1C1917] px-1.5 py-0.5 shrink-0">
+                              {s.kind}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1" aria-label={`${s.rating} out of 5 stars`}>
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <PixelStar key={n} filled={n <= s.rating} size={17} />
+                              ))}
+                            </div>
+                            {isOwner && (
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={crudBusy}
+                                  aria-label={`Edit ${s.title}`}
+                                  onClick={() => startEditShelf(idx)}
+                                  className="zine-btn-sm bg-[#EFE7D4] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={crudBusy}
+                                  aria-label={`Delete ${s.title}`}
+                                  onClick={() => deleteShelf(idx)}
+                                  className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+
+                    {/* Visitor read-only view of placed decor sprites */}
+                    {!isOwner && placedDecorOptions.length > 0 && (
+                      <div className="pt-2 border-t border-[#1C1917]/20 flex flex-col gap-2">
+                        <span className="font-pixel text-[9px] text-[#5C554F]">ON THE SHELF</span>
+                        <div className="flex items-end gap-3 bg-[#EFE7D4] border-2 border-[#1C1917] p-3">
+                          {placedDecorOptions.map((opt) => (
+                            <div key={opt.id} className="flex flex-col items-center gap-1">
+                              <ShelfDecorSprite decorId={opt.id} />
+                              <span className="font-pixel text-[8px] text-[#4E4944]">{opt.label}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {isOwner && shelfTab === 'decor' && (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-pixel text-[10px] text-[#5C554F] tabular-nums">
+                        Selected ({currentDecor.length}/{MAX_SHELF_DECOR})
+                      </span>
+                      {currentDecor.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={decorBusy}
+                          onClick={() => saveDecorSelection([])}
+                          className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] font-pixel text-[9px] px-2.5 min-h-[36px] shrink-0"
+                        >
+                          CLEAR
+                        </button>
+                      )}
+                    </div>
+
+                    {atDecorLimit && (
+                      <p className="text-[12px] text-[#5C554F] bg-[#EFE7D4] border border-[#1C1917]/30 px-2.5 py-1.5 leading-snug">
+                        Remove one to swap
+                      </p>
+                    )}
+
+                    {SHELF_DECOR_OPTIONS.length === 0 ? (
+                      <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
+                        <p className="text-[14px] text-[#4E4944]">More shelf items coming soon</p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {SHELF_DECOR_OPTIONS.map((opt) => {
+                          const selected = currentDecor.includes(opt.id);
+                          const disabled = decorBusy || (!selected && atDecorLimit);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => toggleDecor(opt.id)}
+                              aria-pressed={selected}
+                              className={`relative min-h-[68px] p-2 border-2 border-[#1C1917] flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                                selected
+                                  ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]'
+                                  : disabled
+                                  ? 'bg-[#EFE7D4]/60 opacity-55 cursor-not-allowed'
+                                  : 'bg-[#FFFDF7] hover:bg-[#FAF0CA] cursor-pointer'
+                              }`}
+                            >
+                              {selected && (
+                                <span
+                                  className="absolute top-1 right-1 w-4 h-4 bg-[#1C1917] text-[#FFE194] flex items-center justify-center"
+                                  aria-hidden="true"
+                                >
+                                  <Check className="w-3 h-3" />
+                                </span>
+                              )}
+                              <div className="h-[44px] flex items-end justify-center">
+                                <ShelfDecorSprite decorId={opt.id} />
+                              </div>
+                              <span className="font-pixel text-[8px] text-[#1C1917] text-center leading-tight">
+                                {opt.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                ))
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
 
           {hotspot === 'window' && (
             <div className="flex flex-col gap-3.5">
@@ -1197,10 +1388,10 @@ export function HotspotModal({
                   {/* 14 Corner Companion picker grouped cleanly */}
                   <div className="bg-[#FFFDF7] zine-card-sm p-3 flex flex-col gap-3">
                     <div>
-                      <p className="font-pixel text-[9px] text-[#5C554F] mb-1.5">CRITTERS (9)</p>
+                      <p className="font-pixel text-[9px] text-[#5C554F] mb-1.5">CRITTERS (10)</p>
                       <div className="grid grid-cols-3 gap-1.5">
                         {critters.map((opt) => {
-                          const active = unit.pet === opt.id;
+                          const active = currentPet === opt.id;
                           return (
                             <button
                               key={opt.id}
@@ -1225,7 +1416,7 @@ export function HotspotModal({
                       <p className="font-pixel text-[9px] text-[#5C554F] mb-1.5">DESK BUDDIES (5)</p>
                       <div className="grid grid-cols-3 gap-1.5">
                         {buddies.map((opt) => {
-                          const active = unit.pet === opt.id;
+                          const active = currentPet === opt.id;
                           return (
                             <button
                               key={opt.id}
@@ -1249,7 +1440,7 @@ export function HotspotModal({
                             disabled={crudBusy}
                             onClick={() => savePet(noneOpt.id)}
                             className={`border-2 border-[#1C1917] p-1.5 flex flex-col items-center justify-center gap-1 min-h-[64px] ${
-                              unit.pet === 'none'
+                              currentPet === 'none'
                                 ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]'
                                 : 'bg-[#EFE7D4]'
                             }`}
@@ -1288,19 +1479,27 @@ export function HotspotModal({
 
           {hotspot === 'door' && !isOwner && (
             <div className="flex flex-col gap-4">
-              {/* Knock card */}
+              {/* Door stamp card */}
               <div className="bg-[#FFFDF7] zine-card-sm p-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-pixel text-[10px] text-[#6B625A]">VISITOR KNOCKS</p>
-                  <p className="text-[22px] font-pixel mt-0.5 tabular-nums">{unit.knocks}</p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <StampSprite stampId={lastLeftStampId || 'stamp_1'} />
+                  <div className="min-w-0">
+                    <p className="font-pixel text-[10px] text-[#6B625A]">DOOR STAMP</p>
+                    <p className="text-[12px] text-[#3E3934] leading-snug mt-0.5">
+                      {lastLeftStampId
+                        ? `Left ${STAMP_META[lastLeftStampId].label}`
+                        : 'Leave a vintage stamp on their door.'}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  disabled={knockBusy}
-                  onClick={onKnock}
-                  className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[12px] px-4 min-h-[48px] shrink-0"
+                  disabled={stampBusy}
+                  onClick={onLeaveStamp}
+                  className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-3 min-h-[48px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5"
                 >
-                  {knockBusy ? 'KNOCK...' : 'KNOCK'}
+                  <Stamp className="w-4 h-4 shrink-0" />
+                  <span>{stampBusy ? 'STAMPING...' : 'LEAVE STAMP'}</span>
                 </button>
               </div>
 
@@ -1367,35 +1566,55 @@ export function HotspotModal({
 
           {hotspot === 'door' && isOwner && (
             <div className="flex flex-col gap-3">
-              {/* Inbox / Sent segmented tabs */}
-              <div className="grid grid-cols-2 gap-2">
+              {/* Inbox / Stamps / Sent segmented tabs */}
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     setMailTab('inbox');
                   }}
-                  className={`zine-btn-sm font-pixel text-[10px] min-h-[44px] px-2 ${
+                  className={`zine-btn-sm font-pixel text-[8.5px] min-[380px]:text-[9.5px] min-h-[36px] px-1 whitespace-nowrap flex items-center justify-center gap-1 ${
                     mailTab === 'inbox' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                   }`}
                 >
-                  INBOX ({unreadCount > 0 ? `${unreadCount} NEW` : myRoomInbox.length})
+                  {unreadCount > 0 && (
+                    <span className="w-2 h-2 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
+                  )}
+                  <span>INBOX {myRoomInbox.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMailTab('stamps');
+                    onMarkStampsSeen?.();
+                  }}
+                  className={`zine-btn-sm font-pixel text-[8.5px] min-[380px]:text-[9.5px] min-h-[36px] px-1 whitespace-nowrap flex items-center justify-center gap-1 ${
+                    mailTab === 'stamps' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
+                  }`}
+                >
+                  {hasUnreadStamps && (
+                    <span className="w-2 h-2 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
+                  )}
+                  <span>STAMPS {stamps.length}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setMailTab('sent');
                   }}
-                  className={`zine-btn-sm font-pixel text-[10px] min-h-[44px] px-2 ${
+                  className={`zine-btn-sm font-pixel text-[8.5px] min-[380px]:text-[9.5px] min-h-[36px] px-1 whitespace-nowrap flex items-center justify-center gap-1 ${
                     mailTab === 'sent' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                   }`}
                 >
-                  SENT ({sentNotes.length})
+                  <span>SENT {sentNotes.length}</span>
                 </button>
               </div>
 
-              <p className="text-[13px] text-[#5C554F]">
-                Private mail is visible only to you and the sender.
-              </p>
+              {mailTab !== 'stamps' && (
+                <p className="text-[13px] text-[#5C554F]">
+                  Private mail is visible only to you and the sender.
+                </p>
+              )}
 
               {mailTab === 'inbox' && (
                 myRoomInbox.length === 0 ? (
@@ -1608,6 +1827,105 @@ export function HotspotModal({
                   </div>
                 )
               )}
+
+              {mailTab === 'stamps' && (() => {
+                const visibleStamps = filterActiveStamps(stamps, unit.claimedAt);
+                const totalVisits = visibleStamps.reduce((sum, s) => sum + s.visits, 0);
+                return (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="bg-[#EFE7D4] border-2 border-[#1C1917] px-3 py-2">
+                      <p className="font-pixel text-[9.5px] text-[#1C1917]">
+                        {totalVisits} {totalVisits === 1 ? 'visit' : 'visits'} · {visibleStamps.length}{' '}
+                        {visibleStamps.length === 1 ? 'neighbor' : 'neighbors'}
+                      </p>
+                      <p className="text-[11.5px] text-[#5C554F] mt-0.5">
+                        One card per neighbor — updates on repeat drop-ins.
+                      </p>
+                    </div>
+
+                    {visibleStamps.length === 0 ? (
+                      <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[14px] text-[#4E4944]">
+                        No stamps yet. Wait for a nosy neighbor.
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-2.5">
+                        {visibleStamps.map((stamp) => {
+                          let visitorUnit: Unit | null = null;
+                          if (units && onVisitSender) {
+                            const byUid = units.find(
+                              (u) => u.occupied && u.ownerUid === stamp.byUid
+                            );
+                            if (byUid) {
+                              visitorUnit = byUid;
+                            } else if (stamp.byName.trim()) {
+                              const targetName = stamp.byName.trim().toLowerCase();
+                              visitorUnit =
+                                units.find(
+                                  (u) => u.occupied && u.ownerName.trim().toLowerCase() === targetName
+                                ) || null;
+                            }
+                            if (visitorUnit && visitorUnit.unitId === unit.unitId) {
+                              visitorUnit = null;
+                            }
+                          }
+
+                          return (
+                            <div
+                              key={stamp.byUid}
+                              className="bg-[#FFFDF7] zine-card-sm p-2.5 flex items-start gap-2.5"
+                            >
+                              <StampSprite stampId={stamp.stampId} />
+                              <div className="min-w-0 flex-1 flex flex-col gap-1">
+                                <div className="flex items-start justify-between gap-1.5 flex-wrap">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="font-bold text-[13px] truncate">
+                                      {stamp.byName}
+                                    </span>
+                                    {stamp.visits > 1 && (
+                                      <span className="font-pixel text-[8px] bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 shrink-0 whitespace-nowrap tabular-nums">
+                                        ×{stamp.visits}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[10px] text-[#5C554F] shrink-0 whitespace-nowrap pt-0.5">
+                                    {formatMessageTimestamp(stamp.visitedAt)}
+                                  </span>
+                                </div>
+
+                                <p className="text-[12.5px] leading-snug text-[#3E3934] break-words">
+                                  {getStampResidentLine(stamp.byName, stamp.byUid, stamp.visits)}
+                                </p>
+
+                                <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-[#1C1917]/15">
+                                  {visitorUnit && onVisitSender && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onVisitSender(visitorUnit!)}
+                                      className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[8.5px] px-2 min-h-[34px] whitespace-nowrap inline-flex items-center"
+                                    >
+                                      VISIT {visitorUnit.unitId} →
+                                    </button>
+                                  )}
+                                  {onDeleteStamp && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onDeleteStamp(stamp.byUid)}
+                                      aria-label={`Delete stamp from ${stamp.byName}`}
+                                      className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {mailTab === 'sent' && (
                 sentNotes.length === 0 ? (

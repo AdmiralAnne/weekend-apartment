@@ -17,12 +17,15 @@ interface TowerExteriorViewProps {
   myUnitId: UnitId | null;
   unreadCount: number;
   rentDueCount?: number;
-  newKnockCount: number;
+  unreadStampCount?: number;
   rooftopCount: number;
   atmosphere: AtmosphereMode;
   stormStrike?: StormStrike | null;
   isHost: boolean;
   showInstall?: boolean;
+  currentUid?: string | null;
+  displayName?: string;
+  isStandalone?: boolean;
   onOpenInstall?: () => void;
   onCycleAtmosphere: () => void;
   onCopyInvite: () => void;
@@ -229,12 +232,15 @@ export function TowerExteriorView({
   myUnitId,
   unreadCount,
   rentDueCount = 0,
-  newKnockCount,
+  unreadStampCount = 0,
   rooftopCount,
   atmosphere,
   stormStrike = null,
   isHost,
   showInstall = false,
+  currentUid = null,
+  displayName = '',
+  isStandalone = false,
   onOpenInstall,
   onCycleAtmosphere,
   onCopyInvite,
@@ -525,9 +531,8 @@ export function TowerExteriorView({
                       ? `0 0 10px 1px ${unit.palette.lamp}`
                       : 'none';
                   const floorBand = mixHex(unit.palette.floor, '#1C1917', 0.08);
-                  const knockText = unit.lastKnockedByName?.trim()
-                    ? `${unit.lastKnockedByName.trim()} knocked!`
-                    : 'KNOCK!';
+                  const stampBadgeText = `${unreadStampCount} ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
+                  const stampBadgeTitle = `${unreadStampCount} new door ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
 
                   return (
                     <button
@@ -606,13 +611,14 @@ export function TowerExteriorView({
                             {unreadCount}
                           </span>
                         )}
-                        {isMine && newKnockCount > 0 && (
+                        {isMine && unreadStampCount > 0 && (
                           <span
                             className="animate-knock-bubble inline-flex items-center gap-0.5 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] max-w-[126px] truncate"
-                            title={knockText}
+                            title={stampBadgeTitle}
+                            aria-label={stampBadgeTitle}
                           >
                             <SpriteSlot id="knock_bubble" width={16} height={14} fallback={null} />
-                            <span className="truncate">{knockText}</span>
+                            <span className="truncate">{stampBadgeText}</span>
                           </span>
                         )}
                       </div>
@@ -701,7 +707,13 @@ export function TowerExteriorView({
         )}
       </footer>
 
-      <CreditsModal open={creditsOpen} onClose={() => setCreditsOpen(false)} />
+      <CreditsModal
+        open={creditsOpen}
+        onClose={() => setCreditsOpen(false)}
+        currentUid={currentUid}
+        displayName={displayName}
+        isStandalone={isStandalone}
+      />
     </div>
   );
 }

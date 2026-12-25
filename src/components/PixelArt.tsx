@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AtmosphereMode, PetType, StormStrike } from '../lib/types';
-import { getSpriteUrl, PET_TO_SPRITE_ID, SPRITE_MANIFEST } from '../sprites/manifest';
+import {
+  normalizePetType,
+  SHELF_DECOR_OPTIONS,
+  STAMP_META,
+  type AtmosphereMode,
+  type PetType,
+  type ShelfItem,
+  type ShelfKind,
+  type StampId,
+  type StampMotif,
+  type StormStrike,
+} from '../lib/types';
+import { getSpriteUrl, PET_TO_SPRITE_ID, SPRITE_MANIFEST, type SpriteId } from '../sprites/manifest';
 import { SpriteSlot } from './SpriteSlot';
 import { WeatherParticlesCanvas, type WeatherParticleMode } from './WeatherParticlesCanvas';
 
@@ -788,18 +799,24 @@ export function SkyBackdrop({
 export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetType; size?: number; frame?: number }) {
   const internalFrame = usePixelFrame(700);
   const f = externalFrame ?? internalFrame;
+  const normalizedPet = normalizePetType(pet);
 
-  if (pet === 'none') return null;
+  if (normalizedPet === 'none') return null;
 
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pixelStyle = { imageRendering: 'pixelated' as const };
-  const spriteId = PET_TO_SPRITE_ID[pet];
+  const spriteId = PET_TO_SPRITE_ID[normalizedPet];
+  const resolvedFrame = externalFrame ?? (prefersReducedMotion && normalizedPet === 'dog' ? 0 : undefined);
 
   const renderProceduralPet = () => {
-    switch (pet) {
-    /* ===== CRITTERS (9) ===== */
+    switch (normalizedPet) {
+    /* ===== CRITTERS (10) ===== */
     case 'cat':
       return (
-        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Orange Tabby Cat">
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Calico Cat">
           {/* Body */}
           <rect x="3" y="9" width="10" height="5" fill="#1C1917" />
           <rect x="4" y="10" width="8" height="3" fill="#E39B5A" />
@@ -882,6 +899,28 @@ export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetTy
           <rect x="5" y="8" width="1" height={f === 0 ? 1 : 2} fill="#D9534F" />
           {/* Collar */}
           <rect x="4" y="9" width="5" height="1" fill="#D9534F" />
+        </svg>
+      );
+
+    case 'dog':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Dog">
+          {/* Tail wag */}
+          <rect x="12" y={f === 0 ? 8 : 7} width="2" height="3" fill="#1C1917" />
+          <rect x="12" y={f === 0 ? 9 : 8} width="1" height="1" fill="#C9A27E" />
+          {/* Body */}
+          <rect x="4" y="9" width="8" height="6" fill="#1C1917" />
+          <rect x="5" y="10" width="6" height="4" fill="#C9A27E" />
+          <rect x="5" y="12" width="4" height="2" fill="#F2E4D1" />
+          {/* Head + floppy ears */}
+          <rect x="3" y="4" width="7" height="6" fill="#1C1917" />
+          <rect x="2" y={f === 0 ? 5 : 4} width="2" height="4" fill="#1C1917" />
+          <rect x="9" y={f === 0 ? 5 : 4} width="2" height="4" fill="#1C1917" />
+          <rect x="4" y="5" width="5" height="4" fill="#C9A27E" />
+          <rect x="5" y="7" width="3" height="2" fill="#F2E4D1" />
+          <rect x="5" y="6" width="1" height="1" fill="#1C1917" />
+          <rect x="7" y="6" width="1" height="1" fill="#1C1917" />
+          <rect x="6" y="7" width="1" height="1" fill="#1C1917" />
         </svg>
       );
 
@@ -1171,7 +1210,7 @@ export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetTy
       id={spriteId}
       width={size}
       height={size}
-      frame={externalFrame}
+      frame={resolvedFrame}
       fallback={renderProceduralPet()}
     />
   );
@@ -1304,5 +1343,484 @@ export function PixelTowerLogo({ size = 48 }: { size?: number }) {
       {/* Ground */}
       <rect x="0" y="22" width="24" height="2" fill="#1C1917" />
     </svg>
+  );
+}
+
+/* ---------- Bookshelf: 3-tone Borderless Cached Vintage Book Tinting & Decor Helper ---------- */
+
+export type BookSpriteKey = 'book_1' | 'book_2' | 'book_3' | 'book_4';
+
+const BOOK_SPRITE_KEYS: readonly BookSpriteKey[] = ['book_1', 'book_2', 'book_3', 'book_4'];
+
+export interface BookSwatch {
+  id: string;
+  shadow: string;
+  mid: string;
+  highlight: string;
+}
+
+export const BOOK_SWATCHES: readonly BookSwatch[] = [
+  { id: 'cobalt', shadow: '#1E3F6B', mid: '#2D5D9B', highlight: '#6E95C7' },
+  { id: 'forest', shadow: '#355036', mid: '#527353', highlight: '#89A88A' },
+  { id: 'oxblood', shadow: '#5C2220', mid: '#8A3330', highlight: '#BF6763' },
+  { id: 'terracotta', shadow: '#8C3F28', mid: '#C46246', highlight: '#E5967E' },
+  { id: 'ochre', shadow: '#A66F20', mid: '#D99A3B', highlight: '#F2C779' },
+  { id: 'espresso', shadow: '#3F2B23', mid: '#634436', highlight: '#967262' },
+  { id: 'slate_teal', shadow: '#264A50', mid: '#3B6E75', highlight: '#76A6AC' },
+  { id: 'olive', shadow: '#4B5028', mid: '#727841', highlight: '#A8AD75' },
+  { id: 'denim', shadow: '#344861', mid: '#4E6B8F', highlight: '#88A3C4' },
+  { id: 'plum', shadow: '#47294A', mid: '#6E4273', highlight: '#A579AA' },
+  { id: 'dusty_rose', shadow: '#7E454E', mid: '#B06A74', highlight: '#DBA2AA' },
+  { id: 'cream_linen', shadow: '#A89B84', mid: '#D4C7AF', highlight: '#F2EBDC' },
+];
+
+const KIND_SWATCH_OFFSET: Record<ShelfKind, number> = {
+  BOOK: 0,
+  FILM: 3,
+  SHOW: 6,
+  ANIME: 9,
+};
+
+function hashShelfSeed(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export interface ResolvedShelfBook {
+  item: ShelfItem;
+  bookSpriteId: BookSpriteKey;
+  swatch: BookSwatch;
+}
+
+/**
+ * Deterministically assigns each saved shelf item (up to 4) a distinct book silhouette
+ * and a distinct vintage tint swatch clustered loosely by item kind.
+ */
+export function resolveShelfBooks(items: ShelfItem[]): ResolvedShelfBook[] {
+  const usedShapes = new Set<number>();
+  const usedSwatches = new Set<number>();
+  const result: ResolvedShelfBook[] = [];
+
+  for (const item of items.slice(0, 4)) {
+    const hash = hashShelfSeed(`${item.title.trim().toLowerCase()}|${item.kind}`);
+
+    let shapeIdx = hash % BOOK_SPRITE_KEYS.length;
+    for (let step = 0; step < BOOK_SPRITE_KEYS.length; step++) {
+      const candidate = (shapeIdx + step) % BOOK_SPRITE_KEYS.length;
+      if (!usedShapes.has(candidate)) {
+        shapeIdx = candidate;
+        break;
+      }
+    }
+    usedShapes.add(shapeIdx);
+
+    const kindOffset = KIND_SWATCH_OFFSET[item.kind] ?? 0;
+    let swatchIdx = (kindOffset + (hash % 3)) % BOOK_SWATCHES.length;
+    for (let step = 0; step < BOOK_SWATCHES.length; step++) {
+      const candidate = (swatchIdx + step) % BOOK_SWATCHES.length;
+      if (!usedSwatches.has(candidate)) {
+        swatchIdx = candidate;
+        break;
+      }
+    }
+    usedSwatches.add(swatchIdx);
+
+    result.push({
+      item,
+      bookSpriteId: BOOK_SPRITE_KEYS[shapeIdx],
+      swatch: BOOK_SWATCHES[swatchIdx],
+    });
+  }
+
+  return result;
+}
+
+const bookSourceImages: Partial<Record<BookSpriteKey, HTMLImageElement>> = {};
+const bookSourceStatus: Partial<Record<BookSpriteKey, 'loading' | 'ok' | 'error'>> = {};
+const bookSourceWaiters: Partial<Record<BookSpriteKey, Set<() => void>>> = {};
+const BOOK_TINT_CACHE = new Map<string, string>();
+const BOOK_OUTLINE_RGB: RGB = parseHexRGB('#1C1917');
+
+function loadBookSource(key: BookSpriteKey, onDone: () => void) {
+  const meta = SPRITE_MANIFEST[key];
+  if (!meta.enabled || bookSourceStatus[key] === 'error') return;
+  if (bookSourceStatus[key] === 'ok') {
+    onDone();
+    return;
+  }
+  if (!bookSourceWaiters[key]) bookSourceWaiters[key] = new Set();
+  bookSourceWaiters[key]!.add(onDone);
+  if (bookSourceStatus[key] === 'loading') return;
+
+  bookSourceStatus[key] = 'loading';
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    bookSourceImages[key] = img;
+    bookSourceStatus[key] = 'ok';
+    bookSourceWaiters[key]?.forEach((fn) => fn());
+    bookSourceWaiters[key]?.clear();
+  };
+  img.onerror = () => {
+    bookSourceStatus[key] = 'error';
+    bookSourceWaiters[key]?.forEach((fn) => fn());
+    bookSourceWaiters[key]?.clear();
+  };
+  const baseUrl = getSpriteUrl(meta.path);
+  img.src = baseUrl.includes('?') ? `${baseUrl}&v=2` : `${baseUrl}?v=2`;
+}
+
+function getTintedBookDataUrl(key: BookSpriteKey, swatch: BookSwatch): string | null {
+  const cacheKey = `${key}:${swatch.id}:v3`;
+  const cached = BOOK_TINT_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const img = bookSourceImages[key];
+  if (!img || typeof document === 'undefined') return null;
+
+  const w = img.naturalWidth || SPRITE_MANIFEST[key].width;
+  const h = img.naturalHeight || SPRITE_MANIFEST[key].height;
+  if (w <= 0 || h <= 0) return null;
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0);
+
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+
+  const shadow = parseHexRGB(swatch.shadow);
+  const mid = parseHexRGB(swatch.mid);
+  const highlight = parseHexRGB(swatch.highlight);
+
+  // Maps 3-tone borderless books (#666666 -> shadow, #B3B3B3 -> mid, #FFFFFF -> highlight); keeps <65 outline guard for legacy 4-tone PNGs
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    const out =
+      lum < 65
+        ? BOOK_OUTLINE_RGB
+        : lum < 140
+        ? shadow
+        : lum < 217
+        ? mid
+        : highlight;
+    data[i] = out[0];
+    data[i + 1] = out[1];
+    data[i + 2] = out[2];
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  const url = off.toDataURL('image/png');
+  BOOK_TINT_CACHE.set(cacheKey, url);
+  return url;
+}
+
+export function ShelfBookSprite({
+  bookSpriteId,
+  swatch,
+  title,
+  scale = 2,
+}: {
+  bookSpriteId: BookSpriteKey;
+  swatch: BookSwatch;
+  title: string;
+  scale?: number;
+}) {
+  const meta = SPRITE_MANIFEST[bookSpriteId];
+  const [, setVersion] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const bump = () => {
+      if (active) setVersion((v) => v + 1);
+    };
+    loadBookSource(bookSpriteId, bump);
+    return () => {
+      active = false;
+    };
+  }, [bookSpriteId, swatch.id]);
+
+  const width = meta.width * scale;
+  const height = meta.height * scale;
+  const tintedUrl = meta.enabled ? getTintedBookDataUrl(bookSpriteId, swatch) : null;
+
+  if (!tintedUrl) {
+    return (
+      <div
+        className="shrink-0 border-2 border-[#1C1917] flex flex-col justify-between items-center py-0.5 select-none"
+        style={{ width: `${width}px`, height: `${height}px`, backgroundColor: swatch.mid }}
+        title={title}
+        aria-label={title}
+      >
+        <span className="w-full h-[2px]" style={{ backgroundColor: swatch.highlight }} />
+        <span className="w-full h-[2px]" style={{ backgroundColor: swatch.shadow }} />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={tintedUrl}
+      alt={title}
+      title={title}
+      draggable={false}
+      width={width}
+      height={height}
+      className="block shrink-0 pixel-art select-none"
+      style={{
+        width: `${width}px`,
+        height: `${height}px`,
+        imageRendering: 'pixelated',
+      }}
+    />
+  );
+}
+
+/**
+ * Renders a pre-colored right-side shelf decor sprite at exact integer 2× scale.
+ * Reuses SpriteSlot for any 2-frame horizontal strips and holds Frame 0 under prefers-reduced-motion.
+ */
+export function ShelfDecorSprite({
+  decorId,
+  scale = 2,
+}: {
+  decorId: string;
+  scale?: number;
+}) {
+  const opt = SHELF_DECOR_OPTIONS.find((d) => d.id === decorId);
+  if (!opt || !(opt.spriteId in SPRITE_MANIFEST)) return null;
+  const spriteId = opt.spriteId as SpriteId;
+  const entry = SPRITE_MANIFEST[spriteId];
+  if (!entry || !entry.enabled) return null;
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const frame = entry.frames > 1 && prefersReducedMotion ? 0 : undefined;
+
+  return (
+    <span className="inline-flex items-end shrink-0" title={opt.label}>
+      <SpriteSlot
+        id={spriteId}
+        width={entry.width * scale}
+        height={entry.height * scale}
+        frame={frame}
+        alt={opt.label}
+        fallback={null}
+      />
+    </span>
+  );
+}
+
+function renderStampMotif(motif: StampMotif, ink: string, accent: string) {
+  switch (motif) {
+    case 'sun':
+      return (
+        <>
+          <rect x="6" y="4" width="2" height="1" fill={accent} />
+          <rect x="6" y="11" width="2" height="1" fill={accent} />
+          <rect x="3" y="7" width="1" height="2" fill={accent} />
+          <rect x="10" y="7" width="1" height="2" fill={accent} />
+          <rect x="4" y="5" width="1" height="1" fill={accent} />
+          <rect x="9" y="5" width="1" height="1" fill={accent} />
+          <rect x="4" y="10" width="1" height="1" fill={accent} />
+          <rect x="9" y="10" width="1" height="1" fill={accent} />
+          <rect x="5" y="6" width="4" height="4" fill={ink} />
+          <rect x="6" y="7" width="2" height="2" fill={accent} />
+        </>
+      );
+    case 'leaf':
+      return (
+        <>
+          <rect x="7" y="3" width="3" height="2" fill={accent} />
+          <rect x="5" y="5" width="6" height="4" fill={ink} />
+          <rect x="4" y="7" width="5" height="3" fill={ink} />
+          <rect x="6" y="6" width="3" height="2" fill={accent} />
+          <rect x="3" y="10" width="2" height="1" fill={ink} />
+          <rect x="5" y="9" width="1" height="2" fill={ink} />
+          <rect x="7" y="4" width="1" height="1" fill={accent} />
+        </>
+      );
+    case 'moon':
+      return (
+        <>
+          <rect x="4" y="4" width="5" height="7" fill={ink} />
+          <rect x="5" y="3" width="4" height="1" fill={ink} />
+          <rect x="5" y="11" width="4" height="1" fill={ink} />
+          <rect x="6" y="5" width="4" height="5" fill="#3E4C7A" />
+          <rect x="7" y="4" width="3" height="1" fill="#3E4C7A" />
+          <rect x="10" y="4" width="1" height="1" fill={accent} />
+          <rect x="11" y="7" width="1" height="1" fill={accent} />
+          <rect x="9" y="10" width="1" height="1" fill={accent} />
+        </>
+      );
+    case 'heart':
+      return (
+        <>
+          <rect x="3" y="5" width="3" height="3" fill={ink} />
+          <rect x="8" y="5" width="3" height="3" fill={ink} />
+          <rect x="4" y="4" width="2" height="1" fill={ink} />
+          <rect x="8" y="4" width="2" height="1" fill={ink} />
+          <rect x="4" y="6" width="6" height="3" fill={ink} />
+          <rect x="5" y="9" width="4" height="1" fill={ink} />
+          <rect x="6" y="10" width="2" height="1" fill={ink} />
+          <rect x="4" y="5" width="1" height="1" fill={accent} />
+        </>
+      );
+    case 'wave':
+      return (
+        <>
+          <rect x="2" y="5" width="3" height="2" fill={ink} />
+          <rect x="5" y="4" width="4" height="2" fill={ink} />
+          <rect x="9" y="5" width="3" height="2" fill={ink} />
+          <rect x="2" y="9" width="3" height="2" fill={accent} />
+          <rect x="5" y="8" width="4" height="2" fill={accent} />
+          <rect x="9" y="9" width="3" height="2" fill={accent} />
+        </>
+      );
+    case 'star':
+      return (
+        <>
+          <rect x="6" y="3" width="2" height="2" fill={ink} />
+          <rect x="3" y="6" width="8" height="2" fill={ink} />
+          <rect x="5" y="5" width="4" height="4" fill={ink} />
+          <rect x="4" y="9" width="2" height="2" fill={ink} />
+          <rect x="8" y="9" width="2" height="2" fill={ink} />
+          <rect x="6" y="6" width="2" height="2" fill={accent} />
+        </>
+      );
+    case 'mushroom':
+      return (
+        <>
+          <rect x="4" y="4" width="6" height="2" fill={ink} />
+          <rect x="3" y="6" width="8" height="2" fill={ink} />
+          <rect x="5" y="5" width="1" height="1" fill={accent} />
+          <rect x="8" y="6" width="1" height="1" fill={accent} />
+          <rect x="5" y="8" width="4" height="4" fill={accent} />
+          <rect x="6" y="9" width="1" height="2" fill={ink} />
+        </>
+      );
+    case 'cloud':
+      return (
+        <>
+          <rect x="5" y="4" width="4" height="2" fill={accent} />
+          <rect x="3" y="6" width="8" height="3" fill={accent} />
+          <rect x="2" y="7" width="10" height="2" fill={accent} />
+          <rect x="4" y="10" width="1" height="2" fill={ink} />
+          <rect x="7" y="10" width="1" height="2" fill={ink} />
+          <rect x="10" y="10" width="1" height="1" fill={ink} />
+        </>
+      );
+    case 'key':
+      return (
+        <>
+          <rect x="4" y="4" width="4" height="4" fill={ink} />
+          <rect x="5" y="5" width="2" height="2" fill="#C69955" />
+          <rect x="8" y="5" width="4" height="2" fill={ink} />
+          <rect x="10" y="7" width="1" height="2" fill={ink} />
+          <rect x="12" y="7" width="1" height="1" fill={ink} />
+          <rect x="3" y="9" width="3" height="1" fill={accent} />
+        </>
+      );
+    case 'cat':
+      return (
+        <>
+          <rect x="3" y="4" width="2" height="2" fill={ink} />
+          <rect x="9" y="4" width="2" height="2" fill={ink} />
+          <rect x="3" y="6" width="8" height="5" fill={ink} />
+          <rect x="5" y="8" width="1" height="1" fill={accent} />
+          <rect x="8" y="8" width="1" height="1" fill={accent} />
+          <rect x="6" y="9" width="2" height="1" fill="#4E4448" />
+        </>
+      );
+  }
+}
+
+/**
+ * Renders a door postage stamp sprite at exact 2× integer size (36×56px).
+ * Uses the custom PNG via SpriteSlot when enabled in manifest, otherwise renders
+ * a crisp vintage coded postage-stamp fallback with zero network requests.
+ */
+export function StampSprite({
+  stampId,
+  className = '',
+}: {
+  stampId: StampId;
+  className?: string;
+}) {
+  const meta = STAMP_META[stampId] || STAMP_META.stamp_1;
+  const entry = SPRITE_MANIFEST[stampId];
+
+  const fallback = (
+    <div
+      className="relative w-[36px] h-[56px] shrink-0 select-none bg-[#FFFDF7] border-2 border-[#1C1917] p-[2px] flex flex-col"
+      style={{
+        imageRendering: 'pixelated',
+        boxShadow: '1px 1px 0px #1C1917',
+      }}
+      title={meta.label}
+      aria-label={meta.label}
+    >
+      {/* Subtle perforated edge ticks */}
+      <span className="absolute -top-[2px] left-[7px] w-[2px] h-[2px] bg-[#1C1917]" aria-hidden="true" />
+      <span className="absolute -top-[2px] left-[16px] w-[2px] h-[2px] bg-[#1C1917]" aria-hidden="true" />
+      <span className="absolute -top-[2px] left-[25px] w-[2px] h-[2px] bg-[#1C1917]" aria-hidden="true" />
+      <span className="absolute -bottom-[2px] left-[7px] w-[2px] h-[2px] bg-[#1C1917]" aria-hidden="true" />
+      <span className="absolute -bottom-[2px] left-[16px] w-[2px] h-[2px] bg-[#1C1917]" aria-hidden="true" />
+      <span className="absolute -bottom-[2px] left-[25px] w-[2px] h-[2px] bg-[#1C1917]" aria-hidden="true" />
+
+      <div
+        className="flex-1 w-full border border-dashed flex flex-col items-center justify-between py-1"
+        style={{ backgroundColor: meta.bg, borderColor: meta.ink }}
+      >
+        <span
+          className="font-pixel text-[6px] leading-none tracking-tight"
+          style={{ color: meta.ink }}
+        >
+          {meta.num}
+        </span>
+        <svg
+          width={24}
+          height={24}
+          viewBox="0 0 14 14"
+          shapeRendering="crispEdges"
+          className="pixel-art block"
+          aria-hidden="true"
+        >
+          {renderStampMotif(meta.motif, meta.ink, meta.accent)}
+        </svg>
+        <span
+          className="block w-4 h-[2px]"
+          style={{ backgroundColor: meta.ink, opacity: 0.7 }}
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  );
+
+  if (!entry || !entry.enabled) {
+    return <span className={`inline-flex shrink-0 ${className}`}>{fallback}</span>;
+  }
+
+  return (
+    <span className={`inline-flex shrink-0 w-[36px] h-[56px] ${className}`}>
+      <SpriteSlot
+        id={stampId}
+        width={36}
+        height={56}
+        alt={meta.label}
+        fallback={fallback}
+      />
+    </span>
   );
 }

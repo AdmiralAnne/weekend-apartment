@@ -169,4 +169,18 @@ Starting from the very first working build all the way through the `v0.1` holida
 * Wired static weather-driven frame switching via `frame={atmosphere === 'DAY' ? 0 : 1}`: muted unlit glass on `DAY` (Frame 0) and warm lit yellow bulb on darker/cozy modes (Frame 1), with zero looping timers or blur filters.
 * Verified vertical spacing (`22px` clear air above `book_2`, `496px` total height / `524px` with the hint strip on short screens) and synced `manifest.ts` + `ASSET_GUIDE.md` to `75 total / 14 room / 45 enabled / 30 disabled`.
 
+### v0.15 - Seamless walls, slow bulb pulse & v0.1 QA wrap (Dec 2026)
+* Removed the leftover `z-[1]` procedural wall overlay boxes in `RoomInteriorView.tsx` (lines 286-350) so every weather mode renders a clean edge-to-edge wall instead of stacked rectangles.
+* Added a wide dual CSS `radial-gradient` glow behind `ceiling_lamp.png` (matching the lit bulb's exact `#FFE49A` / `#FDCD47` / `#FB980E` tones, hidden in `DAY`), paired with a slow `7s` GPU-only breathing pulse (`@keyframes lamp-glow-pulse`, pauses cleanly under `prefers-reduced-motion: reduce`).
+* Finalized shelf decor labels (`Book and Plant`, `GamePad x Sword`) and ran a full pre-release audit across Firestore rules, `sw.js` caching, iOS/Android safe areas, `16px` mobile inputs, `<= 660px` vertical fit, and sprite parity (`75 total / 14 room / 45 enabled / 30 disabled`, zero `console.log` calls).
+* Patched move-out / host-evict handlers (`moveOutUnit` / `hostEvictUnit` in `towerService.ts`) to reset `shelfDecor: []`, added `?v=2` + `:v3` cache-busting on borderless book tinting loads, and nudged the `Currently playing` checkbox label to `min-h-[36px]`.
+
+### v0.16 - Door Stamps & 3-tab Mail Slot (Dec 2026)
+* Replaced the visitor `KNOCK` button with **`LEAVE STAMP`** (`public/sprites/stamps/stamp_1.png`–`stamp_10.png` pre-registered at `18×28` / `36×56` at `2×`, `enabled: false` with 10 coded vintage postal-stamp fallbacks ready for custom pixel art).
+* Added a GPU-only rising stamp animation (`@keyframes stamp-float-up`, pauses under `prefers-reduced-motion: reduce`), cheeky visitor toasts, and a short cooldown to prevent spam taps.
+* Stored stamps in a dedicated `towers/{towerId}/units/{unitId}/stamps/{visitorUid}` subcollection (one doc per neighbor that increments `visits` and swaps stamps on repeat drop-ins) so legacy unit fields won't block visits and cards don't pile up.
+* Deployed matching owner/visitor privacy rules in `firestore.rules` (mirroring `privateNotes`), wired stamp cleanup into `moveOutUnit` before clearing `ownerUid`, and kept `knockOnDoor` deprecated for backward compatibility (`newKnockCount={0}` on `TowerExteriorView`).
+* Upgraded the `MAIL SLOT` floor card from `1 knock` to `X visits · Private inbox` and expanded the modal to 3 tabs (`INBOX` | `STAMPS` | `SENT`) with unread dots and smart default tab selection.
+* Sprite registry now sits at `85 total / 14 room / 10 stamps / 45 enabled / 40 disabled`.
+
 Built slowly, mostly late at night, for the soul. :3 Thank u for dropping by.

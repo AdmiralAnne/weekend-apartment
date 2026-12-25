@@ -1,5 +1,10 @@
-import { useEffect } from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, ExternalLink, X } from 'lucide-react';
+import { submitAppFeedback } from '../lib/towerService';
+import {
+  FEEDBACK_PLATFORM_OPTIONS,
+  type FeedbackPlatform,
+} from '../lib/types';
 
 export interface MusicArtistEntry {
   name: string;
@@ -44,9 +49,68 @@ export const CREDITS_CONFIG = {
 interface CreditsModalProps {
   open: boolean;
   onClose: () => void;
+  currentUid?: string | null;
+  displayName?: string;
+  isStandalone?: boolean;
 }
 
-export function CreditsModal({ open, onClose }: CreditsModalProps) {
+const FEEDBACK_COOLDOWN_MS = 30_000;
+const FEEDBACK_COOLDOWN_KEY = 'tiny_walkup_feedback_cd_ts';
+
+function readFeedbackCooldownTs(): number {
+  try {
+    return Number(localStorage.getItem(FEEDBACK_COOLDOWN_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeFeedbackCooldownTs(ts: number): void {
+  try {
+    localStorage.setItem(FEEDBACK_COOLDOWN_KEY, String(ts));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function detectFeedbackPlatform(): FeedbackPlatform {
+  if (typeof navigator === 'undefined') return 'other';
+  const ua = navigator.userAgent || '';
+  const platform = navigator.platform || '';
+  const isIPadOS = platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || isIPadOS;
+  if (isIOS) {
+    return /CriOS/i.test(ua) ? 'ios_chrome' : 'ios_safari';
+  }
+  if (/Android/i.test(ua)) return 'android';
+  if (/Mac|Win|Linux|X11/i.test(platform + ' ' + ua)) return 'desktop';
+  return 'other';
+}
+
+export function CreditsModal({
+  open,
+  onClose,
+  currentUid = null,
+  displayName = '',
+  isStandalone = false,
+}: CreditsModalProps) {
+  const [tab, setTab] = useState<'credits' | 'feedback'>('credits');
+  const [platform, setPlatform] = useState<FeedbackPlatform>(() => detectFeedbackPlatform());
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sentOk, setSentOk] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setTab('credits');
+    setPlatform(detectFeedbackPlatform());
+    setNote('');
+    setSending(false);
+    setSentOk(false);
+    setErrorMsg(null);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -66,6 +130,43 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
     { label: 'GitHub', url: CREDITS_CONFIG.links.githubUrl.trim(), accent: false },
     { label: 'Socials', url: CREDITS_CONFIG.links.socialsUrl.trim(), accent: false },
   ].filter((item) => item.url.length > 0);
+
+  async function handleSubmitFeedback(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (!currentUid) {
+      setErrorMsg('Still connecting — try again in a second.');
+      return;
+    }
+    const cleanNote = note.trim();
+    if (cleanNote.length === 0) {
+      setErrorMsg('Write a short note first.');
+      return;
+    }
+    const elapsed = Date.now() - readFeedbackCooldownTs();
+    if (elapsed < FEEDBACK_COOLDOWN_MS) {
+      const waitSec = Math.max(1, Math.ceil((FEEDBACK_COOLDOWN_MS - elapsed) / 1000));
+      setErrorMsg(`Hang on ${waitSec}s before sending another note.`);
+      return;
+    }
+    setSending(true);
+    try {
+      await submitAppFeedback({
+        uid: currentUid,
+        name: displayName,
+        platform,
+        note: cleanNote,
+        isStandalone,
+      });
+      writeFeedbackCooldownTs(Date.now());
+      setSentOk(true);
+      setNote('');
+    } catch {
+      setErrorMsg('Could not send right now. Check connection and try again.');
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <div
@@ -94,8 +195,35 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
           </button>
         </div>
 
+        {/* 2-Tab Bar */}
+        <div className="grid grid-cols-2 gap-1.5 px-3 pt-2.5 pb-1 shrink-0 bg-[#F6F1E3]">
+          <button
+            type="button"
+            onClick={() => setTab('credits')}
+            className={`zine-btn-sm font-pixel text-[9px] min-h-[36px] px-2 whitespace-nowrap ${
+              tab === 'credits' ? 'bg-[#FFE194] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#1C1917]'
+            }`}
+          >
+            CREDITS
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('feedback');
+              setErrorMsg(null);
+            }}
+            className={`zine-btn-sm font-pixel text-[9px] min-h-[36px] px-2 whitespace-nowrap ${
+              tab === 'feedback' ? 'bg-[#FFE194] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#1C1917]'
+            }`}
+          >
+            FEEDBACK
+          </button>
+        </div>
+
         {/* Scrollable body */}
         <div className="p-3 overflow-y-auto zine-scroll flex flex-col gap-3">
+          {tab === 'credits' ? (
+            <>
           {/* Dev & Pixel Art */}
           <section className="flex flex-col gap-1.5">
             <div className="bg-[#2A241E] border-2 border-[#1C1917] shadow-[inset_0_2px_0_rgba(0,0,0,0.4)] px-2.5 py-1.5">
@@ -221,6 +349,85 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
                 </a>
               ))}
             </div>
+          )}
+            </>
+          ) : (
+            <form onSubmit={handleSubmitFeedback} className="flex flex-col gap-2.5">
+              <p className="text-[12.5px] text-[#3E3934] leading-snug">
+                Found a bug, hit a snag, or have an idea? Tell me what happened.
+              </p>
+
+              <div className="flex flex-col gap-1">
+                <span className="font-pixel text-[8.5px] text-[#5C554F]">DEVICE / BROWSER</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {FEEDBACK_PLATFORM_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setPlatform(opt.id);
+                        setSentOk(false);
+                      }}
+                      className={`zine-btn-sm font-pixel text-[8.5px] min-h-[36px] px-2 whitespace-nowrap ${
+                        platform === opt.id ? 'bg-[#FFE194] text-[#1C1917]' : 'bg-[#FFFDF7] text-[#1C1917]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="feedback-note" className="font-pixel text-[8.5px] text-[#5C554F]">
+                    NOTE
+                  </label>
+                  <span className="text-[11px] text-[#5C554F] tabular-nums">{note.length}/300</span>
+                </div>
+                <textarea
+                  id="feedback-note"
+                  rows={3}
+                  maxLength={300}
+                  value={note}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    setSentOk(false);
+                    setErrorMsg(null);
+                  }}
+                  placeholder="What worked, looked weird, or got stuck?"
+                  className="zine-input w-full p-2.5 text-[16px] leading-snug resize-none"
+                />
+              </div>
+
+              <p className="text-[11px] text-[#6B625A] leading-snug">
+                Browser &amp; screen size are attached to help debug.
+              </p>
+
+              {errorMsg && (
+                <p
+                  className="text-[12.5px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] px-2.5 py-1.5"
+                  role="alert"
+                >
+                  {errorMsg}
+                </p>
+              )}
+
+              {sentOk && (
+                <p className="text-[13px] font-bold text-[#2D5940] bg-[#EDF4E7] border-2 border-[#1C1917] px-2.5 py-1.5 flex items-center gap-1.5">
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>Sent! Thanks for helping test.</span>
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={sending || note.trim().length === 0}
+                className="zine-btn bg-[#2D5D9B] text-[#FFFDF7] font-pixel text-[10px] min-h-[42px] w-full"
+              >
+                {sending ? 'SENDING...' : 'SEND FEEDBACK'}
+              </button>
+            </form>
           )}
         </div>
       </div>

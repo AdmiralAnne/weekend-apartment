@@ -8,6 +8,8 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -19,8 +21,13 @@ import { db, handleFirestoreError, OperationType } from './firebase';
 import { DEFAULT_VACANT_PALETTE, THEME_PRESETS } from './palettes';
 import {
   ALL_UNITS,
+  APP_VERSION,
   CODE_ALPHABET,
+  normalizeShelfDecor,
+  normalizeStampId,
+  pickRandomStampId,
   sanitizeHttpsUrl,
+  type FeedbackPlatform,
   type GameItem,
   type MusicItem,
   type PetType,
@@ -28,9 +35,11 @@ import {
   type RentCategory,
   type RoomPalette,
   type ShelfItem,
+  type StampId,
   type Tower,
   type Unit,
   type UnitId,
+  type UnitStamp,
   type VibeTrackId,
 } from './types';
 
@@ -197,6 +206,7 @@ export async function claimUnit(
         games: [],
         music: [],
         shelf: [],
+        claimedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     });
@@ -320,6 +330,23 @@ export async function updateUnitShelf(
   }
 }
 
+export async function updateUnitShelfDecor(
+  towerId: string,
+  unitId: UnitId,
+  shelfDecor: string[]
+): Promise<void> {
+  const cleanDecor = normalizeShelfDecor(shelfDecor);
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      shelfDecor: cleanDecor,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function updateUnitStatus(
   towerId: string,
   unitId: UnitId,
@@ -387,6 +414,10 @@ export async function fetchUnitOwner(
   }
 }
 
+/**
+ * @deprecated Replaced by leaveDoorStamp() which writes to the stamps subcollection
+ * without touching the parent units/{unitId} document. Kept for backward compatibility.
+ */
 export async function knockOnDoor(
   towerId: string,
   unitId: UnitId,
@@ -408,6 +439,108 @@ export async function knockOnDoor(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `towers/${towerId}/units/${unitId}`);
+  }
+}
+
+export async function leaveDoorStamp(
+  towerId: string,
+  unitId: UnitId,
+  visitorUid: string,
+  visitorName: string
+): Promise<{ stampId: StampId; visits: number }> {
+  const stampId = pickRandomStampId();
+  const cleanName = sanitizeDisplayName(visitorName) || 'Neighbor';
+  const stampPath = `towers/${towerId}/units/${unitId}/stamps/${visitorUid}`;
+  const stampRef = doc(db, 'towers', towerId, 'units', unitId, 'stamps', visitorUid);
+  const unitRef = doc(db, 'towers', towerId, 'units', unitId);
+
+  try {
+    const visits = await runTransaction(db, async (tx) => {
+      const [snap, unitSnap] = await Promise.all([tx.get(stampRef), tx.get(unitRef)]);
+      if (snap.exists()) {
+        const prevData = snap.data();
+        const unitClaimedAt = unitSnap.exists() ? unitSnap.data().claimedAt : null;
+        const prevVisitedAt = prevData.visitedAt ?? null;
+        const staleFromPriorTenant =
+          Boolean(unitClaimedAt) &&
+          typeof unitClaimedAt.toMillis === 'function' &&
+          Boolean(prevVisitedAt) &&
+          typeof prevVisitedAt.toMillis === 'function' &&
+          prevVisitedAt.toMillis() < unitClaimedAt.toMillis();
+
+        const prevVisits = Number(prevData.visits) || 0;
+        const nextVisits = staleFromPriorTenant ? 1 : Math.min(1000000, prevVisits + 1);
+        tx.update(stampRef, {
+          byUid: visitorUid,
+          byName: cleanName,
+          stampId,
+          visits: nextVisits,
+          visitedAt: serverTimestamp(),
+        });
+        return nextVisits;
+      }
+      tx.set(stampRef, {
+        byUid: visitorUid,
+        byName: cleanName,
+        stampId,
+        visits: 1,
+        visitedAt: serverTimestamp(),
+      });
+      return 1;
+    });
+    return { stampId, visits };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, stampPath);
+  }
+}
+
+export function subscribeToUnitStamps(
+  towerId: string,
+  unitId: UnitId,
+  onUpdate: (stamps: UnitStamp[]) => void,
+  onError?: (error: unknown) => void
+): () => void {
+  const stampsPath = `towers/${towerId}/units/${unitId}/stamps`;
+  const q = query(
+    collection(db, 'towers', towerId, 'units', unitId, 'stamps'),
+    orderBy('visitedAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: UnitStamp[] = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          byUid: String(data.byUid || d.id),
+          byName: String(data.byName || 'Neighbor'),
+          stampId: normalizeStampId(data.stampId),
+          visits: Math.max(1, Number(data.visits) || 1),
+          visitedAt: data.visitedAt ?? null,
+        };
+      });
+      onUpdate(items);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, stampsPath);
+      }
+    }
+  );
+}
+
+export async function deleteUnitStamp(
+  towerId: string,
+  unitId: UnitId,
+  visitorUid: string
+): Promise<void> {
+  const stampPath = `towers/${towerId}/units/${unitId}/stamps/${visitorUid}`;
+  try {
+    await deleteDoc(doc(db, 'towers', towerId, 'units', unitId, 'stamps', visitorUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, stampPath);
   }
 }
 
@@ -438,6 +571,20 @@ export async function moveOutUnit(
       if (inboxSnap.size < 100) break;
     }
 
+    // 1b. Delete this unit's collected door stamps while ownerUid is still set
+    for (let i = 0; i < maxBatches; i++) {
+      const stampsQuery = query(
+        collection(db, 'towers', towerId, 'units', unitId, 'stamps'),
+        limit(100)
+      );
+      const stampsSnap = await getDocs(stampsQuery);
+      if (stampsSnap.empty) break;
+      const batch = writeBatch(db);
+      stampsSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      if (stampsSnap.size < 100) break;
+    }
+
     // 2. Atomically delete tenant record and reset unit back to FOR RENT
     await runTransaction(db, async (tx) => {
       const unitSnap = await tx.get(unitRef);
@@ -458,6 +605,8 @@ export async function moveOutUnit(
         games: [],
         music: [],
         shelf: [],
+        shelfDecor: [],
+        claimedAt: null,
         updatedAt: serverTimestamp(),
       });
     });
@@ -494,6 +643,8 @@ export async function hostEvictUnit(
         games: [],
         music: [],
         shelf: [],
+        shelfDecor: [],
+        claimedAt: null,
         updatedAt: serverTimestamp(),
       });
       if (actualOwnerUid) {
@@ -723,5 +874,46 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     return ok;
   } catch {
     return false;
+  }
+}
+
+export async function submitAppFeedback(payload: {
+  uid: string;
+  name: string;
+  platform: FeedbackPlatform;
+  note: string;
+  isStandalone: boolean;
+}): Promise<void> {
+  const allowedPlatforms: FeedbackPlatform[] = ['ios_safari', 'ios_chrome', 'android', 'desktop', 'other'];
+  const cleanPlatform: FeedbackPlatform = allowedPlatforms.includes(payload.platform)
+    ? payload.platform
+    : 'other';
+  const cleanNote = payload.note.trim().slice(0, 300);
+
+  if (cleanNote.length === 0) {
+    throw new Error('Write a short note first.');
+  }
+
+  const viewport =
+    typeof window !== 'undefined'
+      ? `${window.innerWidth}x${window.innerHeight}`.slice(0, 20)
+      : 'unknown';
+  const userAgent =
+    typeof navigator !== 'undefined' ? (navigator.userAgent || '').slice(0, 240) : '';
+
+  try {
+    await addDoc(collection(db, 'appFeedback'), {
+      uid: payload.uid,
+      name: sanitizeDisplayName(payload.name || ''),
+      platform: cleanPlatform,
+      note: cleanNote,
+      isStandalone: Boolean(payload.isStandalone),
+      viewport,
+      userAgent,
+      appVersion: APP_VERSION.slice(0, 24),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'appFeedback');
   }
 }

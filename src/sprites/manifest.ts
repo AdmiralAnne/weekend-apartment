@@ -1,6 +1,6 @@
 import type { AtmosphereMode, PetType } from '../lib/types';
 
-export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui' | 'weather' | 'audio';
+export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui' | 'weather' | 'audio' | 'stamps';
 
 export interface SpriteEntry {
   /** Path relative to public/sprites/ (e.g. "pets/orange_tabby.png") */
@@ -20,15 +20,15 @@ export interface SpriteEntry {
 }
 
 export const SPRITE_MANIFEST = {
-  // === PETS / COMPANIONS (14) ===
-  orange_tabby: {
+  // === PETS / COMPANIONS (15) ===
+  calico: {
     path: 'pets/orange_tabby.png',
     enabled: true,
     width: 16,
     height: 16,
     frames: 2,
     fps: 1.4,
-    note: 'Sleeping tabby cat. 2-frame strip: tail twitch + zZz drift.',
+    note: 'Sleeping calico cat. 2-frame strip: tail twitch + zZz drift.',
   },
   black_cat: {
     path: 'pets/black_cat.png',
@@ -47,6 +47,15 @@ export const SPRITE_MANIFEST = {
     frames: 2,
     fps: 1.8,
     note: 'Shiba puppy. 2-frame strip: tail wag, ear twitch, tongue bob.',
+  },
+  dog: {
+    path: 'pets/dog.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 2,
+    fps: 1.5,
+    note: 'Cozy dog companion. 2-frame strip: gentle idle animation (bottom-flush).',
   },
   lop_bunny: {
     path: 'pets/lop_bunny.png',
@@ -148,7 +157,7 @@ export const SPRITE_MANIFEST = {
     note: 'Mini lava lamp. 2-frame strip: slow rising warm blob.',
   },
 
-  // === ROOM INTERIOR PROPS (7) ===
+  // === ROOM INTERIOR PROPS (14) ===
   pc_desk: {
     path: 'room/pc_desk.png',
     enabled: false,
@@ -159,11 +168,59 @@ export const SPRITE_MANIFEST = {
   },
   bookshelf_frame: {
     path: 'room/bookshelf_frame.png',
-    enabled: false,
-    width: 96,
-    height: 24,
+    enabled: true,
+    width: 144,
+    height: 16,
     frames: 1,
-    note: 'Optional wall-mounted shelf plank frame (keeps book spines live).',
+    note: 'Colored wood shelf plank + brackets (144×16 native, rendered 2× at 288×32; top surface y=0).',
+  },
+  book_1: {
+    path: 'room/book_1.png',
+    enabled: true,
+    width: 11,
+    height: 17,
+    frames: 1,
+    note: '4-tone grayscale book spine silhouette (#1C1917/#666666/#B3B3B3/#FFFFFF), tinted & cached at 2× (22×34).',
+  },
+  book_2: {
+    path: 'room/book_2.png',
+    enabled: true,
+    width: 11,
+    height: 20,
+    frames: 1,
+    note: '4-tone grayscale tall book spine silhouette, tinted & cached at 2× (22×40).',
+  },
+  book_3: {
+    path: 'room/book_3.png',
+    enabled: true,
+    width: 13,
+    height: 16,
+    frames: 1,
+    note: '4-tone grayscale wide book spine silhouette, tinted & cached at 2× (26×32).',
+  },
+  book_4: {
+    path: 'room/book_4.png',
+    enabled: true,
+    width: 10,
+    height: 19,
+    frames: 1,
+    note: '4-tone grayscale slim book spine silhouette, tinted & cached at 2× (20×38).',
+  },
+  room_decor_1: {
+    path: 'room/decor/room_decor_1.png',
+    enabled: true,
+    width: 28,
+    height: 22,
+    frames: 1,
+    note: 'Pre-colored right-side shelf decor sprite (28×22 native, rendered 2× at 56×44, bottom-flush).',
+  },
+  room_decor_2: {
+    path: 'room/decor/room_decor_2.png',
+    enabled: true,
+    width: 28,
+    height: 22,
+    frames: 1,
+    note: 'Pre-colored right-side shelf decor sprite (28×22 native, rendered 2× at 56×44, bottom-flush).',
   },
   window_frame: {
     path: 'room/window_frame.png',
@@ -197,6 +254,14 @@ export const SPRITE_MANIFEST = {
     height: 14,
     frames: 1,
     note: 'Optional hanging ceiling lamp shade sprite overlay.',
+  },
+  ceiling_lamp: {
+    path: 'room/ceiling_lamp.png',
+    enabled: true,
+    width: 31,
+    height: 20,
+    frames: 2,
+    note: 'Borderless 2-frame ON/OFF ceiling lamp strip (62×20 native, rendered 2× at 62×40; topPad: 0 flush to header). Frame 0 = DAY (unlit), Frame 1 = DUSK/NIGHT/RAIN/SNOW/STORM (lit). Static state swap, no idle loop.',
   },
   room_backdrop: {
     path: 'room/room_backdrop.png',
@@ -589,6 +654,88 @@ export const SPRITE_MANIFEST = {
     frames: 1,
     note: 'Static volume fader knob (8×12), rendered at 2× (16×24) centered on .pixel-slider track.',
   },
+
+  // === DOOR STAMPS (10) ===
+  stamp_1: {
+    path: 'stamps/stamp_1.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #1 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_2: {
+    path: 'stamps/stamp_2.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #2 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_3: {
+    path: 'stamps/stamp_3.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #3 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_4: {
+    path: 'stamps/stamp_4.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #4 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_5: {
+    path: 'stamps/stamp_5.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #5 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_6: {
+    path: 'stamps/stamp_6.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #6 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_7: {
+    path: 'stamps/stamp_7.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #7 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_8: {
+    path: 'stamps/stamp_8.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #8 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_9: {
+    path: 'stamps/stamp_9.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #9 (18×28 native, rendered 2× at 36×56).',
+  },
+  stamp_10: {
+    path: 'stamps/stamp_10.png',
+    enabled: false,
+    width: 18,
+    height: 28,
+    frames: 1,
+    note: 'Vintage door postage stamp #10 (18×28 native, rendered 2× at 36×56).',
+  },
 } satisfies Record<string, SpriteEntry>;
 
 export type SpriteId = keyof typeof SPRITE_MANIFEST;
@@ -596,9 +743,10 @@ export type SpriteId = keyof typeof SPRITE_MANIFEST;
 export const SPRITE_IDS = Object.keys(SPRITE_MANIFEST) as SpriteId[];
 
 export const PET_TO_SPRITE_ID: Record<Exclude<PetType, 'none'>, SpriteId> = {
-  cat: 'orange_tabby',
+  cat: 'calico',
   black_cat: 'black_cat',
   shiba: 'shiba_pup',
+  dog: 'dog',
   bunny: 'lop_bunny',
   frog: 'sleepy_frog',
   capybara: 'capybara',

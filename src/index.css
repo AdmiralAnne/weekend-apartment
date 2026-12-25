@@ -688,6 +688,43 @@ a {
   animation-delay: var(--beacon-delay, 0s);
 }
 
+@keyframes lamp-glow-pulse {
+  0%, 100% {
+    opacity: 0.76;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.animate-lamp-glow {
+  transform-origin: 50% 36px;
+  animation: lamp-glow-pulse 7s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+@keyframes stamp-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.75) rotate(-8deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.04) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -56px) scale(1) rotate(8deg);
+  }
+}
+
+.animate-stamp-float {
+  animation: stamp-float-up 0.9s ease-out forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rain-streak,
   .rain-streak-storm,
@@ -729,5 +766,16 @@ a {
   .animate-deck-player {
     animation: none !important;
     background-position-x: 0px !important;
+  }
+
+  .animate-lamp-glow {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .animate-stamp-float {
+    animation: none !important;
+    opacity: 0 !important;
   }
 }
