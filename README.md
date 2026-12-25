@@ -143,14 +143,25 @@ Starting from the very first working build all the way through the `v0.1` holida
 * Added Open Graph, Twitter/X, canonical URL, `<title>`, and description metadata to `index.html` (with `?v=2` cache-busting on `og:image` / `twitter:image`) and verified `/og-preview.png` bypasses `sw.js` cleanly.
 * Verified clean production builds, lint, and `tsc --noEmit`.
 
----
+### v0.11 - Dog companion & Calico rename (Dec 2026)
+* Drew and wired a new 2-frame `16x16` dog sprite (`public/sprites/pets/dog.png`, `32x16` strip, `526 B`, `bottomPad: 0`) inspired by a friend's fluffy dog~
+* Runs through the existing `PetSprite` -> `SpriteSlot` pipeline at `fps: 1.5` (~`667 ms/frame`), `64x64` (`4x`) inside rooms, matching the other pets' tap-to-pet bounce, hearts, and `dismissRoomHint()` behavior, and holds Frame 0 under `prefers-reduced-motion: reduce`.
+* Updated `firestore.rules` (`isValidPet`) to allow `'dog'` and deployed the rules so visitor knocks, move-outs, and host resets don't hit `PERMISSION_DENIED`.
+* Renamed `Orange Tabby Cat` / `Tabby` / `orange_tabby` to `Calico Cat` / `Calico` / `calico` across types, UI labels, `manifest.ts`, `PixelArt.tsx`, `SheetsAndModals.tsx` (`CRITTERS (9)` -> `(10)`), and `ASSET_GUIDE.md`.
+* Added `normalizePetType(raw)` so older `'tabby'` / `'calico'` values safely read as canonical `'cat'` while keeping `orange_tabby.png` untouched on disk (no broken rooms or cache weirdness).
 
-## What's next (v0.11+ ideas)
+### v0.12 - Top shelf revamp, borderless tintable books & decor slots (Dec 2026)
+* Replaced the flat CSS shelf plank, square brackets, and rectangle books with hand-drawn sprites in `public/sprites/room/` at crisp `2x` integer scale: `bookshelf_frame.png` (warm wood plank + baked brackets, `w-[288px]` container instead of the old `96x24` placeholder) and `book_1.png` to `book_4.png`.
+* Redrew all four book silhouettes **without** thick `#1C1917` borders so they sit naturally beside the wood shelf: `book_1` (`11x17`, `129 B`), `book_2` (`11x20`, `127 B`), `book_3` (`13x16`, `125 B`), and `book_4` (`10x19`, `129 B`), all `bottomPad: 0` in 3 neutral grayscale tones (`#666666`, `#B3B3B3`, `#FFFFFF`).
+* Wired cached offscreen-canvas luminance tinting (`65 / 140 / 217` cutoffs, `BOOK_TINT_CACHE`) across a 12-swatch vintage palette, assigning shapes and colors deterministically from each item's `title` + `kind` so shelves look unique with zero extra backend fields. (Also cleared out a stubborn cached bordered copy of `book_2.png`!)
+* Split the shelf into two owner-editable zones (`BOOKS` tab on the left, new Pet-Menu-style `DECOR` tab on the right for up to 2 rectangular items), keeping subtle owner-only empty cues and clean read-only display for visitors.
+* Added optional `shelfDecor` support (`0..2` slugs matching `^[a-z0-9_]+$`) in `src/lib/types.ts` and `firestore.rules` so legacy rooms stay valid and new decor sprites can drop in without touching rules again.
+* Added the first decor sprite (`room_decor_1.png` - flower pot on stacked books) and synced `manifest.ts` + `ASSET_GUIDE.md`.
 
-* Custom hand-drawn bookshelf frames and more room decor sprites.
-* Drawing custom pixelated pets for more friends in the tower (keeping everything handmade rather than doing raw image uploads).
-* Flipping `CHRISTMAS_FIREWORKS_ENABLED = false` once the festive run wraps up~
+### v0.13 - Second shelf decor item (`room_decor_2`) (Dec 2026)
+* Registered `public/sprites/room/decor/room_decor_2.png` (`589 B`, `28x22` native / `56x44` at `2x`, 1 static frame, `20` pre-colored tones, clean transparent corners, `bottomPad: 0`) in `manifest.ts`, `src/lib/types.ts` (`SHELF_DECOR_OPTIONS`), and `ASSET_GUIDE.md`.
+* Verified full shelf math on `360px` mobile: `w-[288px]` centered in `332px` (`22px` margins), `272px` usable plank (`px-2`) holds 4 books (`108px`) + 2 decor items (`120px`) = `228px`, leaving a `44px` gap in the middle and `10px` headroom above the `44px` decor inside the `54px` row.
+* Sprite registry now sits at `74 total / 13 room / 44 enabled / 30 disabled`, with zero changes needed to `firestore.rules`, `RoomInteriorView.tsx`, or `SheetsAndModals.tsx`.
 
----
 
 Built slowly, mostly late at night, for the soul. :3 Thank u for dropping by.
