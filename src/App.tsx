@@ -60,6 +60,7 @@ import {
 } from './lib/towerService';
 import {
   filterActiveStamps,
+  normalizeWallTileId,
   pickVisitorStampToast,
   UNIT_ORDER_BOTTOM_UP,
   type AtmosphereMode,
@@ -189,7 +190,7 @@ function TinyWalkUpApp() {
   const [activeHotspot, setActiveHotspot] = useState<HotspotId | null>(null);
   const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>('inbox');
   const [shelfTab, setShelfTab] = useState<'books' | 'decor'>('books');
-  const [customizeTab, setCustomizeTab] = useState<'palette' | 'room' | null>(null);
+  const [customizeTab, setCustomizeTab] = useState<'style' | 'room' | null>(null);
   const [roomDraft, setRoomDraft] = useState<RoomDraft | null>(null);
   const [confirmMoveOut, setConfirmMoveOut] = useState(false);
   const pwa = usePWAInstall();
@@ -650,7 +651,7 @@ function TinyWalkUpApp() {
         }
         setActiveHotspot(null);
         setPendingAction(null);
-        setCustomizeTab((prev) => prev ?? 'palette');
+        setCustomizeTab((prev) => prev ?? 'style');
         setRoomDraft(
           (prev) =>
             prev ??
@@ -659,6 +660,8 @@ function TinyWalkUpApp() {
                   ownerName: targetUnit.ownerName,
                   themeId: targetUnit.themeId,
                   palette: { ...targetUnit.palette },
+                  status: targetUnit.status || '',
+                  wallTile: normalizeWallTileId(targetUnit.wallTile) ?? undefined,
                 }
               : null)
         );
@@ -1520,12 +1523,14 @@ function TinyWalkUpApp() {
     }
   }
 
-  function handleOpenEdit(tab: 'palette' | 'room' = 'palette') {
+  function handleOpenEdit(tab: 'style' | 'room' = 'style') {
     if (!activeUnit) return;
     setRoomDraft({
       ownerName: activeUnit.ownerName,
       themeId: activeUnit.themeId,
       palette: { ...activeUnit.palette },
+      status: activeUnit.status || '',
+      wallTile: normalizeWallTileId(activeUnit.wallTile) ?? undefined,
     });
     setConfirmMoveOut(false);
     setCustomizeTab(tab);
@@ -1914,6 +1919,7 @@ function TinyWalkUpApp() {
           <RoomInteriorView
             unit={activeUnit}
             previewPalette={roomDraft?.palette ?? null}
+            previewWallTile={roomDraft?.wallTile}
             isOwner={isOwnerOfActive}
             atmosphere={atmosphere}
             stormStrike={stormStrike}

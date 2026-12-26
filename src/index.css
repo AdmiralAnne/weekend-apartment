@@ -725,6 +725,29 @@ a {
   will-change: transform, opacity;
 }
 
+@keyframes pc-cursor-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.animate-pc-cursor {
+  animation: pc-cursor-blink 1.1s steps(2, start) infinite;
+}
+
+@keyframes pc-mini-eq {
+  0%, 100% { transform: scaleY(0.28); }
+  28% { transform: scaleY(0.95); }
+  56% { transform: scaleY(0.45); }
+  78% { transform: scaleY(0.78); }
+}
+
+.animate-pc-eq-bar {
+  transform-origin: bottom;
+  animation: pc-mini-eq var(--pc-eq-dur, 0.72s) ease-in-out infinite;
+  animation-delay: var(--pc-eq-delay, 0s);
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rain-streak,
   .rain-streak-storm,
@@ -777,5 +800,15 @@ a {
   .animate-stamp-float {
     animation: none !important;
     opacity: 0 !important;
+  }
+
+  .animate-pc-cursor {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .animate-pc-eq-bar {
+    animation: none !important;
+    transform: scaleY(var(--pc-eq-static, 0.45)) !important;
   }
 }

@@ -427,18 +427,89 @@ function PixelLightningBolt({ variant, compact }: { variant: 0 | 1 | 2; compact:
   );
 }
 
+const SKYLINE_BASE_WEATHER_FILTER: Record<AtmosphereMode, string> = {
+  DAY: 'brightness(1) saturate(1)',
+  DUSK: 'brightness(0.88) saturate(0.92)',
+  RAIN: 'brightness(0.86) saturate(0.82)',
+  SNOW: 'brightness(0.86) saturate(0.82)',
+  NIGHT: 'brightness(0.75) saturate(0.80)',
+  STORM: 'brightness(0.75) saturate(0.80)',
+};
+
+const SKYLINE_LIGHTS_OPACITY: Record<AtmosphereMode, string> = {
+  DAY: 'opacity-0',
+  DUSK: 'opacity-[0.55]',
+  RAIN: 'opacity-[0.80]',
+  SNOW: 'opacity-[0.80]',
+  NIGHT: 'opacity-100',
+  STORM: 'opacity-100',
+};
+
+/**
+ * Shared SNOW-only window sill drift reusing the existing rooftop `parapet_snow.png`
+ * asset (94×6 native, tiled horizontally at 2× integer scale = 188×12px, zero stretching).
+ */
+export function WindowSnowSill({
+  className = '',
+  style,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const entry = SPRITE_MANIFEST.parapet_snow;
+  const [failed, setFailed] = useState(false);
+
+  if (!entry.enabled || failed) {
+    return (
+      <div
+        aria-hidden="true"
+        className={`h-2 bg-[#FFFDF7] border-t border-[#C4D6E8] ${className}`}
+        style={{
+          backgroundImage: 'repeating-linear-gradient(90deg, #FFFDF7 0 14px, #EBF3FA 14px 20px)',
+          ...style,
+        }}
+      />
+    );
+  }
+
+  const src = `${getSpriteUrl(entry.path)}?v=1`;
+  const tileW = entry.width * 2;
+  const tileH = entry.height * 2;
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pixel-art ${className}`}
+      style={{
+        height: `${tileH}px`,
+        backgroundImage: `url("${src}")`,
+        backgroundRepeat: 'repeat-x',
+        backgroundPosition: 'left bottom',
+        backgroundSize: `${tileW}px ${tileH}px`,
+        imageRendering: 'pixelated',
+        filter: 'brightness(0.90) saturate(0.92)',
+        ...style,
+      }}
+    >
+      <img src={src} alt="" className="hidden" onError={() => setFailed(true)} />
+    </div>
+  );
+}
+
 export function SkyBackdrop({
   mode,
   compact = false,
   insideWindow = false,
   stormStrike = null,
   starBottomClip,
+  useCustomSkyline = false,
 }: {
   mode: AtmosphereMode;
   compact?: boolean;
   insideWindow?: boolean;
   stormStrike?: StormStrike | null;
   starBottomClip?: string;
+  useCustomSkyline?: boolean;
 }) {
   const sky = getSkyConfig(mode);
   const cloudUrls = useCloudTintedUrls(mode);
@@ -447,9 +518,18 @@ export function SkyBackdrop({
   const [failedWeatherModes, setFailedWeatherModes] = useState<
     Partial<Record<WeatherParticleMode, boolean>>
   >({});
+  const [skylineBaseFailed, setSkylineBaseFailed] = useState(false);
+  const [skylineLightsFailed, setSkylineLightsFailed] = useState(false);
   const handleWeatherLoadError = useCallback((failedMode: WeatherParticleMode) => {
     setFailedWeatherModes((prev) => (prev[failedMode] ? prev : { ...prev, [failedMode]: true }));
   }, []);
+
+  const skylineBaseMeta = SPRITE_MANIFEST.skyline_base;
+  const skylineLightsMeta = SPRITE_MANIFEST.skyline_lights;
+  const showCustomSkyline =
+    useCustomSkyline && skylineBaseMeta.enabled && !skylineBaseFailed;
+  const showCustomSkylineLights =
+    showCustomSkyline && skylineLightsMeta.enabled && !skylineLightsFailed;
 
   const useSpriteRain =
     (mode === 'RAIN' || mode === 'STORM') &&
@@ -593,68 +673,105 @@ export function SkyBackdrop({
         </svg>
       )}
 
-      {/* Distant pixel skyline silhouettes (night & dusk & storm window depth) */}
-      {(mode === 'NIGHT' || mode === 'STORM' || insideWindow) && (
-        <div className="absolute inset-x-0 bottom-0 h-[36%] flex items-end justify-between px-1 opacity-85 pointer-events-none">
-          {[
-            { w: 18, h: 48, lit: [1, 3] },
-            { w: 22, h: 68, lit: [0, 2, 4] },
-            { w: 16, h: 42, lit: [1] },
-            { w: 26, h: 78, lit: [1, 3, 5] },
-            { w: 20, h: 52, lit: [0, 2] },
-            { w: 24, h: 64, lit: [2, 4] },
-          ].map((b, i) => (
-            <div
-              key={i}
-              className="relative flex-1 mx-[1px]"
+      {/* Distant pixel skyline (opt-in PNG layers for window_frame.png, procedural rectangles elsewhere) */}
+      {showCustomSkyline ? (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-center"
+          aria-hidden="true"
+        >
+          <div className="relative w-full aspect-[127/44]">
+            <img
+              src={`${getSpriteUrl(skylineBaseMeta.path)}?v=1`}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              width={skylineBaseMeta.width * 2}
+              height={skylineBaseMeta.height * 2}
+              onError={() => setSkylineBaseFailed(true)}
+              className="pointer-events-none absolute inset-0 w-full h-full pixel-art select-none transition-[filter] duration-300 motion-reduce:transition-none"
               style={{
-                height: `${b.h}%`,
-                backgroundColor:
-                  mode === 'NIGHT'
-                    ? '#161424'
-                    : mode === 'STORM'
-                    ? '#15192B'
-                    : mode === 'DUSK'
-                    ? '#523850'
-                    : mode === 'SNOW'
-                    ? '#5B708A'
-                    : mode === 'RAIN'
-                    ? '#4B5866'
-                    : '#8CB0CA',
+                imageRendering: 'pixelated',
+                filter: SKYLINE_BASE_WEATHER_FILTER[mode],
               }}
-            >
-              {(mode === 'NIGHT' || mode === 'DUSK' || mode === 'STORM') && (
-                <div className="grid grid-cols-2 gap-[3px] p-[4px]">
-                  {[0, 1, 2, 3, 4, 5].map((wi) => (
-                    <span
-                      key={wi}
-                      className={`h-[3px] w-full ${b.lit.includes(wi) ? 'animate-twinkle' : ''}`}
-                      style={{
-                        backgroundColor: b.lit.includes(wi)
-                          ? mode === 'DUSK'
-                            ? '#FFD185'
-                            : '#FFE194'
-                          : 'transparent',
-                        animationDelay: `${(i * 0.4 + wi * 0.35).toFixed(2)}s`,
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-              {/* Quiet distant blinking skyline beacon dots (NIGHT & STORM only) */}
-              {(mode === 'NIGHT' || mode === 'STORM') && (i === 1 || i === 3 || i === 5) && (
-                <span
-                  className="absolute -top-[4px] left-1/2 -translate-x-1/2 w-[3px] h-[3px] animate-skyline-beacon"
-                  style={{
-                    backgroundColor: i === 3 ? '#D9534F' : '#E8A849',
-                    ['--beacon-dur' as string]: i === 1 ? '4.8s' : i === 3 ? '5.6s' : '6.4s',
-                    ['--beacon-delay' as string]: `${i * 0.9}s`,
-                  }}
-                />
-              )}
-            </div>
-          ))}
+            />
+            {showCustomSkylineLights && (
+              <img
+                src={`${getSpriteUrl(skylineLightsMeta.path)}?v=1`}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                width={skylineLightsMeta.width * 2}
+                height={skylineLightsMeta.height * 2}
+                onError={() => setSkylineLightsFailed(true)}
+                className={`pointer-events-none absolute inset-0 w-full h-full pixel-art select-none transition-opacity duration-500 motion-reduce:transition-none ${SKYLINE_LIGHTS_OPACITY[mode]}`}
+                style={{ imageRendering: 'pixelated' }}
+              />
+            )}
+          </div>
         </div>
+      ) : (
+        (mode === 'NIGHT' || mode === 'STORM' || insideWindow) && (
+          <div className="absolute inset-x-0 bottom-0 h-[36%] flex items-end justify-between px-1 opacity-85 pointer-events-none">
+            {[
+              { w: 18, h: 48, lit: [1, 3] },
+              { w: 22, h: 68, lit: [0, 2, 4] },
+              { w: 16, h: 42, lit: [1] },
+              { w: 26, h: 78, lit: [1, 3, 5] },
+              { w: 20, h: 52, lit: [0, 2] },
+              { w: 24, h: 64, lit: [2, 4] },
+            ].map((b, i) => (
+              <div
+                key={i}
+                className="relative flex-1 mx-[1px]"
+                style={{
+                  height: `${b.h}%`,
+                  backgroundColor:
+                    mode === 'NIGHT'
+                      ? '#161424'
+                      : mode === 'STORM'
+                      ? '#15192B'
+                      : mode === 'DUSK'
+                      ? '#523850'
+                      : mode === 'SNOW'
+                      ? '#5B708A'
+                      : mode === 'RAIN'
+                      ? '#4B5866'
+                      : '#8CB0CA',
+                }}
+              >
+                {(mode === 'NIGHT' || mode === 'DUSK' || mode === 'STORM') && (
+                  <div className="grid grid-cols-2 gap-[3px] p-[4px]">
+                    {[0, 1, 2, 3, 4, 5].map((wi) => (
+                      <span
+                        key={wi}
+                        className={`h-[3px] w-full ${b.lit.includes(wi) ? 'animate-twinkle' : ''}`}
+                        style={{
+                          backgroundColor: b.lit.includes(wi)
+                            ? mode === 'DUSK'
+                              ? '#FFD185'
+                              : '#FFE194'
+                            : 'transparent',
+                          animationDelay: `${(i * 0.4 + wi * 0.35).toFixed(2)}s`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+                {/* Quiet distant blinking skyline beacon dots (NIGHT & STORM only) */}
+                {(mode === 'NIGHT' || mode === 'STORM') && (i === 1 || i === 3 || i === 5) && (
+                  <span
+                    className="absolute -top-[4px] left-1/2 -translate-x-1/2 w-[3px] h-[3px] animate-skyline-beacon"
+                    style={{
+                      backgroundColor: i === 3 ? '#D9534F' : '#E8A849',
+                      ['--beacon-dur' as string]: i === 1 ? '4.8s' : i === 3 ? '5.6s' : '6.4s',
+                      ['--beacon-delay' as string]: `${i * 0.9}s`,
+                    }}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        )
       )}
 
       {/* Drifting palette-tinted pixel clouds (behind weather particles & fireworks) */}
@@ -783,8 +900,8 @@ export function SkyBackdrop({
           </div>
         ))}
 
-      {/* Delicate snow dusting along bottom sill of window */}
-      {insideWindow && mode === 'SNOW' && (
+      {/* Delicate snow dusting along bottom sill of window (legacy fallback when custom skyline/sill is inactive) */}
+      {insideWindow && mode === 'SNOW' && !useCustomSkyline && (
         <div
           className="absolute inset-x-0 bottom-0 h-2 bg-[#FFFDF7] border-t border-[#C4D6E8]"
           style={{

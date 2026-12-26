@@ -25,6 +25,7 @@ import {
   CODE_ALPHABET,
   normalizeShelfDecor,
   normalizeStampId,
+  normalizeWallTileId,
   pickRandomStampId,
   sanitizeHttpsUrl,
   type FeedbackPlatform,
@@ -226,6 +227,8 @@ export async function updateUnitRoom(
     ownerName: string;
     themeId: string;
     palette: RoomPalette;
+    status?: string;
+    wallTile?: string | null;
   },
   previousOwnerName?: string
 ): Promise<void> {
@@ -235,18 +238,27 @@ export async function updateUnitRoom(
   }
 
   const unitRef = doc(db, 'towers', towerId, 'units', unitId);
+  const payload: Record<string, unknown> = {
+    ownerName: cleanName,
+    themeId: data.themeId.slice(0, 40),
+    palette: {
+      wall: data.palette.wall,
+      floor: data.palette.floor,
+      accent: data.palette.accent,
+      lamp: data.palette.lamp,
+    },
+    updatedAt: serverTimestamp(),
+  };
+
+  if (data.status !== undefined) {
+    payload.status = data.status.trim().slice(0, 24);
+  }
+  if (data.wallTile !== undefined) {
+    payload.wallTile = data.wallTile === null ? null : normalizeWallTileId(data.wallTile);
+  }
+
   try {
-    await updateDoc(unitRef, {
-      ownerName: cleanName,
-      themeId: data.themeId.slice(0, 40),
-      palette: {
-        wall: data.palette.wall,
-        floor: data.palette.floor,
-        accent: data.palette.accent,
-        lamp: data.palette.lamp,
-      },
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(unitRef, payload);
 
     if (previousOwnerName !== undefined && previousOwnerName !== cleanName) {
       await updateDoc(doc(db, 'towers', towerId, 'tenants', uid), {
@@ -606,6 +618,7 @@ export async function moveOutUnit(
         music: [],
         shelf: [],
         shelfDecor: [],
+        wallTile: null,
         claimedAt: null,
         updatedAt: serverTimestamp(),
       });
@@ -644,6 +657,7 @@ export async function hostEvictUnit(
         music: [],
         shelf: [],
         shelfDecor: [],
+        wallTile: null,
         claimedAt: null,
         updatedAt: serverTimestamp(),
       });

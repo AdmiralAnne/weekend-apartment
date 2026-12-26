@@ -100,6 +100,7 @@ export interface Unit {
   music: MusicItem[];
   shelf: ShelfItem[];
   shelfDecor?: string[];
+  wallTile?: string | null;
   claimedAt?: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -242,6 +243,137 @@ export function normalizeShelfDecor(raw: unknown): string[] {
     if (out.length >= MAX_SHELF_DECOR) break;
   }
   return out;
+}
+
+export const WALL_TILE_IDS = [
+  'wall_1',
+  'wall_2',
+  'wall_3',
+  'wall_4',
+  'wall_5',
+] as const;
+
+export type WallTileId = (typeof WALL_TILE_IDS)[number];
+
+export interface WallTileOption {
+  id: WallTileId;
+  label: string;
+  fallbackColor: string;
+  fallbackCssPattern: string;
+}
+
+function makePixelTileDataUrl(svgBody: string): string {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' shape-rendering='crispEdges'>${svgBody}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+export const WALL_TILE_OPTIONS: WallTileOption[] = [
+  {
+    id: 'wall_1',
+    label: 'Warm Panel',
+    fallbackColor: '#ABA69B',
+    fallbackCssPattern: makePixelTileDataUrl(
+      "<rect width='32' height='32' fill='#ABA69B'/>" +
+        "<rect x='0' y='0' width='1' height='32' fill='#A19C91'/>" +
+        "<rect x='8' y='0' width='1' height='32' fill='#A19C91'/>" +
+        "<rect x='16' y='0' width='1' height='32' fill='#A19C91'/>" +
+        "<rect x='24' y='0' width='1' height='32' fill='#A19C91'/>" +
+        "<rect x='3' y='5' width='1' height='3' fill='#A39E94'/>" +
+        "<rect x='12' y='14' width='1' height='4' fill='#A39E94'/>" +
+        "<rect x='20' y='8' width='1' height='3' fill='#A39E94'/>" +
+        "<rect x='28' y='21' width='1' height='4' fill='#A39E94'/>"
+    ),
+  },
+  {
+    id: 'wall_2',
+    label: 'Wall 2',
+    fallbackColor: '#BA8573',
+    fallbackCssPattern: makePixelTileDataUrl(
+      "<rect width='32' height='32' fill='#9E6F60'/>" +
+        "<rect x='0' y='0' width='15' height='7' fill='#BC8876'/><rect x='0' y='0' width='15' height='1' fill='#CA9988'/><rect x='1' y='2' width='3' height='1' fill='#AE7A69'/>" +
+        "<rect x='16' y='0' width='15' height='7' fill='#B37F6E'/><rect x='16' y='0' width='15' height='1' fill='#C18F7E'/><rect x='23' y='4' width='4' height='1' fill='#A67363'/>" +
+        "<rect x='0' y='8' width='7' height='7' fill='#B58170'/><rect x='0' y='8' width='7' height='1' fill='#C49281'/>" +
+        "<rect x='8' y='8' width='15' height='7' fill='#C28F7C'/><rect x='8' y='8' width='15' height='1' fill='#CFA08E'/><rect x='11' y='12' width='3' height='1' fill='#B48170'/>" +
+        "<rect x='24' y='8' width='8' height='7' fill='#B58170'/><rect x='24' y='8' width='8' height='1' fill='#C49281'/>" +
+        "<rect x='0' y='16' width='15' height='7' fill='#B27D6C'/><rect x='0' y='16' width='15' height='1' fill='#C08E7D'/><rect x='9' y='19' width='2' height='1' fill='#A77363'/>" +
+        "<rect x='16' y='16' width='15' height='7' fill='#BE8B79'/><rect x='16' y='16' width='15' height='1' fill='#CC9C8A'/><rect x='19' y='20' width='4' height='1' fill='#B07D6C'/>" +
+        "<rect x='0' y='24' width='7' height='7' fill='#BE8B79'/><rect x='0' y='24' width='7' height='1' fill='#CC9C8A'/>" +
+        "<rect x='8' y='24' width='15' height='7' fill='#B68271'/><rect x='8' y='24' width='15' height='1' fill='#C59382'/><rect x='14' y='27' width='3' height='1' fill='#A87564'/>" +
+        "<rect x='24' y='24' width='8' height='7' fill='#BE8B79'/><rect x='24' y='24' width='8' height='1' fill='#CC9C8A'/>"
+    ),
+  },
+  {
+    id: 'wall_3',
+    label: 'Wall 3',
+    fallbackColor: '#D8BD96',
+    fallbackCssPattern: makePixelTileDataUrl(
+      "<rect width='32' height='32' fill='#D8BD96'/>" +
+        "<rect x='0' y='0' width='32' height='1' fill='#E4CCA8'/><rect x='0' y='7' width='32' height='1' fill='#B2946C'/>" +
+        "<rect x='4' y='3' width='8' height='1' fill='#CEB188'/><rect x='20' y='5' width='7' height='1' fill='#DFC6A1'/>" +
+        "<rect x='26' y='0' width='1' height='7' fill='#B89B74'/>" +
+        "<rect x='0' y='8' width='32' height='8' fill='#D2B68E'/>" +
+        "<rect x='0' y='8' width='32' height='1' fill='#E0C7A1'/><rect x='0' y='15' width='32' height='1' fill='#AA8C64'/>" +
+        "<rect x='12' y='11' width='9' height='1' fill='#C6A87E'/><rect x='2' y='13' width='5' height='1' fill='#DBC29D'/>" +
+        "<rect x='9' y='8' width='1' height='7' fill='#B1946C'/>" +
+        "<rect x='0' y='16' width='32' height='1' fill='#E5CFAF'/><rect x='0' y='23' width='32' height='1' fill='#B2946C'/>" +
+        "<rect x='16' y='19' width='10' height='1' fill='#CEB188'/><rect x='5' y='21' width='6' height='1' fill='#E2CBA8'/>" +
+        "<rect x='20' y='16' width='1' height='7' fill='#B89B74'/>" +
+        "<rect x='0' y='24' width='32' height='8' fill='#D4B891'/>" +
+        "<rect x='0' y='24' width='32' height='1' fill='#E2C9A4'/><rect x='0' y='31' width='32' height='1' fill='#AA8C64'/>" +
+        "<rect x='6' y='27' width='7' height='1' fill='#C8AA81'/><rect x='22' y='28' width='6' height='1' fill='#DFC6A1'/>" +
+        "<rect x='3' y='24' width='1' height='7' fill='#B1946C'/>"
+    ),
+  },
+  {
+    id: 'wall_4',
+    label: 'Wall 4',
+    fallbackColor: '#8B98A6',
+    fallbackCssPattern: makePixelTileDataUrl(
+      "<rect width='32' height='32' fill='#6E7B8A'/>" +
+        "<rect x='0' y='0' width='18' height='10' fill='#8E9BA8'/><rect x='0' y='0' width='18' height='1' fill='#A0ACB8'/><rect x='2' y='6' width='5' height='1' fill='#818E9B'/>" +
+        "<rect x='19' y='0' width='12' height='10' fill='#84919F'/><rect x='19' y='0' width='12' height='1' fill='#96A3B0'/>" +
+        "<rect x='0' y='11' width='9' height='10' fill='#8592A0'/><rect x='0' y='11' width='9' height='1' fill='#98A5B2'/>" +
+        "<rect x='10' y='11' width='14' height='10' fill='#929FAD'/><rect x='10' y='11' width='14' height='1' fill='#A4B1BE'/><rect x='15' y='16' width='4' height='1' fill='#84919F'/>" +
+        "<rect x='25' y='11' width='7' height='10' fill='#8996A4'/><rect x='25' y='11' width='7' height='1' fill='#9CA9B6'/>" +
+        "<rect x='0' y='22' width='13' height='9' fill='#909DAA'/><rect x='0' y='22' width='13' height='1' fill='#A2AFB9'/>" +
+        "<rect x='14' y='22' width='17' height='9' fill='#8693A1'/><rect x='14' y='22' width='17' height='1' fill='#99A6B3'/><rect x='22' y='26' width='4' height='1' fill='#7A8795'/>"
+    ),
+  },
+  {
+    id: 'wall_5',
+    label: 'Wall 5',
+    fallbackColor: '#B8C7B2',
+    fallbackCssPattern: makePixelTileDataUrl(
+      "<rect width='32' height='32' fill='#B8C7B2'/>" +
+        "<rect x='0' y='0' width='1' height='32' fill='#93A58C'/>" +
+        "<rect x='1' y='0' width='1' height='32' fill='#C9D6C3'/>" +
+        "<rect x='3' y='3' width='10' height='26' fill='#C2D0BC'/>" +
+        "<rect x='4' y='4' width='8' height='24' fill='#B4C4AE'/>" +
+        "<rect x='4' y='4' width='8' height='1' fill='#A4B59E'/>" +
+        "<rect x='4' y='4' width='1' height='24' fill='#A4B59E'/>" +
+        "<rect x='16' y='0' width='1' height='32' fill='#93A58C'/>" +
+        "<rect x='17' y='0' width='1' height='32' fill='#C9D6C3'/>" +
+        "<rect x='19' y='3' width='10' height='26' fill='#C2D0BC'/>" +
+        "<rect x='20' y='4' width='8' height='24' fill='#B4C4AE'/>" +
+        "<rect x='20' y='4' width='8' height='1' fill='#A4B59E'/>" +
+        "<rect x='20' y='4' width='1' height='24' fill='#A4B59E'/>"
+    ),
+  },
+];
+
+const WALL_TILE_PATTERN = /^wall_[a-z0-9_]{1,24}$/;
+
+export function normalizeWallTileId(raw: unknown): WallTileId | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim();
+  if (!WALL_TILE_PATTERN.test(clean)) return null;
+  return WALL_TILE_OPTIONS.some((opt) => opt.id === clean) ? (clean as WallTileId) : null;
+}
+
+export function getWallTileOption(raw: unknown): WallTileOption | null {
+  const id = normalizeWallTileId(raw);
+  if (!id) return null;
+  return WALL_TILE_OPTIONS.find((opt) => opt.id === id) ?? null;
 }
 
 export const VIBE_TRACKS: { id: VibeTrackId; title: string; subtitle: string }[] = [

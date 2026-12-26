@@ -1,19 +1,28 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { SWATCH_PALETTE_32, THEME_PRESETS } from '../lib/palettes';
 import { sanitizeDisplayName } from '../lib/towerService';
-import type { RoomPalette, Unit } from '../lib/types';
+import {
+  normalizeWallTileId,
+  STATUS_PRESETS,
+  WALL_TILE_OPTIONS,
+  type RoomPalette,
+  type Unit,
+  type WallTileId,
+} from '../lib/types';
+import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 
 export interface RoomDraft {
   ownerName: string;
   themeId: string;
   palette: RoomPalette;
+  status: string;
+  wallTile?: WallTileId | null;
 }
 
 export function CustomizeSheet({
   unit,
   draft,
-  initialTab = 'palette',
+  initialTab = 'style',
   confirmMoveOut,
   onRequestMoveOut,
   onCancelMoveOut,
@@ -24,7 +33,7 @@ export function CustomizeSheet({
 }: {
   unit: Unit;
   draft: RoomDraft;
-  initialTab?: 'palette' | 'room';
+  initialTab?: 'style' | 'room';
   confirmMoveOut: boolean;
   onRequestMoveOut: () => void;
   onCancelMoveOut: () => void;
@@ -33,8 +42,7 @@ export function CustomizeSheet({
   onMoveOut: () => Promise<void>;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'palette' | 'room'>(initialTab);
-  const [activeSwatch, setActiveSwatch] = useState<keyof RoomPalette>('wall');
+  const [tab, setTab] = useState<'style' | 'room'>(initialTab);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [movingOut, setMovingOut] = useState(false);
@@ -46,12 +54,7 @@ export function CustomizeSheet({
     }
   }, [confirmMoveOut]);
 
-  const swatchLabels: { key: keyof RoomPalette; label: string }[] = [
-    { key: 'wall', label: 'Walls' },
-    { key: 'floor', label: 'Floor' },
-    { key: 'accent', label: 'Accent' },
-    { key: 'lamp', label: 'Lamp' },
-  ];
+  const selectedWallTile = normalizeWallTileId(draft.wallTile);
 
   async function handleSave() {
     setError(null);
@@ -105,20 +108,18 @@ export function CustomizeSheet({
           </button>
         </div>
 
-        {/* 2 Tabs: Palette & Room */}
+        {/* 2 Tabs: STYLE & ROOM */}
         <div className="grid grid-cols-2 border-b-2 border-[#1C1917] bg-[#EFE7D4]">
-          {(['palette', 'room'] as const).map((t) => (
+          {(['style', 'room'] as const).map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => {
-                setTab(t);
-              }}
+              onClick={() => setTab(t)}
               className={`font-pixel text-[10px] min-h-[44px] border-r-2 last:border-r-0 border-[#1C1917] transition-colors ${
                 tab === t ? 'bg-[#FFE194] text-[#1C1917]' : 'bg-[#F6F1E3] text-[#5C554F]'
               }`}
             >
-              {t === 'palette' ? 'PALETTE' : 'ROOM'}
+              {t === 'style' ? 'STYLE' : 'ROOM'}
             </button>
           ))}
         </div>
@@ -126,103 +127,72 @@ export function CustomizeSheet({
         {/* Scrollable body */}
         <div className="overflow-y-auto zine-scroll p-3.5 flex-1">
           {error && (
-            <p className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+            <p
+              className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto"
+              role="alert"
+            >
               {error}
             </p>
           )}
 
-          {tab === 'palette' && (
-            <div className="flex flex-col gap-4">
-              {/* 12 Curated Presets */}
+          {tab === 'style' && (
+            <div className="flex flex-col gap-3.5">
               <div>
-                <p className="font-pixel text-[10px] text-[#5C554F] mb-2">12 PRESET THEMES</p>
+                <p className="font-pixel text-[10px] text-[#5C554F] mb-2">WALLS</p>
                 <div className="grid grid-cols-2 gap-2">
-                  {THEME_PRESETS.map((preset) => {
-                    const active = draft.themeId === preset.id;
+                  {WALL_TILE_OPTIONS.map((tile) => {
+                    const active = selectedWallTile === tile.id;
+                    const manifestEntry = SPRITE_MANIFEST[tile.id];
+                    const bgImage = manifestEntry.enabled
+                      ? `url(${getSpriteUrl(manifestEntry.path)}?v=1)`
+                      : tile.fallbackCssPattern;
+                    const tileSize = `${manifestEntry.width * 2}px ${manifestEntry.height * 2}px`;
+
                     return (
                       <button
-                        key={preset.id}
+                        key={tile.id}
                         type="button"
                         onClick={() => {
                           onChangeDraft({
                             ...draft,
-                            themeId: preset.id,
-                            palette: { ...preset.palette },
+                            wallTile: tile.id,
                           });
                         }}
-                        className={`text-left border-2 border-[#1C1917] p-2 transition-transform active:translate-x-[1px] active:translate-y-[1px] ${
+                        aria-pressed={active}
+                        className={`text-left border-2 border-[#1C1917] p-1.5 min-h-[44px] flex flex-col gap-1.5 transition-transform active:translate-x-[1px] active:translate-y-[1px] cursor-pointer ${
                           active ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]' : 'bg-[#FFFDF7]'
                         }`}
                       >
-                        <div className="flex gap-1 mb-1.5">
-                          {(['wall', 'floor', 'accent', 'lamp'] as const).map((k) => (
-                            <span
-                              key={k}
-                              className="h-4 flex-1 border border-[#1C1917]"
-                              style={{ backgroundColor: preset.palette[k] }}
-                            />
-                          ))}
+                        <div
+                          className="w-full h-16 border-2 border-[#1C1917] pixel-art"
+                          style={{
+                            backgroundColor: tile.fallbackColor,
+                            backgroundImage: bgImage,
+                            backgroundRepeat: 'repeat',
+                            backgroundSize: tileSize,
+                            imageRendering: 'pixelated',
+                          }}
+                          aria-hidden="true"
+                        />
+                        <div className="flex items-center justify-between gap-1 px-0.5">
+                          <span className="font-pixel text-[8.5px] text-[#1C1917] truncate">
+                            {tile.label}
+                          </span>
+                          {active && (
+                            <span className="font-pixel text-[7px] bg-[#1C1917] text-[#FFE194] px-1 py-0.5 shrink-0">
+                              ON
+                            </span>
+                          )}
                         </div>
-                        <p className="text-[12px] font-bold leading-tight truncate">{preset.name}</p>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* 4 Custom 32-Color Swatch Pickers */}
-              <div className="border-t-2 border-[#1C1917] pt-3">
-                <p className="font-pixel text-[10px] text-[#5C554F] mb-2">CUSTOM SWATCHES (32 COLORS)</p>
-                <div className="grid grid-cols-4 gap-1.5 mb-2.5">
-                  {swatchLabels.map(({ key, label }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setActiveSwatch(key);
-                      }}
-                      className={`border-2 border-[#1C1917] px-1 py-1.5 flex flex-col items-center gap-1 min-h-[48px] ${
-                        activeSwatch === key ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]' : 'bg-[#FFFDF7]'
-                      }`}
-                    >
-                      <span
-                        className="w-6 h-4 border border-[#1C1917]"
-                        style={{ backgroundColor: draft.palette[key] }}
-                      />
-                      <span className="font-pixel text-[8px]">{label}</span>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-8 gap-1.5">
-                  {SWATCH_PALETTE_32.map((hex) => {
-                    const selected = draft.palette[activeSwatch].toUpperCase() === hex.toUpperCase();
-                    return (
-                      <button
-                        key={hex}
-                        type="button"
-                        aria-label={`Set ${activeSwatch} to ${hex}`}
-                        onClick={() => {
-                          onChangeDraft({
-                            ...draft,
-                            themeId: 'custom',
-                            palette: {
-                              ...draft.palette,
-                              [activeSwatch]: hex,
-                            },
-                          });
-                        }}
-                        className={`aspect-square w-full min-h-[38px] border-2 ${
-                          selected
-                            ? 'border-[#1C1917] ring-2 ring-[#1C1917] scale-105 z-10'
-                            : 'border-[#1C1917]/60'
-                        }`}
-                        style={{ backgroundColor: hex }}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
+              <p className="text-[12px] text-[#6B625A] text-center pt-1">
+                More styles coming soon — windows &amp; floors.
+              </p>
             </div>
           )}
 
@@ -240,6 +210,39 @@ export function CustomizeSheet({
                   onChange={(e) => onChangeDraft({ ...draft, ownerName: e.target.value })}
                   className="zine-input w-full px-3 py-2 text-[16px] min-h-[46px]"
                 />
+              </div>
+
+              {/* Relocated Status Editor */}
+              <div className="border-t-2 border-[#1C1917] pt-3.5">
+                <label htmlFor="edit-room-status" className="block font-pixel text-[10px] text-[#5C554F] mb-1.5">
+                  STATUS (MAX 24 CHARS)
+                </label>
+                <input
+                  id="edit-room-status"
+                  type="text"
+                  maxLength={24}
+                  value={draft.status}
+                  onChange={(e) => onChangeDraft({ ...draft, status: e.target.value })}
+                  placeholder="Custom status..."
+                  className="zine-input w-full px-3 py-2 text-[16px] min-h-[46px]"
+                />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {STATUS_PRESETS.map((preset) => {
+                    const active = draft.status.trim() === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => onChangeDraft({ ...draft, status: preset })}
+                        className={`border-2 border-[#1C1917] px-2 py-1 text-[12px] font-bold min-h-[36px] cursor-pointer ${
+                          active ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <p className="text-[13px] text-[#5C554F] bg-[#EFE7D4] border-2 border-[#1C1917] p-2.5 leading-snug">

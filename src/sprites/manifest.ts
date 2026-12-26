@@ -1,6 +1,6 @@
 import type { AtmosphereMode, PetType } from '../lib/types';
 
-export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui' | 'weather' | 'audio' | 'stamps';
+export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui' | 'weather' | 'audio' | 'stamps' | 'walls';
 
 export interface SpriteEntry {
   /** Path relative to public/sprites/ (e.g. "pets/orange_tabby.png") */
@@ -160,11 +160,19 @@ export const SPRITE_MANIFEST = {
   // === ROOM INTERIOR PROPS (14) ===
   pc_desk: {
     path: 'room/pc_desk.png',
-    enabled: false,
-    width: 96,
-    height: 52,
+    enabled: true,
+    width: 166,
+    height: 16,
     frames: 1,
-    note: 'Optional overlay frame for the foreground PC monitor + desk slab.',
+    note: 'Custom wood desk strip with brass handle, sticky notes, and right-side creeping moss (166×16 native, rendered 2× at 332×32 flush beneath pc_monitor.png; moss x=109..159).',
+  },
+  pc_monitor: {
+    path: 'room/pc_monitor.png',
+    enabled: true,
+    width: 96,
+    height: 56,
+    frames: 1,
+    note: 'Retro beige PC monitor + baked-in keyboard (96×56 native, 2× = 192×112). Transparent screen cutout inside bezel: x=19..75, y=4..36 (57×33 native = 114×66 at 2×).',
   },
   bookshelf_frame: {
     path: 'room/bookshelf_frame.png',
@@ -224,11 +232,27 @@ export const SPRITE_MANIFEST = {
   },
   window_frame: {
     path: 'room/window_frame.png',
-    enabled: false,
-    width: 96,
-    height: 56,
+    enabled: true,
+    width: 166,
+    height: 92,
     frames: 1,
-    note: 'Optional window frame overlay (transparent center for live sky).',
+    note: 'Full window frame + curtains + wood sill (166×92 native, rendered 2× at 332×184; inner panes transparent for live sky).',
+  },
+  skyline_base: {
+    path: 'room/skyline_base.png',
+    enabled: true,
+    width: 127,
+    height: 44,
+    frames: 1,
+    note: 'Distant city skyline silhouette for interior window glass opening (127×44 native, bottom-flush at 2× = 254×88 inside window_frame.png).',
+  },
+  skyline_lights: {
+    path: 'room/skyline_lights.png',
+    enabled: true,
+    width: 127,
+    height: 44,
+    frames: 1,
+    note: 'Lit windows + rooftop beacon overlay paired with skyline_base (127×44 native, bottom-flush at 2× = 254×88; opacity fades by weather).',
   },
   mail_slot: {
     path: 'room/mail_slot.png',
@@ -332,7 +356,7 @@ export const SPRITE_MANIFEST = {
   },
   unit_wall_tile: {
     path: 'exterior/unit_wall_tile.png',
-    enabled: false,
+    enabled: true,
     width: 16,
     height: 16,
     frames: 1,
@@ -735,6 +759,48 @@ export const SPRITE_MANIFEST = {
     height: 28,
     frames: 1,
     note: 'Vintage door postage stamp #10 (18×28 native, rendered 2× at 36×56).',
+  },
+
+  // === WALL TILES (5) ===
+  wall_1: {
+    path: 'room/walls/wall_1.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 1,
+    note: 'Seamless opaque 32×32 warm greige vertical wood-panel wall tile (rendered 2× repeated at 64×64).',
+  },
+  wall_2: {
+    path: 'room/walls/wall_2.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 1,
+    note: 'Future seamless opaque 32×32 wall tile slot #2 (rendered 2× repeated at 64×64).',
+  },
+  wall_3: {
+    path: 'room/walls/wall_3.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 1,
+    note: 'Future seamless opaque 32×32 wall tile slot #3 (rendered 2× repeated at 64×64).',
+  },
+  wall_4: {
+    path: 'room/walls/wall_4.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 1,
+    note: 'Future seamless opaque 32×32 wall tile slot #4 (rendered 2× repeated at 64×64).',
+  },
+  wall_5: {
+    path: 'room/walls/wall_5.png',
+    enabled: true,
+    width: 32,
+    height: 32,
+    frames: 1,
+    note: 'Future seamless opaque 32×32 wall tile slot #5 (rendered 2× repeated at 64×64).',
   },
 } satisfies Record<string, SpriteEntry>;
 

@@ -25,6 +25,7 @@ import {
   type Unit,
   type UnitStamp,
 } from '../lib/types';
+import { SPRITE_MANIFEST } from '../sprites/manifest';
 import {
   PetSprite,
   PixelEnvelope,
@@ -32,6 +33,7 @@ import {
   ShelfDecorSprite,
   SkyBackdrop,
   StampSprite,
+  WindowSnowSill,
 } from './PixelArt';
 
 export const WAITLIST_PROMPT = 'NO VACANCIES · WAITLIST';
@@ -1317,25 +1319,56 @@ export function HotspotModal({
             );
           })()}
 
-          {hotspot === 'window' && (
+          {hotspot === 'window' && (() => {
+            const useCustomPreviewSkyline =
+              SPRITE_MANIFEST.skyline_base.enabled && SPRITE_MANIFEST.skyline_lights.enabled;
+
+            return (
             <div className="flex flex-col gap-3.5">
-              <div className="relative h-[126px] border-2 border-[#1C1917] overflow-hidden">
-                <SkyBackdrop mode={atmosphere} compact insideWindow />
-                {/* Pixel window panes */}
-                <div className="absolute inset-0 pointer-events-none border-4 border-[#F6F1E3]/15">
-                  <div className="absolute left-1/2 top-0 bottom-0 w-1 -translate-x-1/2 bg-[#1C1917]" />
-                  <div className="absolute top-1/2 left-0 right-0 h-1 -translate-y-1/2 bg-[#1C1917]" />
-                </div>
-                {unit.pet !== 'none' && (
-                  <div className="absolute bottom-2 right-4 z-10 flex flex-col items-center">
-                    <PetSprite pet={unit.pet} size={64} />
-                    <span
-                      className="w-12 h-[4px] -mt-[3px] bg-[#1C1917]/25 pointer-events-none"
-                      aria-hidden="true"
-                    />
+              {useCustomPreviewSkyline ? (
+                <div className="relative w-[260px] max-w-full mx-auto border-[3px] border-[#A95A32] bg-[#A95A32] overflow-hidden">
+                  {/* Exact 254×112 inner glass opening (2× native skyline width 127×2 = 254px) */}
+                  <div className="relative w-full h-[112px] overflow-hidden">
+                    <SkyBackdrop mode={atmosphere} compact insideWindow useCustomSkyline />
                   </div>
-                )}
-              </div>
+                  {/* Matching bottom wood sill rail (#C9754A flush beneath glass & skyline) */}
+                  <div className="w-full h-[10px] bg-[#C9754A]" aria-hidden="true" />
+                  {/* SNOW sill drift reusing rooftop parapet_snow.png (nudged 2px down onto wood sill lip) */}
+                  {atmosphere === 'SNOW' && (
+                    <WindowSnowSill
+                      className="pointer-events-none absolute inset-x-0 z-[11]"
+                      style={{ bottom: '8px' }}
+                    />
+                  )}
+                  {unit.pet !== 'none' && (
+                    <div className="absolute bottom-[10px] right-3 z-30 flex flex-col items-center">
+                      <PetSprite pet={unit.pet} size={64} />
+                      <span
+                        className="w-12 h-[4px] -mt-[3px] bg-[#1C1917]/25 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="relative h-[126px] border-2 border-[#1C1917] overflow-hidden">
+                  <SkyBackdrop mode={atmosphere} compact insideWindow />
+                  {/* Pixel window panes */}
+                  <div className="absolute inset-0 pointer-events-none border-4 border-[#F6F1E3]/15">
+                    <div className="absolute left-1/2 top-0 bottom-0 w-1 -translate-x-1/2 bg-[#1C1917]" />
+                    <div className="absolute top-1/2 left-0 right-0 h-1 -translate-y-1/2 bg-[#1C1917]" />
+                  </div>
+                  {unit.pet !== 'none' && (
+                    <div className="absolute bottom-2 right-4 z-10 flex flex-col items-center">
+                      <PetSprite pet={unit.pet} size={64} />
+                      <span
+                        className="w-12 h-[4px] -mt-[3px] bg-[#1C1917]/25 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {isOwner ? (
                 <>
@@ -1475,7 +1508,8 @@ export function HotspotModal({
                 </>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {hotspot === 'door' && !isOwner && (
             <div className="flex flex-col gap-4">

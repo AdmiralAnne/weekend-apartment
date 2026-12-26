@@ -1,15 +1,16 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **85 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **93 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **15** slots
-- `room/` — **14** slots
+- `room/` — **17** slots
 - `exterior/` — **9** slots
 - `rooftop/` — **2** slots
 - `weather/` — **9** slots
 - `audio/` — **4** slots
 - `ui/` — **22** slots
 - `stamps/` — **10** slots
-- **Enabled status:** `45` enabled (`enabled: true`) / `40` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- `walls/` — **5** slots (`public/sprites/room/walls/`)
+- **Enabled status:** `56` enabled (`enabled: true`) / `37` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -61,13 +62,14 @@
 
 ---
 
-## Room Interior Props (`room/`, 14 slots)
+## Room Interior Props (`room/`, 17 slots)
 
 > **Shelf decor naming convention:** Drop additional pre-colored right-side shelf sprites in `public/sprites/room/decor/` as **`room_decor_N.png`** (target **`28×22`** static = `56×44` at `2×`, or **`56×22`** 2-frame horizontal strip), bottom-flush (`bottomPad: 0`). Register each in `manifest.ts` and add a short display label in `SHELF_DECOR_OPTIONS` (`src/lib/types.ts`).
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| `pc_desk` | `room/pc_desk.png` | `96×52` | 1 | `96×52` | — | `Overlay` — `RoomInteriorView.tsx` (`286×136`, centered `z-30`, `fallback={null}`). Keep monitor screen interior transparent so live game title stays readable. | Optional overlay frame for the foreground PC monitor + desk slab. |
+| `pc_desk` | `room/pc_desk.png` | `166×16` | 1 | `166×16` | — | `Wired (live)` — `RoomInteriorView.tsx` (`332×32` at `2×`, `?v=1`, flush beneath `pc_monitor.png`, aligned to `window_frame.png`). No overlaid badge/button so handle, sticky notes, and moss stay visible. | Wood desk strip (`y=0` top rim; brass handle `x=14..33`, sticky notes `x=68..86`, moss `x=109..159` reserved for future treats; `0` partial alpha). |
+| `pc_monitor` | `room/pc_monitor.png` | `96×56` | 1 | `96×56` | — | `Wired (live)` — `RoomInteriorView.tsx` (`192×112` at `2×`, `?v=1`, left-offset `ml-[10px]` inside `332px`). Live screen masked strictly behind inner bezel cutout (`x=19..75, y=4..36` = `57×33` native / `114×66` at `2×`). | Retro beige PC monitor + baked-in keyboard (`y=41..55`, flush bottom `y=55`, `0` partial alpha). |
 | `bookshelf_frame` | `room/bookshelf_frame.png` | `144×16` | 1 | `144×16` | — | `Wired (live)` — `RoomInteriorView.tsx` (`288×32` at `2×`; plank top `y=0`, brackets `y=9..15`). Replaces flat CSS plank + brackets. | Colored wood shelf plank + brackets (enabled). |
 | `book_1` | `room/book_1.png` | `11×17` | 1 | `11×17` | — | `Wired (live)` — Cached 3-tone tinted spine (`22×34` at `2×`) on left side of shelf via `ShelfBookSprite`. | 3-tone borderless grayscale (`#666666/#B3B3B3/#FFFFFF`), 12 vintage swatches. |
 | `book_2` | `room/book_2.png` | `11×20` | 1 | `11×20` | — | `Wired (live)` — Cached 3-tone tinted spine (`22×40` at `2×`) on left side of shelf via `ShelfBookSprite`. | Tall 3-tone borderless grayscale spine, 12 vintage swatches. |
@@ -75,7 +77,9 @@
 | `book_4` | `room/book_4.png` | `10×19` | 1 | `10×19` | — | `Wired (live)` — Cached 3-tone tinted spine (`20×38` at `2×`) on left side of shelf via `ShelfBookSprite`. | Slim 3-tone borderless grayscale spine, 12 vintage swatches. |
 | `room_decor_1` | `room/decor/room_decor_1.png` | `28×22` | 1 | `28×22` | — | `Wired (live)` — Right-side shelf decor slot (`56×44` at `2×`, up to 2 picked via Shelf `DECOR` tab). | Pre-colored decor sprite (`bottomPad: 0`, enabled). |
 | `room_decor_2` | `room/decor/room_decor_2.png` | `28×22` | 1 | `28×22` | — | `Wired (live)` — Right-side shelf decor slot (`56×44` at `2×`, up to 2 picked via Shelf `DECOR` tab). | Pre-colored decor sprite (`bottomPad: 0`, enabled). |
-| `window_frame` | `room/window_frame.png` | `96×56` | 1 | `96×56` | — | `Overlay` — `RoomInteriorView.tsx` (`362×190`, `object-fill`, `fallback={null}`). Center pane **must** stay transparent for live sky, weather, and curtains. | Optional window frame overlay (transparent center for live sky). |
+| `window_frame` | `room/window_frame.png` | `166×92` | 1 | `166×92` | — | `Wired (live)` — `RoomInteriorView.tsx` (`332×184` at `2×`, `?v=1`, weather brightness/saturation filter). Inner panes (`x=18..79`, `x=86..144`, `y=12..84`) stay transparent. | Full window frame, curtains, center mullion, and bottom wood rail (enabled). |
+| `skyline_base` | `room/skyline_base.png` | `127×44` | 1 | `127×44` | — | `Wired (live)` — `SkyBackdrop` (`useCustomSkyline` in `RoomInteriorView.tsx` only), bottom-flush inside `window_frame.png` glass opening (`254×88` at `2×`, `?v=1`). | Base city silhouette (`#547083`/`#718A98`/`#B9C5CB`, opaque binary alpha; weather brightness/saturation dial). |
+| `skyline_lights` | `room/skyline_lights.png` | `127×44` | 1 | `127×44` | — | `Wired (live)` — `SkyBackdrop` (`useCustomSkyline` in `RoomInteriorView.tsx` only), stacked identically over `skyline_base` (`254×88` at `2×`, `?v=1`). | Lit windows (`#FB980E`/`#FFE49A`), beacons (`#D9534F`/`#E8A849`), and semi-transparent building tint; opacity `0`/`0.55`/`0.80`/`1`. |
 | `mail_slot` | `room/mail_slot.png` | `24×16` | 1 | `24×16` | — | `Wired (live)` — `RoomInteriorView.tsx` (`20×14`) inside owner Mail Slot bar (fallback: `<PixelEnvelope />`). | Small brass/wood mail slot icon inside the floor Mail bar. |
 | `lofi_cassette` | `room/lofi_cassette.png` | `20×14` | 2 | `40×14` | `2` (`500 ms`) | `Wired (live)` — `RoomInteriorView.tsx` (`20×14`) in bottom Lo-Fi player strip (fallback: 3-bar CSS equalizer). | Mini cassette/reel graphic for the bottom Lo-Fi player strip. |
 | `desk_lamp` | `room/desk_lamp.png` | `24×14` | 1 | `24×14` | — | `Unwired` (slot kept disabled; superseded by `ceiling_lamp` in `RoomInteriorView.tsx`). | Optional hanging ceiling lamp shade sprite overlay. |
@@ -192,6 +196,20 @@
 | `stamp_8` | `stamps/stamp_8.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #8 |
 | `stamp_9` | `stamps/stamp_9.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #9 |
 | `stamp_10` | `stamps/stamp_10.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #10 |
+
+---
+
+## Wall Tiles (`room/walls/`, 5 slots)
+
+> Seamless **opaque** `32×32` PNG tiles (`public/sprites/room/walls/wall_*.png`), repeated at exact `2×` integer scale (`background-size: 64px 64px`, `background-repeat: repeat`, `image-rendering: pixelated`) behind `weatherTint` and the ceiling lamp glow in `RoomInteriorView.tsx`, and previewed live in `CustomizeSheet.tsx` → `STYLE`. Keep colors muted and cozy so books, shelves, window frames, and text stay crisp and readable. While `enabled: false`, each slot renders its built-in pixel SVG fallback pattern with zero network requests.
+
+| Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Tiled Render Size (`2×`) | Live Wiring | Note |
+| :--- | :--- | :---: | :---: | :---: | :--- | :--- |
+| `wall_1` | `room/walls/wall_1.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — **enabled** (`?v=1` in CSS URL) | Warm greige vertical wood-panel (`#ABA69B`/`#A39E94`/`#A19C91`, opaque RGBA) |
+| `wall_2` | `room/walls/wall_2.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — CSS pixel fallback until enabled | Future wall tile slot #2 (dusty terracotta brick fallback) |
+| `wall_3` | `room/walls/wall_3.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — CSS pixel fallback until enabled | Future wall tile slot #3 (soft pale honey planks fallback) |
+| `wall_4` | `room/walls/wall_4.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — CSS pixel fallback until enabled | Future wall tile slot #4 (muted slate stone fallback) |
+| `wall_5` | `room/walls/wall_5.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — CSS pixel fallback until enabled | Future wall tile slot #5 (soft sage paneling fallback) |
 
 ---
 

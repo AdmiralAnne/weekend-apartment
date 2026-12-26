@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Mail, Palette, Stamp, X } from 'lucide-react';
+import { useAudio } from '../audio/audioStore';
 import { getContrastText, mixHex } from '../lib/palettes';
 import {
+  getWallTileOption,
   normalizeShelfDecor,
   SHELF_DECOR_OPTIONS,
   type AtmosphereMode,
@@ -11,6 +13,7 @@ import {
   type StormStrike,
   type Unit,
 } from '../lib/types';
+import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
 import {
   getRoomWeatherTint,
@@ -21,12 +24,14 @@ import {
   ShelfDecorSprite,
   SkyBackdrop,
   StampSprite,
+  WindowSnowSill,
 } from './PixelArt';
 import { SpriteSlot } from './SpriteSlot';
 
 interface RoomInteriorViewProps {
   unit: Unit;
   previewPalette?: RoomPalette | null;
+  previewWallTile?: string | null;
   isOwner: boolean;
   atmosphere: AtmosphereMode;
   stormStrike?: StormStrike | null;
@@ -42,7 +47,7 @@ interface RoomInteriorViewProps {
   onBack: () => void;
   onElevator: (dir: 'up' | 'down') => void;
   onCycleAtmosphere: () => void;
-  onOpenEdit: (tab?: 'palette' | 'room') => void;
+  onOpenEdit: (tab?: 'style' | 'room') => void;
   onSelectHotspot: (hotspot: HotspotId, options?: { shelfTab?: 'books' | 'decor' }) => void;
   onLeaveStamp: () => void;
 }
@@ -64,6 +69,58 @@ function getParticleKind(pet: Unit['pet']): PetParticle['kind'] {
 
 const ROOM_HINT_STORAGE_KEY = 'tiny_apts_room_hint_seen_v1';
 
+// Exact transparent inner glass bounds inside window_frame.png (166×92 native = 332×184 at 2×):
+// left curtain x=0..17 (18px / 36px), right curtain x=145..165 (21px / 42px),
+// top rod/header y=0..11 (12px / 24px), bottom wood rail y=85..91 (7px / 14px).
+const WINDOW_GLASS_BOUNDS = {
+  left: '10.8434%',
+  right: '12.6506%',
+  top: '13.0435%',
+  bottom: '7.6087%',
+} as const;
+
+const WINDOW_FRAME_WEATHER_FILTER: Record<AtmosphereMode, string> = {
+  DAY: 'brightness(1) saturate(1)',
+  DUSK: 'brightness(0.88) saturate(0.92)',
+  RAIN: 'brightness(0.84) saturate(0.80)',
+  SNOW: 'brightness(0.84) saturate(0.80)',
+  NIGHT: 'brightness(0.72) saturate(0.78)',
+  STORM: 'brightness(0.72) saturate(0.78)',
+};
+
+// Inner screen cutout strictly inside pc_monitor.png bezel (96×56 native = 192×112 at 2×):
+// visible cutout x=19..75, y=4..36 (57×33 native = 114×66 at 2×); tucked 2px (1 native px)
+// beneath the 4px-native (8px) opaque bezel ring on all 4 sides to seal rounded corners.
+const PC_MONITOR_SCREEN_BOUNDS = {
+  left: '36px',
+  top: '6px',
+  width: '118px',
+  height: '70px',
+} as const;
+
+const PC_SCREEN_GLOW_OPACITY: Record<AtmosphereMode, string> = {
+  DAY: 'opacity-0',
+  DUSK: 'opacity-[0.12]',
+  RAIN: 'opacity-[0.14]',
+  SNOW: 'opacity-[0.14]',
+  NIGHT: 'opacity-[0.28]',
+  STORM: 'opacity-[0.28]',
+};
+
+const PC_EQ_BARS = [
+  { dur: '0.55s', delay: '0s', staticScale: '0.38' },
+  { dur: '0.72s', delay: '-0.22s', staticScale: '0.72' },
+  { dur: '0.63s', delay: '-0.41s', staticScale: '0.50' },
+  { dur: '0.88s', delay: '-0.14s', staticScale: '0.85' },
+  { dur: '0.69s', delay: '-0.35s', staticScale: '0.42' },
+] as const;
+
+function formatLocalHHMM(date = new Date()): string {
+  const h = String(date.getHours()).padStart(2, '0');
+  const m = String(date.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
 function readRoomHintSeen(): boolean {
   try {
     return window.localStorage.getItem(ROOM_HINT_STORAGE_KEY) === '1';
@@ -83,6 +140,7 @@ function writeRoomHintSeen(): void {
 export function RoomInteriorView({
   unit,
   previewPalette,
+  previewWallTile,
   isOwner,
   atmosphere,
   stormStrike = null,
@@ -103,19 +161,57 @@ export function RoomInteriorView({
   onLeaveStamp,
 }: RoomInteriorViewProps) {
   const palette = previewPalette || unit.palette;
-  const wallText = getContrastText(palette.wall);
+  const activeWallTileId = previewWallTile !== undefined ? previewWallTile : unit.wallTile;
+  const activeWallTile = getWallTileOption(activeWallTileId);
+  const activeWallManifest = activeWallTile ? SPRITE_MANIFEST[activeWallTile.id] : null;
+  const wallBgColor = activeWallTile ? activeWallTile.fallbackColor : palette.wall;
+  const wallBgImage = activeWallTile
+    ? activeWallManifest?.enabled
+      ? `url(${getSpriteUrl(activeWallManifest.path)}?v=1)`
+      : activeWallTile.fallbackCssPattern
+    : undefined;
+  const wallBgSize = activeWallManifest
+    ? `${activeWallManifest.width * 2}px ${activeWallManifest.height * 2}px`
+    : undefined;
+  const wallText = getContrastText(wallBgColor);
   const floorDark = mixHex(palette.floor, '#1C1917', 0.22);
   const accentDark = mixHex(palette.accent, '#1C1917', 0.22);
   const weatherTint = getRoomWeatherTint(atmosphere);
   const playingGame = unit.games.find((g) => g.playing) || unit.games[0];
+  const { musicPlaying, muted } = useAudio();
+  const isMusicPlaying = musicPlaying && !muted;
+  const [clockText, setClockText] = useState<string>(() => formatLocalHHMM());
 
   // Client-side only tap-to-pet state (zero Firestore writes)
   const [petBounceKey, setPetBounceKey] = useState(0);
   const [petBouncing, setPetBouncing] = useState(false);
   const [particles, setParticles] = useState<PetParticle[]>([]);
   const [hintSeen, setHintSeen] = useState<boolean>(() => readRoomHintSeen());
+  const [windowFrameFailed, setWindowFrameFailed] = useState(false);
+  const [pcMonitorFailed, setPcMonitorFailed] = useState(false);
+  const [pcDeskFailed, setPcDeskFailed] = useState(false);
   const particleSeqRef = useRef(0);
   const cleanupTimersRef = useRef<number[]>([]);
+  const windowFrameEntry = SPRITE_MANIFEST.window_frame;
+  const useCustomWindowFrame = windowFrameEntry.enabled && !windowFrameFailed;
+  const pcMonitorEntry = SPRITE_MANIFEST.pc_monitor;
+  const useCustomPcMonitor = pcMonitorEntry.enabled && !pcMonitorFailed;
+  const pcDeskEntry = SPRITE_MANIFEST.pc_desk;
+  const useCustomPcDesk = pcDeskEntry.enabled && !pcDeskFailed;
+
+  // Single minute-aligned setTimeout for idle PC clock (zero setInterval)
+  useEffect(() => {
+    if (playingGame) return;
+    let timerId = 0;
+    const scheduleNext = () => {
+      const now = new Date();
+      setClockText(formatLocalHHMM(now));
+      const msToNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
+      timerId = window.setTimeout(scheduleNext, Math.max(250, msToNextMinute));
+    };
+    scheduleNext();
+    return () => window.clearTimeout(timerId);
+  }, [playingGame]);
 
   function dismissRoomHint() {
     if (hintSeen) return;
@@ -242,8 +338,8 @@ export function RoomInteriorView({
           {isOwner && (
             <button
               type="button"
-              onClick={() => onOpenEdit('palette')}
-              aria-label="Customize room palette"
+              onClick={() => onOpenEdit('style')}
+              aria-label="Customize room style"
               className="zine-btn-sm bg-[#FFE194] min-w-[36px] min-h-[40px] flex items-center justify-center"
             >
               <SpriteSlot id="icon_palette" width={16} height={16} fallback={<Palette className="w-3.5 h-3.5" />} />
@@ -269,8 +365,15 @@ export function RoomInteriorView({
       {/* Cozy Layered "Desk-Nook" Cutaway Diorama */}
       <main
         key={unit.unitId}
-        className={`relative flex-1 min-h-0 flex flex-col overflow-hidden ${slideClass}`}
-        style={{ backgroundColor: palette.wall, color: wallText }}
+        className={`relative flex-1 min-h-0 flex flex-col overflow-hidden ${activeWallTile ? 'pixel-art ' : ''}${slideClass}`}
+        style={{
+          backgroundColor: wallBgColor,
+          backgroundImage: wallBgImage,
+          backgroundRepeat: activeWallTile ? 'repeat' : undefined,
+          backgroundSize: wallBgSize,
+          imageRendering: activeWallTile ? 'pixelated' : undefined,
+          color: wallText,
+        }}
       >
         {/* Optional custom backdrop texture overlay (preserves live swatch color beneath) */}
         <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
@@ -436,9 +539,13 @@ export function RoomInteriorView({
           })()}
 
           {/* 2. MID-BACK + 3. CENTER HERO: Wide Framed Window Behind Overlapping PC Desk */}
-          <div className="relative flex-1 min-h-[210px] [@media(max-height:660px)]:min-h-[168px] flex flex-col justify-end my-1">
-            {/* Window container wraps BOTH window picker button AND independent tap-to-pet button */}
-            <div className="relative w-full flex-1 min-h-[164px] [@media(max-height:660px)]:min-h-[140px] max-h-[246px]">
+          <div
+            className={`relative flex-1 min-h-[210px] [@media(max-height:660px)]:min-h-[168px] flex flex-col justify-end ${
+              useCustomPcDesk ? 'mt-1 mb-0' : 'my-1'
+            }`}
+          >
+            {/* Window container locked to 332×184 (166×92 at 2×) wraps BOTH window picker button AND independent tap-to-pet button */}
+            <div className="relative w-[332px] max-w-full aspect-[166/92] mx-auto shrink-0">
               {/* Main Window Button -> Opens Status & Companion picker */}
               <button
                 type="button"
@@ -446,127 +553,168 @@ export function RoomInteriorView({
                   dismissRoomHint();
                   onSelectHotspot('window');
                 }}
-                className="group relative w-full h-full border-[3px] border-[#1C1917] overflow-hidden shadow-[3px_3px_0_#1C1917] focus-ring cursor-pointer block"
+                className={`group relative w-full h-full overflow-hidden focus-ring cursor-pointer block ${
+                  useCustomWindowFrame
+                    ? 'bg-transparent border-0 p-0'
+                    : 'border-[3px] border-[#1C1917] shadow-[3px_3px_0_#1C1917]'
+                }`}
                 aria-label="Open Windowsill, Weather Status, and Companion"
               >
-                <SkyBackdrop mode={atmosphere} compact insideWindow stormStrike={stormStrike} />
-
-                {/* Flat-stepped window lighting details */}
-                {atmosphere === 'DAY' && (
-                  <div className="pointer-events-none absolute inset-0 overflow-hidden z-[5]" aria-hidden="true">
-                    <div
-                      className="absolute -top-6 left-[18%] w-8 h-[240px] bg-[#FFF8DC]/24"
-                      style={{ transform: 'rotate(22deg)' }}
-                    />
-                    <div
-                      className="absolute -top-6 left-[34%] w-3.5 h-[240px] bg-[#FFF8DC]/20"
-                      style={{ transform: 'rotate(22deg)' }}
-                    />
-                  </div>
-                )}
-
-                {atmosphere === 'DUSK' && (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-5 h-7 bg-[#F5B084]/26 z-[5]" aria-hidden="true" />
-                )}
-
-                {atmosphere === 'STORM' && stormStrike && (
-                  <div
-                    key={`win-flash-${stormStrike.id}`}
-                    className={`pointer-events-none absolute inset-0 z-[5] ${
-                      stormStrike.kind === 'close' ? 'animate-storm-flash-double' : 'animate-storm-flash-single'
-                    }`}
-                    style={{
-                      backgroundColor: stormStrike.kind === 'close' ? '#FFF8DF' : '#DCE8FF',
-                    }}
-                    aria-hidden="true"
+                {/* Sky, clouds, skyline, weather particles, raindrops & z-[5] tints clipped strictly to inner glass panes */}
+                <div
+                  className="pointer-events-none absolute overflow-hidden"
+                  style={useCustomWindowFrame ? WINDOW_GLASS_BOUNDS : { inset: 0 }}
+                >
+                  <SkyBackdrop
+                    mode={atmosphere}
+                    compact
+                    insideWindow
+                    stormStrike={stormStrike}
+                    useCustomSkyline={useCustomWindowFrame}
                   />
-                )}
 
-                {/* Side curtains matching accent */}
-                <div
-                  className="absolute inset-y-0 left-0 w-4 border-r-2 border-[#1C1917] z-10"
-                  style={{
-                    backgroundColor: palette.accent,
-                    backgroundImage: `linear-gradient(90deg, transparent 0 40%, ${accentDark}40 40% 100%)`,
-                  }}
-                />
-                <div
-                  className="absolute inset-y-0 right-0 w-4 border-l-2 border-[#1C1917] z-10"
-                  style={{
-                    backgroundColor: palette.accent,
-                    backgroundImage: `linear-gradient(270deg, transparent 0 40%, ${accentDark}40 40% 100%)`,
-                  }}
-                />
+                  {/* Flat-stepped window lighting details */}
+                  {atmosphere === 'DAY' && (
+                    <div className="pointer-events-none absolute inset-0 overflow-hidden z-[5]" aria-hidden="true">
+                      <div
+                        className="absolute -top-6 left-[18%] w-8 h-[240px] bg-[#FFF8DC]/24"
+                        style={{ transform: 'rotate(22deg)' }}
+                      />
+                      <div
+                        className="absolute -top-6 left-[34%] w-3.5 h-[240px] bg-[#FFF8DC]/20"
+                        style={{ transform: 'rotate(22deg)' }}
+                      />
+                    </div>
+                  )}
 
-                {/* Window crossbars (+ pale frost-blue mullions in SNOW, crisp rim on STORM flash) */}
-                <div
-                  className="absolute left-1/2 top-0 bottom-5 w-[3px] -translate-x-1/2 z-10 pointer-events-none"
-                  style={{
-                    backgroundColor: '#1C1917',
-                    boxShadow:
-                      atmosphere === 'SNOW'
-                        ? '2px 0 0 rgba(220,238,255,0.65)'
-                        : atmosphere === 'STORM' && stormStrike
-                        ? '2px 0 0 rgba(255,248,223,0.45)'
-                        : 'none',
-                  }}
-                />
-                <div
-                  className="absolute inset-x-0 top-[46%] h-[3px] z-10 pointer-events-none"
-                  style={{
-                    backgroundColor: '#1C1917',
-                    boxShadow:
-                      atmosphere === 'SNOW'
-                        ? '0 -2px 0 rgba(220,238,255,0.65)'
-                        : atmosphere === 'STORM' && stormStrike
-                        ? '0 -2px 0 rgba(255,248,223,0.45)'
-                        : 'none',
-                  }}
-                />
+                  {atmosphere === 'DUSK' && (
+                    <div
+                      className={`pointer-events-none absolute inset-x-0 ${
+                        useCustomWindowFrame ? 'bottom-0' : 'bottom-5'
+                      } h-7 bg-[#F5B084]/26 z-[5]`}
+                      aria-hidden="true"
+                    />
+                  )}
 
-                {/* Optional custom window frame overlay (center transparent) */}
-                <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
-                  <SpriteSlot id="window_frame" width={362} height={190} className="w-full h-full object-fill" fallback={null} />
+                  {atmosphere === 'STORM' && stormStrike && (
+                    <div
+                      key={`win-flash-${stormStrike.id}`}
+                      className={`pointer-events-none absolute inset-0 z-[5] ${
+                        stormStrike.kind === 'close' ? 'animate-storm-flash-double' : 'animate-storm-flash-single'
+                      }`}
+                      style={{
+                        backgroundColor: stormStrike.kind === 'close' ? '#FFF8DF' : '#DCE8FF',
+                      }}
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
 
-                {/* Tiny weather badge tucked in upper-left glass pane */}
-                <span className="absolute left-6 top-2 z-20 font-pixel text-[8px] bg-[#F6F1E3]/90 text-[#1C1917] border border-[#1C1917] px-1.5 py-0.5">
+                {useCustomWindowFrame ? (
+                  <>
+                    {/* Custom 166×92 window frame + curtains + center mullion + bottom wood rail (2× = 332×184) */}
+                    <img
+                      src={`${getSpriteUrl(windowFrameEntry.path)}?v=1`}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      width={332}
+                      height={184}
+                      onError={() => setWindowFrameFailed(true)}
+                      className="pointer-events-none absolute inset-0 z-10 w-full h-full pixel-art select-none transition-[filter] duration-300"
+                      style={{
+                        imageRendering: 'pixelated',
+                        filter: WINDOW_FRAME_WEATHER_FILTER[atmosphere],
+                      }}
+                    />
+
+                    {/* SNOW sill drift reusing rooftop parapet_snow.png (nudged 2px down onto wood rail top lip) */}
+                    {atmosphere === 'SNOW' && (
+                      <WindowSnowSill
+                        className="pointer-events-none absolute z-[11]"
+                        style={{
+                          left: WINDOW_GLASS_BOUNDS.left,
+                          right: WINDOW_GLASS_BOUNDS.right,
+                          bottom: `calc(${WINDOW_GLASS_BOUNDS.bottom} - 2px)`,
+                        }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {/* Fallback CSS curtains, mullions & sill when custom window_frame PNG is unavailable */}
+                    <div
+                      className="absolute inset-y-0 left-0 w-4 border-r-2 border-[#1C1917] z-10"
+                      style={{
+                        backgroundColor: palette.accent,
+                        backgroundImage: `linear-gradient(90deg, transparent 0 40%, ${accentDark}40 40% 100%)`,
+                      }}
+                    />
+                    <div
+                      className="absolute inset-y-0 right-0 w-4 border-l-2 border-[#1C1917] z-10"
+                      style={{
+                        backgroundColor: palette.accent,
+                        backgroundImage: `linear-gradient(270deg, transparent 0 40%, ${accentDark}40 40% 100%)`,
+                      }}
+                    />
+
+                    <div
+                      className="absolute left-1/2 top-0 bottom-5 w-[3px] -translate-x-1/2 z-10 pointer-events-none"
+                      style={{
+                        backgroundColor: '#1C1917',
+                        boxShadow:
+                          atmosphere === 'SNOW'
+                            ? '2px 0 0 rgba(220,238,255,0.65)'
+                            : atmosphere === 'STORM' && stormStrike
+                            ? '2px 0 0 rgba(255,248,223,0.45)'
+                            : 'none',
+                      }}
+                    />
+                    <div
+                      className="absolute inset-x-0 top-[46%] h-[3px] z-10 pointer-events-none"
+                      style={{
+                        backgroundColor: '#1C1917',
+                        boxShadow:
+                          atmosphere === 'SNOW'
+                            ? '0 -2px 0 rgba(220,238,255,0.65)'
+                            : atmosphere === 'STORM' && stormStrike
+                            ? '0 -2px 0 rgba(255,248,223,0.45)'
+                            : 'none',
+                      }}
+                    />
+
+                    <div
+                      className="absolute inset-x-0 bottom-0 h-5 border-t-2 border-[#1C1917] z-10"
+                      style={{
+                        backgroundColor: '#E6DBC6',
+                        borderTopColor: atmosphere === 'SNOW' ? '#DCEEFF' : '#1C1917',
+                        boxShadow:
+                          atmosphere === 'DUSK'
+                            ? 'inset 0 3px 0 #F5B084'
+                            : atmosphere === 'SNOW'
+                            ? 'inset 0 3px 0 #FFFDF7'
+                            : 'none',
+                      }}
+                    />
+                  </>
+                )}
+
+                {/* Tiny weather badge tucked inside upper-left glass pane clearing curtain & top rod */}
+                <span
+                  className={`absolute z-20 font-pixel text-[8px] bg-[#F6F1E3]/90 text-[#1C1917] border border-[#1C1917] px-1.5 py-0.5 ${
+                    useCustomWindowFrame ? 'left-[13.253%] top-[16.3043%]' : 'left-6 top-2'
+                  }`}
+                >
                   {atmosphere}
                 </span>
-
-                {/* Wooden windowsill + optional dusk/snow highlight edge */}
-                <div
-                  className="absolute inset-x-0 bottom-0 h-5 border-t-2 border-[#1C1917] z-10"
-                  style={{
-                    backgroundColor: '#E6DBC6',
-                    borderTopColor: atmosphere === 'SNOW' ? '#DCEEFF' : '#1C1917',
-                    boxShadow:
-                      atmosphere === 'DUSK'
-                        ? 'inset 0 3px 0 #F5B084'
-                        : atmosphere === 'SNOW'
-                        ? 'inset 0 3px 0 #FFFDF7'
-                        : 'none',
-                  }}
-                />
-              </button>
-
-              {/* Dedicated corner STATUS / EDIT pill on left sill (prevents tapping conflict with pet) */}
-              <button
-                type="button"
-                onClick={() => {
-                  dismissRoomHint();
-                  onSelectHotspot('window');
-                }}
-                className="absolute bottom-[3px] left-6 z-30 font-pixel text-[7px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-2 py-[3px] shadow-[1px_1px_0_#1C1917] active:translate-y-[1px] cursor-pointer"
-                aria-label={isOwner ? 'Edit status and companion' : 'View status and companion'}
-              >
-                {isOwner ? 'STATUS · EDIT' : 'STATUS'}
               </button>
 
               {/* Occasional slow rising pixel zZz for Asleep / Night owl mood */}
               {isMoodSleep && (
                 <span
-                  className="pointer-events-none absolute bottom-[86px] right-[72px] z-30 font-pixel text-[9px] text-[#1C1917] bg-[#FFFDF7]/90 border border-[#1C1917] px-1 py-0.5 animate-mood-zzz"
+                  className={`pointer-events-none absolute z-30 font-pixel text-[9px] text-[#1C1917] bg-[#FFFDF7]/90 border border-[#1C1917] px-1 py-0.5 animate-mood-zzz ${
+                    useCustomWindowFrame ? 'bottom-[80px] right-[96px]' : 'bottom-[86px] right-[72px]'
+                  }`}
                   aria-hidden="true"
                 >
                   zZz
@@ -579,7 +727,9 @@ export function RoomInteriorView({
                   type="button"
                   onClick={handlePetTap}
                   aria-label="Pet companion"
-                  className="absolute bottom-[20px] right-5 z-30 min-w-[64px] min-h-[64px] flex flex-col items-center justify-end cursor-pointer focus-ring bg-transparent border-0 p-0"
+                  className={`absolute z-30 min-w-[64px] min-h-[64px] flex flex-col items-center justify-end cursor-pointer focus-ring bg-transparent border-0 p-0 ${
+                    useCustomWindowFrame ? 'bottom-[7.6087%] right-[13.253%]' : 'bottom-[20px] right-5'
+                  }`}
                 >
                   {/* Floating tap-to-pet pixel particles */}
                   {particles.map((pt) => (
@@ -651,80 +801,231 @@ export function RoomInteriorView({
                   dismissRoomHint();
                   onSelectHotspot('desk');
                 }}
-                className="pointer-events-auto group relative flex flex-col items-center focus-ring cursor-pointer w-full max-w-[286px]"
-                aria-label="Open Desk and PC games"
+                className={`pointer-events-auto group relative flex flex-col focus-ring cursor-pointer w-full bg-transparent border-0 p-0 ${
+                  useCustomPcMonitor ? 'max-w-[332px] items-start' : 'max-w-[286px] items-center'
+                }`}
+                aria-label={`Open Desk and PC games (${unit.games.length}/4)`}
               >
-                {/* Optional custom PC+desk PNG overlay (renders nothing unless enabled) */}
-                <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center" aria-hidden="true">
-                  <SpriteSlot id="pc_desk" width={286} height={136} fallback={null} />
-                </div>
-
-                {/* Soft steady amber focus glint near desk corner when Studying */}
-                {isMoodStudying && (
-                  <span
-                    className="pointer-events-none absolute -top-2 left-[18%] w-2.5 h-2.5 bg-[#FFE194] border border-[#1C1917] z-30"
-                    aria-hidden="true"
-                  />
+                {/* Legacy overlay slot kept guarded out while custom pc_monitor or pc_desk PNG is active */}
+                {!useCustomPcMonitor && !useCustomPcDesk && (
+                  <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center" aria-hidden="true">
+                    <SpriteSlot id="pc_desk" width={286} height={136} fallback={null} />
+                  </div>
                 )}
 
-                {/* Crisp PC Monitor (focal point) */}
-                <div className="flex items-end gap-3 -mb-[2px]">
-                  <div className="relative flex flex-col items-center">
-                    <div className="w-[138px] h-[80px] bg-[#E6DBC6] border-[3px] border-[#1C1917] p-1.5 shadow-[3px_3px_0_#1C1917] group-active:translate-x-[1px] group-active:translate-y-[1px] transition-transform">
+                {useCustomPcMonitor ? (
+                  <>
+                    {/* Soft steady amber focus glint near top-left monitor bezel when Studying */}
+                    {isMoodStudying && (
+                      <span
+                        className="pointer-events-none absolute top-0 left-[24px] w-2.5 h-2.5 bg-[#FFE194] border border-[#1C1917] z-30"
+                        aria-hidden="true"
+                      />
+                    )}
+
+                    {/* Retro PC monitor + baked-in keyboard (96×56 native → exact 192×112 at 2×),
+                        left-offset inside 332px (x=10..202) to stay clear of right-sill pet (x=224..288) */}
+                    <div className="relative z-10 ml-[10px] w-[192px] h-[112px] shrink-0 group-active:translate-y-[1px] transition-transform">
+                      {/* Layer 0: Live screen masked strictly behind inner bezel cutout (no bleed past bezel or keyboard) */}
                       <div
-                        className="relative w-full h-full border-2 border-[#1C1917] px-2 py-1 flex flex-col justify-center items-center text-center overflow-hidden"
-                        style={{ backgroundColor: playingGame ? '#21383B' : '#322E2B' }}
+                        className={`pointer-events-none absolute z-0 overflow-hidden px-2.5 pt-1.5 flex flex-col justify-center items-center text-center ${
+                          isMusicPlaying ? 'pb-[14px]' : 'pb-[6px]'
+                        }`}
+                        style={{
+                          ...PC_MONITOR_SCREEN_BOUNDS,
+                          backgroundColor: playingGame ? '#21383B' : '#322E2B',
+                        }}
                       >
-                        {/* Subtle gentle pixel screen-flicker highlight for Gaming status */}
                         {isMoodGaming && (
                           <div
                             className="pointer-events-none absolute inset-0 bg-[#A7F3D0] animate-pc-flicker"
                             aria-hidden="true"
                           />
                         )}
-                        {playingGame && (
-                          <span className="relative z-10 font-pixel text-[7px] text-[#8EE08D] tracking-wider mb-0.5">
-                            {playingGame.playing ? 'NOW PLAYING' : 'FAVORITE'}
-                          </span>
+                        {/* Subtle 1px horizontal CRT scanlines inside screen cutout only */}
+                        <div
+                          className="pointer-events-none absolute inset-0 z-[1]"
+                          style={{
+                            backgroundImage:
+                              'repeating-linear-gradient(to bottom, rgba(0,0,0,0.08) 0px, rgba(0,0,0,0.08) 1px, transparent 1px, transparent 3px)',
+                          }}
+                          aria-hidden="true"
+                        />
+                        {playingGame ? (
+                          <>
+                            <span className="relative z-10 font-pixel text-[7px] text-[#8EE08D] tracking-wider mb-[3px] leading-none">
+                              {playingGame.playing ? 'NOW PLAYING' : 'FAVORITE'}
+                            </span>
+                            <span className="relative z-10 font-pixel text-[8.5px] text-[#F1F5CF] leading-[1.15] line-clamp-2 break-words max-w-full">
+                              {playingGame.title}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="relative z-10 font-pixel text-[7px] text-[#8EE08D]/85 tracking-wider leading-none mb-[3px]">
+                              PC IDLE
+                            </span>
+                            <span className="relative z-10 inline-flex items-center justify-center gap-[3px] font-pixel text-[12px] text-[#F1F5CF] tabular-nums leading-none tracking-tight">
+                              <span>{clockText}</span>
+                              <span
+                                className="inline-block w-[5px] h-[10px] bg-[#F1F5CF] animate-pc-cursor shrink-0"
+                                aria-hidden="true"
+                              />
+                            </span>
+                            {isOwner && (
+                              <span className="relative z-10 font-pixel text-[7px] text-[#F1F5CF]/60 tracking-wider mt-[3px] leading-none">
+                                TAP
+                              </span>
+                            )}
+                          </>
                         )}
-                        <span className="relative z-10 font-pixel text-[9px] text-[#F1F5CF] leading-tight line-clamp-2">
-                          {playingGame ? playingGame.title : 'PC IDLE'}
-                        </span>
-                        {!playingGame && isOwner && (
-                          <span className="relative z-10 font-pixel text-[7px] text-[#F1F5CF]/60 tracking-wider mt-1">
-                            TAP
-                          </span>
+
+                        {/* 5 tiny GPU-only equalizer bars along bottom cutout edge when tower audio is playing */}
+                        {isMusicPlaying && (
+                          <div
+                            className="pointer-events-none absolute bottom-[6px] left-1/2 -translate-x-1/2 z-10 flex items-end gap-[2px] h-[8px]"
+                            aria-hidden="true"
+                          >
+                            {PC_EQ_BARS.map((bar, idx) => (
+                              <span
+                                key={idx}
+                                className="block w-[3px] h-[8px] bg-[#D6E2C5]/75 animate-pc-eq-bar"
+                                style={{
+                                  ['--pc-eq-dur' as string]: bar.dur,
+                                  ['--pc-eq-delay' as string]: bar.delay,
+                                  ['--pc-eq-static' as string]: bar.staticScale,
+                                }}
+                              />
+                            ))}
+                          </div>
                         )}
                       </div>
-                    </div>
-                    <div className="w-10 h-3 bg-[#9E9589] border-x-2 border-[#1C1917]" />
-                  </div>
 
-                  {/* Tiny speaker / desk lamp cup beside monitor */}
-                  <div className="hidden sm:flex flex-col items-center mb-1" aria-hidden="true">
-                    <div className="w-7 h-10 bg-[#3C3734] border-2 border-[#1C1917] p-1 flex flex-col items-center justify-between shadow-[2px_2px_0_#1C1917]">
-                      <span className="w-3 h-3 rounded-full border border-[#1C1917]" style={{ backgroundColor: palette.accent }} />
-                      <span className="w-4 h-4 rounded-full bg-[#1C1917] border border-[#6B625A]" />
-                    </div>
-                  </div>
-                </div>
+                      {/* Layer 1: Custom pixel monitor bezel + keyboard PNG sealing rounded screen corners */}
+                      <img
+                        src={`${getSpriteUrl(pcMonitorEntry.path)}?v=1`}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        width={192}
+                        height={112}
+                        onError={() => setPcMonitorFailed(true)}
+                        className="pointer-events-none absolute inset-0 z-10 w-full h-full pixel-art select-none"
+                        style={{ imageRendering: 'pixelated' }}
+                      />
 
-                {/* Desk Slab */}
-                <div
-                  className="w-full h-11 border-[3px] border-[#1C1917] shadow-[3px_3px_0_#1C1917] flex items-center justify-between px-3"
-                  style={{ backgroundColor: '#A67C58' }}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-12 h-3.5 bg-[#EFE7D4] border-2 border-[#1C1917]" />
+                      {/* Soft zero-blur radial screen glow spilling onto keyboard deck & pc_desk top lip (clear of right-side snack cloth) */}
+                      <div
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute z-20 transition-opacity duration-500 motion-reduce:transition-none ${PC_SCREEN_GLOW_OPACITY[atmosphere]}`}
+                        style={{
+                          left: '2px',
+                          top: '62px',
+                          width: '188px',
+                          height: '72px',
+                          backgroundImage:
+                            'radial-gradient(ellipse 50% 48% at 50% 34%, rgba(255, 224, 166, 0.55) 0%, rgba(255, 214, 148, 0.20) 45%, rgba(255, 214, 148, 0) 78%)',
+                        }}
+                      />
+                    </div>
+
+                    {/* Custom wood desk strip (166×16 native → 332×32 at 2×) or brown CSS fallback */}
+                    {useCustomPcDesk ? (
+                      <div className="relative z-0 w-[332px] max-w-full aspect-[166/16] shrink-0">
+                        {/* Future LEAVE A TREAT perch: right-side band above green snack cloth (x=109..159 native = 218..318px at 2×, resting flush on y=0 top rim). */}
+                        <img
+                          src={`${getSpriteUrl(pcDeskEntry.path)}?v=1`}
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                          width={332}
+                          height={32}
+                          onError={() => setPcDeskFailed(true)}
+                          className="pointer-events-none block w-full h-full pixel-art select-none"
+                          style={{ imageRendering: 'pixelated' }}
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className="relative z-0 w-full h-11 -mt-[1px] border-[3px] border-[#1C1917] shadow-[3px_3px_0_#1C1917] flex items-center justify-end px-3"
+                        style={{ backgroundColor: '#A67C58' }}
+                      >
+                        <span className="font-pixel text-[9px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-2 py-0.5 shadow-[1px_1px_0_#1C1917]">
+                          PC ({unit.games.length}/4)
+                        </span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {/* Soft steady amber focus glint near desk corner when Studying */}
+                    {isMoodStudying && (
+                      <span
+                        className="pointer-events-none absolute -top-2 left-[18%] w-2.5 h-2.5 bg-[#FFE194] border border-[#1C1917] z-30"
+                        aria-hidden="true"
+                      />
+                    )}
+
+                    {/* Legacy CSS PC Monitor (focal point) */}
+                    <div className="flex items-end gap-3 -mb-[2px]">
+                      <div className="relative flex flex-col items-center">
+                        <div className="w-[138px] h-[80px] bg-[#E6DBC6] border-[3px] border-[#1C1917] p-1.5 shadow-[3px_3px_0_#1C1917] group-active:translate-x-[1px] group-active:translate-y-[1px] transition-transform">
+                          <div
+                            className="relative w-full h-full border-2 border-[#1C1917] px-2 py-1 flex flex-col justify-center items-center text-center overflow-hidden"
+                            style={{ backgroundColor: playingGame ? '#21383B' : '#322E2B' }}
+                          >
+                            {/* Subtle gentle pixel screen-flicker highlight for Gaming status */}
+                            {isMoodGaming && (
+                              <div
+                                className="pointer-events-none absolute inset-0 bg-[#A7F3D0] animate-pc-flicker"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {playingGame && (
+                              <span className="relative z-10 font-pixel text-[7px] text-[#8EE08D] tracking-wider mb-0.5">
+                                {playingGame.playing ? 'NOW PLAYING' : 'FAVORITE'}
+                              </span>
+                            )}
+                            <span className="relative z-10 font-pixel text-[9px] text-[#F1F5CF] leading-tight line-clamp-2">
+                              {playingGame ? playingGame.title : 'PC IDLE'}
+                            </span>
+                            {!playingGame && isOwner && (
+                              <span className="relative z-10 font-pixel text-[7px] text-[#F1F5CF]/60 tracking-wider mt-1">
+                                TAP
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="w-10 h-3 bg-[#9E9589] border-x-2 border-[#1C1917]" />
+                      </div>
+
+                      {/* Tiny speaker / desk lamp cup beside monitor */}
+                      <div className="hidden sm:flex flex-col items-center mb-1" aria-hidden="true">
+                        <div className="w-7 h-10 bg-[#3C3734] border-2 border-[#1C1917] p-1 flex flex-col items-center justify-between shadow-[2px_2px_0_#1C1917]">
+                          <span className="w-3 h-3 rounded-full border border-[#1C1917]" style={{ backgroundColor: palette.accent }} />
+                          <span className="w-4 h-4 rounded-full bg-[#1C1917] border border-[#6B625A]" />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Desk Slab */}
                     <div
-                      className="w-4 h-4 rounded-full border-2 border-[#1C1917]"
-                      style={{ backgroundColor: palette.accent }}
-                    />
-                  </div>
-                  <span className="font-pixel text-[9px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-2 py-0.5 shadow-[1px_1px_0_#1C1917]">
-                    PC ({unit.games.length}/4)
-                  </span>
-                </div>
+                      className="w-full h-11 border-[3px] border-[#1C1917] shadow-[3px_3px_0_#1C1917] flex items-center justify-between px-3"
+                      style={{ backgroundColor: '#A67C58' }}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-12 h-3.5 bg-[#EFE7D4] border-2 border-[#1C1917]" />
+                        <div
+                          className="w-4 h-4 rounded-full border-2 border-[#1C1917]"
+                          style={{ backgroundColor: palette.accent }}
+                        />
+                      </div>
+                      <span className="font-pixel text-[9px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-2 py-0.5 shadow-[1px_1px_0_#1C1917]">
+                        PC ({unit.games.length}/4)
+                      </span>
+                    </div>
+                  </>
+                )}
               </button>
             </div>
           </div>

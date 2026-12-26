@@ -162,6 +162,10 @@ service cloud.firestore {
       );
     }
 
+    function isValidWallTile(val) {
+      return val is string && val.matches('^wall_[a-z0-9_]{1,24}$');
+    }
+
     // Tower parent lookup helpers
     function towerPath(towerId) {
       return /databases/$(database)/documents/towers/$(towerId);
@@ -237,7 +241,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'unitId', 'floor', 'side', 'occupied', 'ownerUid', 'ownerName',
           'themeId', 'palette', 'status', 'pet', 'knocks', 'lastKnockedAt',
-          'lastKnockedByName', 'vibeTrackId', 'games', 'music', 'shelf', 'shelfDecor', 'claimedAt', 'updatedAt'
+          'lastKnockedByName', 'vibeTrackId', 'games', 'music', 'shelf', 'shelfDecor', 'wallTile', 'claimedAt', 'updatedAt'
         ])
         && isValidUnitId(data.unitId)
         && data.unitId == unitId
@@ -262,6 +266,7 @@ service cloud.firestore {
         && isValidMusicList(data.music)
         && isValidShelfList(data.shelf)
         && (!('shelfDecor' in data) || isValidShelfDecor(data.shelfDecor))
+        && (!('wallTile' in data) || data.wallTile == null || isValidWallTile(data.wallTile))
         && (!('claimedAt' in data) || data.claimedAt == null || data.claimedAt is timestamp)
         && data.updatedAt is timestamp;
     }
@@ -368,9 +373,10 @@ service cloud.firestore {
               && incoming().occupied == true
               && incoming().ownerUid == existing().ownerUid
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'ownerName', 'themeId', 'palette', 'status', 'pet', 'games', 'music', 'vibeTrackId', 'shelf', 'shelfDecor', 'updatedAt'
+                'ownerName', 'themeId', 'palette', 'status', 'pet', 'games', 'music', 'vibeTrackId', 'shelf', 'shelfDecor', 'wallTile', 'updatedAt'
               ])
               && (!('shelfDecor' in incoming().diff(existing()).affectedKeys()) || isValidShelfDecor(incoming().shelfDecor))
+              && (!('wallTile' in incoming().diff(existing()).affectedKeys()) || incoming().wallTile == null || isValidWallTile(incoming().wallTile))
             )
             // Strict full-document checks preserved for Claim, Knock, Move Out, and Host Reset
             || (
@@ -410,6 +416,7 @@ service cloud.firestore {
                   && incoming().knocks == 0
                   && incoming().lastKnockedAt == null
                   && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && (!('wallTile' in incoming()) || incoming().wallTile == null)
                   && (!('claimedAt' in incoming()) || incoming().claimedAt == null)
                   && !existsAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(request.auth.uid))
                 )
@@ -423,6 +430,7 @@ service cloud.firestore {
                   && incoming().knocks == 0
                   && incoming().lastKnockedAt == null
                   && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
+                  && (!('wallTile' in incoming()) || incoming().wallTile == null)
                   && (!('claimedAt' in incoming()) || incoming().claimedAt == null)
                   && !existsAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(existing().ownerUid))
                 )
