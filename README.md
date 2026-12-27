@@ -8,18 +8,7 @@ So I made **Tiny Apartments**: it's an attempt at making a cozy, pixel-art 8-roo
 
 Live link: https://tiny-apartment.ai.studio
 
-*(If you're in a rush and just wanna see what's built and what changed, you can skip straight to **What's inside** or the **Changelog**.)*
-
----
-
-## What's inside
-
-* **An 8-room tower (4 floors, 2 rooms each)** - Create a tower or join one with an invite code. Each room has its own owner view (editable) and visitor view (look around, leave a note through the mail slot).
-* **Editable rooms** - Customize your bookshelf, status pill, PC screen (`PC IDLE` / `NOW PLAYING` / favorites), mail slot notes, and a tiny pet companion (the first two cats were inspired by real ones :3). Empty slots give new owners subtle `TAP` cues and a one-time dismissible hint strip so nobody has to guess what's clickable.
-* **Shared rooftop & weekly rent** - A common board at the top of the tower for notes and hanging out, plus a lighthearted weekly rent prompt to keep things alive.
-* **6 weather & atmosphere modes** - Cycle through `DAY`, `DUSK`, `NIGHT`, `RAIN`, `SNOW`, and `STORM`. Each mode swaps sky colors, parallax clouds, particle effects, and window mood. During `SNOW` mode, seasonal pixel fireworks go off behind falling snow (easy one-line flag to turn off once the holidays pass).
-* **Built-in lo-fi radio (`SOUND SYSTEM`)** - A tiny espresso-colored bottom bar that expands into a mixer with royalty-free tracks, independent ambience layers (rain, wind, crackle), `SYNC`, and `MUTE ALL`. Keeps playing in the background on phones, too (even shows the pixel tower icon in iPhone's Dynamic Island).
-* **Installable on Android & iOS** - Runs like a pocket app straight from your home screen. Android uses the native install prompt; iOS detects Chrome (`CriOS`), Safari, Firefox/Edge, and in-app browsers (like WhatsApp or Instagram) so it actually points you to the right Share button.
+*(If you're in a rush and just wanna see what's built and what changed, you can skip straight to the **Changelog**.)*
 
 ---
 
@@ -182,5 +171,34 @@ Starting from the very first working build all the way through the `v0.1` holida
 * Deployed matching owner/visitor privacy rules in `firestore.rules` (mirroring `privateNotes`), wired stamp cleanup into `moveOutUnit` before clearing `ownerUid`, and kept `knockOnDoor` deprecated for backward compatibility (`newKnockCount={0}` on `TowerExteriorView`).
 * Upgraded the `MAIL SLOT` floor card from `1 knock` to `X visits · Private inbox` and expanded the modal to 3 tabs (`INBOX` | `STAMPS` | `SENT`) with unread dots and smart default tab selection.
 * Sprite registry now sits at `85 total / 14 room / 10 stamps / 45 enabled / 40 disabled`.
+
+## v0.2 — Desk Gifts, Hand-Drawn Room & Exterior Sync (2026-12-27)
+
+### New Features
+- **Desk Gifts & Treats (right-side green snack cloth):** Visitors can now drop one food item or quirky object onto another occupied room's desk (one active gift per visitor, swappable anytime).
+  - **Owner view:** Empty cloth stays completely clear (no self-gifting). When a gift is waiting, tapping opens an **EAT IT** (food) or **CONFISCATE IT** (gifts) card that permanently deletes the item (`deleteDoc`) with no archive or undo. Multiple gifts queue cleanly with a `+N` badge.
+  - **Visitor view (Option 2):** Empty cloth shows the custom `DROP GIFT` button. On occupied cloths, there is no floating `+` button—tapping the waiting item opens a peek card showing who left it, relative time, and a `DROP A GIFT` / `SWAP GIFT` button (no delete controls for visitors).
+  - **Slow pixel sparkles:** Three subtle, staggered GPU-only sparkles (`7.2s`, `9.4s`, `11s`) drift upward above waiting gifts with long quiet pauses and full `prefers-reduced-motion` support.
+- **Live Retro Laptop Screen:** Idle laptops now display a local 24-hour `HH:MM` clock with a blinking retro block cursor (minute-aligned timer, no `setInterval`) plus 5 staggered CSS equalizer bars along the bottom edge whenever music is playing.
+
+### Art & Custom Sprites
+- **Custom Wooden Desk (`pc_desk.png`):** Replaced the old brown CSS desk box with a hand-drawn `166×16` (`332×32` at `2×`) desk featuring corner rivets, brass drawer pull, blue sticky notes, and a fringed green snack cloth. Seated flush on the floor/`MAIL SLOT` line with `pc_monitor.png` flush on top and the overlaid `PC (0/4)` button removed so the art stays unobstructed.
+- **Retro Laptop (`pc_monitor.png`):** Hand-drawn laptop bezel sealing the screen cutout tightly with keycap rows and burnt-orange side accents, seated clear of the window-sill pet and skyline.
+- **Custom Gift UI Sprites:** Added hand-drawn `drop_gift_button.png` (`48×18` native / `96×36` at `2×`) with live uppercase `DROP GIFT` text, and registered `drop_gift_plus.png` (`16×16` native / `32×32` at `2×`) in `src/sprites/manifest.ts`.
+- **6 Hand-Drawn Food Sprites (`public/sprites/gifts/`, `16×16` RGBA, bottom-flush):** Enabled **Citrus Juice** (`gift_juice`), **Cold Coffee** (`gift_coffee`), **Soju Bottle** (`gift_soju`), **French Fries** (`gift_fries`), **Pizza Slice** (`gift_pizza`), and **Sushi Roll** (`gift_sushi`). The 6 non-food `CONFISCATE IT` slots (`gift_duck`, `gift_sock`, `gift_cone`, `gift_rock`, `gift_box`, `gift_plane`) remain on starter pixel SVG fallbacks until their custom art is ready.
+- **Window & Skyline Set:** Wired custom `window_frame.png`, `skyline_base.png`, `skyline_lights.png`, and scalloped `WindowSnowSill` parapet snow.
+- **Wall Tiles (`wall_1`–`wall_5`):** All 5 `32×32` repeating room wallpapers now appear on both room interiors and the tower exterior.
+
+### Fixes & Performance
+- **Tower Exterior Wall Sync:** Fixed `TowerExteriorView.tsx` ignoring `unit.wallTile` and painting occupied units as legacy `palette.wall`. Each occupied apartment card now renders its actual repeating `wall_1`–`wall_5` tile (`?v=1`) with matched text inks and flat-edged contrast scrims (zero `blur()`).
+- **Shared `wall_1` Default:** Added `resolveWallId()` and `getWallTileTextMeta()` in `src/lib/palettes.ts` so un-updated or legacy rooms default consistently to `wall_1` inside and outside instead of the old dark blue fallback.
+- **Leaner Rendering:** Removed the dead `unit_wall_tile` overlay and card-wide `inset 0 0 28px` glow wash from exterior unit cards, and removed the experimental downward PC screen glow wash from the desk.
+- **Door-Stamps Permission Fix (`src/App.tsx`):** Cleared tower-scoped state on tower switches, gated the live stamps subscription until current tower unit/tenant snapshots match, and unsubscribed before move-out/eviction.
+- **Retired Gift ID Guard:** Replaced `gift_chai`, `gift_cookie`, `gift_ramen`, and `gift_cake` across code, manifest, and local `firestore.rules`, with `isValidGiftId` skipping any lingering old test docs so rooms won't crash.
+
+### Deployment Note
+- Publish the updated `firestore.rules` (containing the 12-item `isValidGiftId` allowlist for `/gifts/{visitorUid}`) in **Firebase Console → Firestore Database → Rules** so `gift_juice`, `gift_soju`, `gift_fries`, and `gift_sushi` drops succeed on live rooms.
+
+
 
 Built slowly, mostly late at night, for the soul. :3 Thank u for dropping by.
