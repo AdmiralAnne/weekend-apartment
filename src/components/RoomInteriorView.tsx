@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Mail, Palette, Stamp, X } from 'lucide-react';
 import { useAudio } from '../audio/audioStore';
+import {
+  formatAtmosphereBadge,
+  getRoomWallTint,
+  getSnowTintConfig,
+  getWindowFrameFilter,
+  type TimeOfDay,
+  type WeatherKind,
+} from '../lib/atmosphere';
 import { getWallTileTextMeta, mixHex, resolveWallId } from '../lib/palettes';
 import { GIFT_BY_ID } from '../lib/gifts';
 import {
@@ -19,7 +27,6 @@ import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
 import {
   DropGiftPlusIcon,
-  getRoomWeatherTint,
   GiftSprite,
   PetSprite,
   PixelEnvelope,
@@ -38,6 +45,8 @@ interface RoomInteriorViewProps {
   previewWallTile?: string | null;
   isOwner: boolean;
   atmosphere: AtmosphereMode;
+  timeOfDay: TimeOfDay;
+  weather: WeatherKind;
   stormStrike?: StormStrike | null;
   unreadCount: number;
   rentDueCount?: number;
@@ -50,7 +59,7 @@ interface RoomInteriorViewProps {
   canGoDown: boolean;
   onBack: () => void;
   onElevator: (dir: 'up' | 'down') => void;
-  onCycleAtmosphere: () => void;
+  onOpenWeatherMenu: () => void;
   onOpenEdit: (tab?: 'style' | 'room') => void;
   onSelectHotspot: (hotspot: HotspotId, options?: { shelfTab?: 'books' | 'decor' }) => void;
   onLeaveStamp: () => void;
@@ -87,14 +96,7 @@ const WINDOW_GLASS_BOUNDS = {
   bottom: '7.6087%',
 } as const;
 
-const WINDOW_FRAME_WEATHER_FILTER: Record<AtmosphereMode, string> = {
-  DAY: 'brightness(1) saturate(1)',
-  DUSK: 'brightness(0.88) saturate(0.92)',
-  RAIN: 'brightness(0.84) saturate(0.80)',
-  SNOW: 'brightness(0.84) saturate(0.80)',
-  NIGHT: 'brightness(0.72) saturate(0.78)',
-  STORM: 'brightness(0.72) saturate(0.78)',
-};
+// Window frame weather filter is computed via getWindowFrameFilter(timeOfDay, weather).
 
 // Inner screen cutout strictly inside pc_monitor.png bezel (96×56 native = 192×112 at 2×):
 // visible cutout x=19..75, y=4..36 (57×33 native = 114×66 at 2×); tucked 2px (1 native px)
@@ -142,6 +144,8 @@ export function RoomInteriorView({
   previewWallTile,
   isOwner,
   atmosphere,
+  timeOfDay,
+  weather,
   stormStrike = null,
   unreadCount,
   rentDueCount = 0,
@@ -154,7 +158,7 @@ export function RoomInteriorView({
   canGoDown,
   onBack,
   onElevator,
-  onCycleAtmosphere,
+  onOpenWeatherMenu,
   onOpenEdit,
   onSelectHotspot,
   onLeaveStamp,
@@ -176,7 +180,12 @@ export function RoomInteriorView({
   const wallText = activeWallMeta.textInk;
   const floorDark = mixHex(palette.floor, '#1C1917', 0.22);
   const accentDark = mixHex(palette.accent, '#1C1917', 0.22);
-  const weatherTint = getRoomWeatherTint(atmosphere);
+  const weatherTint = getRoomWallTint(timeOfDay, weather);
+  const snowTint = getSnowTintConfig(timeOfDay);
+  const isSnow = weather === 'snow';
+  const isStorm = weather === 'storm';
+  const isLampLit = timeOfDay !== 'morning';
+  const badgeLabel = formatAtmosphereBadge(timeOfDay, weather);
   const playingGame = unit.games.find((g) => g.playing) || unit.games[0];
   const { musicPlaying, muted } = useAudio();
   const isMusicPlaying = musicPlaying && !muted;
@@ -273,7 +282,7 @@ export function RoomInteriorView({
       ? 'animate-elevator-down'
       : '';
 
-  const isCozyGlow = atmosphere === 'NIGHT' || atmosphere === 'DUSK' || atmosphere === 'STORM';
+  const isCozyGlow = timeOfDay === 'night' || timeOfDay === 'dusk';
   const showStampAlert = isOwner && hasUnreadStamps;
   const showMailAlert = isOwner && unreadCount > 0;
   const showRentAlert = isOwner && rentDueCount > 0;
@@ -315,9 +324,9 @@ export function RoomInteriorView({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={onCycleAtmosphere}
-            aria-label={`Weather: ${atmosphere}. Tap to change.`}
-            title={`Sky: ${atmosphere}`}
+            onClick={onOpenWeatherMenu}
+            aria-label={`Atmosphere: ${badgeLabel}. Tap to open menu.`}
+            title={`Sky: ${badgeLabel}`}
             className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[40px] flex items-center justify-center"
           >
             <AtmosphereIcon atmosphere={atmosphere} scale={1} fallbackClassName="w-3.5 h-3.5" />
@@ -394,9 +403,9 @@ export function RoomInteriorView({
 
         {/* UPPER WALL + WINDOW + DESK (Cohesive Vertical Diorama) */}
         <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-3.5 pt-0">
-          {/* Hanging Ceiling Lamp (31×20 × 2f @ 2× = 62×40, topPad: 0 flush to header; static ON/OFF state) */}
+          {/* Hanging Ceiling Lamp (31×20 × 2f @ 2× = 62×40, topPad: 0 flush to header; static ON/OFF state aligned with resolvedTimeOfDay) */}
           <div className="relative flex justify-center shrink-0">
-            {atmosphere !== 'DAY' && (
+            {isLampLit && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[440px] -z-10"
@@ -406,7 +415,7 @@ export function RoomInteriorView({
                   style={{
                     transformOrigin: '50% 36px',
                     backgroundImage:
-                      atmosphere === 'NIGHT' || atmosphere === 'STORM'
+                      timeOfDay === 'night'
                         ? 'radial-gradient(95px 72px at 50% 36px, rgba(255, 228, 154, 0.44) 0%, rgba(253, 205, 71, 0.16) 45%, transparent 100%), radial-gradient(280px 210px at 50% 72px, rgba(253, 205, 71, 0.24) 0%, rgba(251, 152, 14, 0.11) 42%, rgba(251, 152, 14, 0.03) 72%, transparent 100%)'
                         : 'radial-gradient(95px 72px at 50% 36px, rgba(255, 228, 154, 0.30) 0%, rgba(253, 205, 71, 0.10) 45%, transparent 100%), radial-gradient(280px 210px at 50% 72px, rgba(253, 205, 71, 0.15) 0%, rgba(251, 152, 14, 0.06) 42%, transparent 85%)',
                   }}
@@ -417,7 +426,7 @@ export function RoomInteriorView({
               id="ceiling_lamp"
               width={62}
               height={40}
-              frame={atmosphere === 'DAY' ? 0 : 1}
+              frame={isLampLit ? 1 : 0}
               alt=""
               fallback={
                 <div className="flex flex-col items-center">
@@ -572,6 +581,8 @@ export function RoomInteriorView({
                 >
                   <SkyBackdrop
                     mode={atmosphere}
+                    timeOfDay={timeOfDay}
+                    weather={weather}
                     compact
                     insideWindow
                     stormStrike={stormStrike}
@@ -579,7 +590,7 @@ export function RoomInteriorView({
                   />
 
                   {/* Flat-stepped window lighting details */}
-                  {atmosphere === 'DAY' && (
+                  {timeOfDay === 'morning' && weather === 'clear' && (
                     <div className="pointer-events-none absolute inset-0 overflow-hidden z-[5]" aria-hidden="true">
                       <div
                         className="absolute -top-6 left-[18%] w-8 h-[240px] bg-[#FFF8DC]/24"
@@ -592,16 +603,16 @@ export function RoomInteriorView({
                     </div>
                   )}
 
-                  {atmosphere === 'DUSK' && (
+                  {timeOfDay === 'dusk' && (weather === 'clear' || weather === 'snow') && (
                     <div
                       className={`pointer-events-none absolute inset-x-0 ${
                         useCustomWindowFrame ? 'bottom-0' : 'bottom-5'
-                      } h-7 bg-[#F5B084]/26 z-[5]`}
+                      } h-7 bg-[#F5B084]/22 z-[5]`}
                       aria-hidden="true"
                     />
                   )}
 
-                  {atmosphere === 'STORM' && stormStrike && (
+                  {isStorm && stormStrike && (
                     <div
                       key={`win-flash-${stormStrike.id}`}
                       className={`pointer-events-none absolute inset-0 z-[5] ${
@@ -629,13 +640,14 @@ export function RoomInteriorView({
                       className="pointer-events-none absolute inset-0 z-10 w-full h-full pixel-art select-none transition-[filter] duration-300"
                       style={{
                         imageRendering: 'pixelated',
-                        filter: WINDOW_FRAME_WEATHER_FILTER[atmosphere],
+                        filter: getWindowFrameFilter(timeOfDay, weather),
                       }}
                     />
 
-                    {/* SNOW sill drift reusing rooftop parapet_snow.png (nudged 2px down onto wood rail top lip) */}
-                    {atmosphere === 'SNOW' && (
+                    {/* SNOW sill drift reusing rooftop parapet_snow.png with dusk/night masked tint */}
+                    {isSnow && (
                       <WindowSnowSill
+                        timeOfDay={timeOfDay}
                         className="pointer-events-none absolute z-[11]"
                         style={{
                           left: WINDOW_GLASS_BOUNDS.left,
@@ -668,9 +680,9 @@ export function RoomInteriorView({
                       style={{
                         backgroundColor: '#1C1917',
                         boxShadow:
-                          atmosphere === 'SNOW'
-                            ? '2px 0 0 rgba(220,238,255,0.65)'
-                            : atmosphere === 'STORM' && stormStrike
+                          isSnow
+                            ? `2px 0 0 ${snowTint.proceduralBorder}`
+                            : isStorm && stormStrike
                             ? '2px 0 0 rgba(255,248,223,0.45)'
                             : 'none',
                       }}
@@ -680,9 +692,9 @@ export function RoomInteriorView({
                       style={{
                         backgroundColor: '#1C1917',
                         boxShadow:
-                          atmosphere === 'SNOW'
-                            ? '0 -2px 0 rgba(220,238,255,0.65)'
-                            : atmosphere === 'STORM' && stormStrike
+                          isSnow
+                            ? `0 -2px 0 ${snowTint.proceduralBorder}`
+                            : isStorm && stormStrike
                             ? '0 -2px 0 rgba(255,248,223,0.45)'
                             : 'none',
                       }}
@@ -692,12 +704,12 @@ export function RoomInteriorView({
                       className="absolute inset-x-0 bottom-0 h-5 border-t-2 border-[#1C1917] z-10"
                       style={{
                         backgroundColor: '#E6DBC6',
-                        borderTopColor: atmosphere === 'SNOW' ? '#DCEEFF' : '#1C1917',
+                        borderTopColor: isSnow ? snowTint.proceduralBorder : '#1C1917',
                         boxShadow:
-                          atmosphere === 'DUSK'
+                          timeOfDay === 'dusk' && weather === 'clear'
                             ? 'inset 0 3px 0 #F5B084'
-                            : atmosphere === 'SNOW'
-                            ? 'inset 0 3px 0 #FFFDF7'
+                            : isSnow
+                            ? `inset 0 3px 0 ${snowTint.proceduralTop}`
                             : 'none',
                       }}
                     />
@@ -710,7 +722,7 @@ export function RoomInteriorView({
                     useCustomWindowFrame ? 'left-[13.253%] top-[16.3043%]' : 'left-6 top-2'
                   }`}
                 >
-                  {atmosphere}
+                  {badgeLabel}
                 </span>
               </button>
 
@@ -1028,39 +1040,76 @@ export function RoomInteriorView({
                   Exact measured bounds on pc_desk.png (166×16 native = 332×32 at 2×):
                   x = 109..159 (51px native = 218..320px at 2×), top rim flush at y = 0. */}
               {useCustomPcMonitor && useCustomPcDesk && (() => {
-                const frontGift = gifts[0] ?? null;
+                const visibleStack = gifts.slice(0, 3);
+                const frontGift = visibleStack[0] ?? null;
                 const frontMeta = frontGift ? GIFT_BY_ID[frontGift.giftId] : null;
-                const extraCount = Math.max(0, gifts.length - 1);
+                const stackCount = visibleStack.length;
 
                 // Product rule 1: Owner with empty cloth renders NOTHING.
                 if (isOwner && !frontGift) return null;
 
+                // Exact opaque 32×32 (2×) bottom-flush bundle slots for 1, 2, or 3 visible FIFO gifts.
+                // Index 0 (oldest/front) stays at full brightness; rear silhouettes use brightness() only.
+                const stackSlots =
+                  stackCount === 1
+                    ? [{ x: 0, bottom: 0, z: 30, brightness: 1 }]
+                    : stackCount === 2
+                    ? [
+                        { x: -14, bottom: 0, z: 30, brightness: 1 },
+                        { x: 14, bottom: 0, z: 20, brightness: 0.92 },
+                      ]
+                    : [
+                        { x: 0, bottom: 0, z: 30, brightness: 1 },
+                        { x: -18, bottom: 0, z: 20, brightness: 0.9 },
+                        { x: 18, bottom: 0, z: 10, brightness: 0.84 },
+                      ];
+
+                const bundleWidthPx = stackCount === 1 ? 44 : stackCount === 2 ? 64 : 72;
+
                 const giftSparkles = frontGift ? (
-                  <span className="pointer-events-none absolute inset-0" aria-hidden="true">
-                    {/* Sparkle A: 3×3 warm dot, upper-left flank, rises 15px */}
+                  <span className="pointer-events-none absolute inset-0 z-40" aria-hidden="true">
+                    {/* Sparkle A: 3×3 warm dot, outer upper-left flank, rises 15px (17px below window frame) */}
                     <span
                       className="gift-sparkle-a absolute w-[3px] h-[3px] bg-[#FFF4C7]"
-                      style={{ top: '12px', left: '1px' }}
+                      style={{ top: '12px', left: '-2px' }}
                     />
-                    {/* Sparkle B: 5×5 crisp pixel 4-point +, upper-right flank, rises 18px */}
+                    {/* Sparkle B: 5×5 crisp pixel 4-point +, outer upper-right flank, rises 18px (14px below window frame) */}
                     <svg
                       width="5"
                       height="5"
                       viewBox="0 0 5 5"
                       shapeRendering="crispEdges"
                       className="gift-sparkle-b absolute pixel-art"
-                      style={{ top: '12px', right: '2px' }}
+                      style={{ top: '12px', right: '-2px' }}
                     >
                       <rect x="2" y="0" width="1" height="5" fill="#FFE082" />
                       <rect x="0" y="2" width="5" height="1" fill="#FFE082" />
                     </svg>
-                    {/* Sparkle C: 3×3 cream dot, upper-center flank, rises 13px */}
+                    {/* Sparkle C: 3×3 cream dot, upper-center above flat 32px gifts, rises 13px (15px below window frame) */}
                     <span
                       className="gift-sparkle-c absolute w-[3px] h-[3px] bg-[#F8F4EC]"
-                      style={{ top: '10px', left: '50%', marginLeft: '-1px' }}
+                      style={{ top: '8px', left: '50%', marginLeft: '-1px' }}
                     />
                   </span>
                 ) : null;
+
+                const giftStackNodes = visibleStack.map((gift, idx) => {
+                  const slot = stackSlots[idx];
+                  return (
+                    <span
+                      key={gift.id}
+                      className="pointer-events-none absolute bottom-0 left-1/2 -ml-[16px] w-[32px] h-[32px] min-w-[32px] max-w-none shrink-0 block leading-none"
+                      style={{
+                        bottom: `${slot.bottom}px`,
+                        zIndex: slot.z,
+                        transform: `translateX(${slot.x}px)`,
+                        filter: slot.brightness < 1 ? `brightness(${slot.brightness})` : undefined,
+                      }}
+                    >
+                      <GiftSprite giftId={gift.giftId} size={32} />
+                    </span>
+                  );
+                });
 
                 return (
                   <div
@@ -1081,21 +1130,14 @@ export function RoomInteriorView({
                             dismissRoomHint();
                             onOpenOwnerGift?.();
                           }}
-                          aria-label={`Open gift from ${frontGift.fromName}: ${frontMeta.label}${
-                            gifts.length > 1 ? ` (${gifts.length} waiting)` : ''
+                          aria-label={`Open ${frontMeta.label} from ${frontGift.fromName}${
+                            gifts.length > 1 ? ` (1 of ${gifts.length})` : ''
                           }`}
-                          className="pointer-events-auto relative min-w-[44px] min-h-[44px] flex items-end justify-center bg-transparent border-0 p-0 cursor-pointer focus-ring active:translate-y-[1px] transition-transform motion-reduce:transition-none"
+                          style={{ width: `${bundleWidthPx}px` }}
+                          className="pointer-events-auto relative min-h-[44px] overflow-visible flex items-end justify-center bg-transparent border-0 p-0 cursor-pointer focus-ring active:translate-y-[1px] transition-transform motion-reduce:transition-none"
                         >
+                          {giftStackNodes}
                           {giftSparkles}
-                          <GiftSprite giftId={frontGift.giftId} size={32} />
-                          {extraCount > 0 && (
-                            <span
-                              className="pointer-events-none absolute bottom-[2px] -right-3 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] font-pixel text-[7px] leading-none px-1 py-[2px]"
-                              aria-hidden="true"
-                            >
-                              +{extraCount}
-                            </span>
-                          )}
                         </button>
                       ) : !isOwner && frontGift && frontMeta ? (
                         <button
@@ -1106,20 +1148,13 @@ export function RoomInteriorView({
                             onOpenPeekGift?.();
                           }}
                           aria-label={`View ${frontMeta.label} left by ${frontGift.fromName}${
-                            gifts.length > 1 ? ` (${gifts.length} waiting)` : ''
+                            gifts.length > 1 ? ` (1 of ${gifts.length})` : ''
                           }`}
-                          className="pointer-events-auto relative min-w-[44px] min-h-[44px] flex items-end justify-center bg-transparent border-0 p-0 cursor-pointer focus-ring hover:brightness-105 active:translate-y-[1px] transition-transform motion-reduce:transition-none"
+                          style={{ width: `${bundleWidthPx}px` }}
+                          className="pointer-events-auto relative min-h-[44px] overflow-visible flex items-end justify-center bg-transparent border-0 p-0 cursor-pointer focus-ring hover:brightness-105 active:translate-y-[1px] transition-transform motion-reduce:transition-none"
                         >
+                          {giftStackNodes}
                           {giftSparkles}
-                          <GiftSprite giftId={frontGift.giftId} size={32} />
-                          {extraCount > 0 && (
-                            <span
-                              className="pointer-events-none absolute bottom-[2px] -right-3 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] font-pixel text-[7px] leading-none px-1 py-[2px]"
-                              aria-hidden="true"
-                            >
-                              +{extraCount}
-                            </span>
-                          )}
                         </button>
                       ) : useCustomDropGiftButton ? (
                         <button

@@ -203,7 +203,7 @@ service cloud.firestore {
     function isValidGiftId(giftId) {
       return giftId is string && giftId in [
         'gift_juice', 'gift_coffee', 'gift_soju', 'gift_fries', 'gift_pizza', 'gift_sushi',
-        'gift_duck', 'gift_sock', 'gift_cone', 'gift_rock', 'gift_box', 'gift_plane'
+        'gift_bomb', 'gift_shroom', 'gift_sock', 'gift_cash', 'gift_cone', 'gift_box'
       ];
     }
 

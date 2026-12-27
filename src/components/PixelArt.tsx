@@ -11,6 +11,15 @@ import {
   type StampMotif,
   type StormStrike,
 } from '../lib/types';
+import {
+  getCloudTonePalette,
+  getSkylineBaseFilter,
+  getSkylineLightsOpacityClass,
+  getSkyPalette,
+  getSnowTintConfig,
+  type TimeOfDay,
+  type WeatherKind,
+} from '../lib/atmosphere';
 import { GIFT_BY_ID, type GiftId } from '../lib/gifts';
 import { getSpriteUrl, PET_TO_SPRITE_ID, SPRITE_MANIFEST, type SpriteId } from '../sprites/manifest';
 import { SpriteSlot } from './SpriteSlot';
@@ -47,91 +56,123 @@ interface CloudInstance {
   staticLeft: string;
 }
 
-function getCloudLayout(mode: AtmosphereMode, isWindow: boolean): CloudInstance[] {
-  if (mode === 'NIGHT' && !SHOW_NIGHT_CLOUDS) return [];
+function deriveTimeAndWeather(mode: AtmosphereMode): { timeOfDay: TimeOfDay; weather: WeatherKind } {
+  switch (mode) {
+    case 'DUSK':
+      return { timeOfDay: 'dusk', weather: 'clear' };
+    case 'NIGHT':
+      return { timeOfDay: 'night', weather: 'clear' };
+    case 'RAIN':
+      return { timeOfDay: 'morning', weather: 'rain' };
+    case 'SNOW':
+      return { timeOfDay: 'morning', weather: 'snow' };
+    case 'STORM':
+      return { timeOfDay: 'night', weather: 'storm' };
+    case 'DAY':
+    default:
+      return { timeOfDay: 'morning', weather: 'clear' };
+  }
+}
+
+function getCloudLayout(
+  timeOfDay: TimeOfDay,
+  weather: WeatherKind,
+  isWindow: boolean
+): CloudInstance[] {
+  if (timeOfDay === 'night' && weather === 'clear' && !SHOW_NIGHT_CLOUDS) return [];
+
+  const isNightClear = timeOfDay === 'night' && weather === 'clear';
+  const isNightSnow = timeOfDay === 'night' && weather === 'snow';
+  const duskDim = timeOfDay === 'dusk' ? 0.92 : 1;
 
   if (isWindow) {
-    switch (mode) {
-      case 'DAY':
-        return [
-          { key: 'd-s0', sprite: 'cloud_small', scale: 2, top: '20%', durationSec: 112, delayFrac: 0.18, opacity: 0.85, staticLeft: '18%' },
-          { key: 'd-l0', sprite: 'cloud_large', scale: 1, top: '34%', durationSec: 84, delayFrac: 0.62, opacity: 0.92, staticLeft: '58%' },
-        ];
-      case 'DUSK':
-        return [
-          { key: 'u-s0', sprite: 'cloud_small', scale: 2, top: '21%', durationSec: 108, delayFrac: 0.24, opacity: 0.78, staticLeft: '16%' },
-          { key: 'u-l0', sprite: 'cloud_large', scale: 1, top: '36%', durationSec: 78, delayFrac: 0.64, opacity: 0.88, staticLeft: '56%' },
-        ];
-      case 'NIGHT':
-        return [
-          { key: 'n-s0', sprite: 'cloud_small', scale: 2, top: '24%', durationSec: 136, delayFrac: 0.32, opacity: 0.28, staticLeft: '40%' },
-        ];
-      case 'RAIN':
-        return [
-          { key: 'r-s0', sprite: 'cloud_small', scale: 2, top: '18%', durationSec: 72, delayFrac: 0.14, opacity: 0.78, staticLeft: '12%' },
-          { key: 'r-s1', sprite: 'cloud_small', scale: 2, top: '27%', durationSec: 60, delayFrac: 0.58, opacity: 0.84, staticLeft: '62%' },
-          { key: 'r-l0', sprite: 'cloud_large', scale: 2, top: '33%', durationSec: 46, delayFrac: 0.82, opacity: 0.9, staticLeft: '28%' },
-        ];
-      case 'SNOW':
-        return [
-          { key: 's-s0', sprite: 'cloud_small', scale: 2, top: '19%', durationSec: 106, delayFrac: 0.18, opacity: 0.62, staticLeft: '16%' },
-          { key: 's-s1', sprite: 'cloud_small', scale: 2, top: '28%', durationSec: 90, delayFrac: 0.6, opacity: 0.68, staticLeft: '64%' },
-          { key: 's-l0', sprite: 'cloud_large', scale: 1, top: '39%', durationSec: 70, delayFrac: 0.38, opacity: 0.76, staticLeft: '36%' },
-        ];
-      case 'STORM':
-        return [
-          { key: 't-s0', sprite: 'cloud_small', scale: 2, top: '18%', durationSec: 46, delayFrac: 0.12, opacity: 0.85, staticLeft: '10%' },
-          { key: 't-s1', sprite: 'cloud_small', scale: 2, top: '25%', durationSec: 40, delayFrac: 0.54, opacity: 0.88, staticLeft: '58%' },
-          { key: 't-l0', sprite: 'cloud_large', scale: 2, top: '31%', durationSec: 30, delayFrac: 0.28, opacity: 0.93, staticLeft: '24%' },
-          { key: 't-l1', sprite: 'cloud_large', scale: 1, top: '42%', durationSec: 25, delayFrac: 0.76, opacity: 0.95, staticLeft: '66%' },
-        ];
+    if (weather === 'storm') {
+      return [
+        { key: 't-s0', sprite: 'cloud_small', scale: 2, top: '18%', durationSec: 46, delayFrac: 0.12, opacity: 0.85, staticLeft: '10%' },
+        { key: 't-s1', sprite: 'cloud_small', scale: 2, top: '25%', durationSec: 40, delayFrac: 0.54, opacity: 0.88, staticLeft: '58%' },
+        { key: 't-l0', sprite: 'cloud_large', scale: 2, top: '31%', durationSec: 30, delayFrac: 0.28, opacity: 0.93, staticLeft: '24%' },
+        { key: 't-l1', sprite: 'cloud_large', scale: 1, top: '42%', durationSec: 25, delayFrac: 0.76, opacity: 0.95, staticLeft: '66%' },
+      ];
     }
+    if (weather === 'rain') {
+      return [
+        { key: 'r-s0', sprite: 'cloud_small', scale: 2, top: '18%', durationSec: 72, delayFrac: 0.14, opacity: 0.78, staticLeft: '12%' },
+        { key: 'r-s1', sprite: 'cloud_small', scale: 2, top: '27%', durationSec: 60, delayFrac: 0.58, opacity: 0.84, staticLeft: '62%' },
+        { key: 'r-l0', sprite: 'cloud_large', scale: 2, top: '33%', durationSec: 46, delayFrac: 0.82, opacity: 0.9, staticLeft: '28%' },
+      ];
+    }
+    if (weather === 'snow') {
+      const snowAlphaScale = isNightSnow ? 0.76 : duskDim;
+      return [
+        { key: 's-s0', sprite: 'cloud_small', scale: 2, top: '19%', durationSec: 106, delayFrac: 0.18, opacity: Number((0.62 * snowAlphaScale).toFixed(2)), staticLeft: '16%' },
+        { key: 's-s1', sprite: 'cloud_small', scale: 2, top: '28%', durationSec: 90, delayFrac: 0.6, opacity: Number((0.68 * snowAlphaScale).toFixed(2)), staticLeft: '64%' },
+        { key: 's-l0', sprite: 'cloud_large', scale: 1, top: '39%', durationSec: 70, delayFrac: 0.38, opacity: Number((0.76 * snowAlphaScale).toFixed(2)), staticLeft: '36%' },
+      ];
+    }
+    if (isNightClear) {
+      return [
+        { key: 'n-s0', sprite: 'cloud_small', scale: 2, top: '24%', durationSec: 136, delayFrac: 0.32, opacity: 0.28, staticLeft: '40%' },
+      ];
+    }
+    if (timeOfDay === 'dusk') {
+      return [
+        { key: 'u-s0', sprite: 'cloud_small', scale: 2, top: '21%', durationSec: 108, delayFrac: 0.24, opacity: 0.78, staticLeft: '16%' },
+        { key: 'u-l0', sprite: 'cloud_large', scale: 1, top: '36%', durationSec: 78, delayFrac: 0.64, opacity: 0.88, staticLeft: '56%' },
+      ];
+    }
+    return [
+      { key: 'd-s0', sprite: 'cloud_small', scale: 2, top: '20%', durationSec: 112, delayFrac: 0.18, opacity: 0.85, staticLeft: '18%' },
+      { key: 'd-l0', sprite: 'cloud_large', scale: 1, top: '34%', durationSec: 84, delayFrac: 0.62, opacity: 0.92, staticLeft: '58%' },
+    ];
   }
 
   // Full Tower Exterior / Rooftop mode (strictly below ~58px header)
-  switch (mode) {
-    case 'DAY':
-      return [
-        { key: 'd-s0', sprite: 'cloud_small', scale: 2, top: '72px', durationSec: 118, delayFrac: 0.18, opacity: 0.85, staticLeft: '14%' },
-        { key: 'd-s1', sprite: 'cloud_small', scale: 2, top: '98px', durationSec: 98, delayFrac: 0.62, opacity: 0.88, staticLeft: '66%' },
-        { key: 'd-l0', sprite: 'cloud_large', scale: 2, top: '124px', durationSec: 80, delayFrac: 0.38, opacity: 0.92, staticLeft: '34%' },
-      ];
-    case 'DUSK':
-      return [
-        { key: 'u-s0', sprite: 'cloud_small', scale: 2, top: '70px', durationSec: 112, delayFrac: 0.2, opacity: 0.78, staticLeft: '18%' },
-        { key: 'u-s1', sprite: 'cloud_small', scale: 2, top: '104px', durationSec: 92, delayFrac: 0.68, opacity: 0.82, staticLeft: '68%' },
-        { key: 'u-l0', sprite: 'cloud_large', scale: 2, top: '130px', durationSec: 74, delayFrac: 0.42, opacity: 0.88, staticLeft: '32%' },
-      ];
-    case 'NIGHT':
-      return [
-        { key: 'n-s0', sprite: 'cloud_small', scale: 2, top: '78px', durationSec: 142, delayFrac: 0.22, opacity: 0.26, staticLeft: '20%' },
-        { key: 'n-l0', sprite: 'cloud_large', scale: 2, top: '126px', durationSec: 108, delayFrac: 0.64, opacity: 0.34, staticLeft: '54%' },
-      ];
-    case 'RAIN':
-      return [
-        { key: 'r-s0', sprite: 'cloud_small', scale: 2, top: '68px', durationSec: 74, delayFrac: 0.14, opacity: 0.78, staticLeft: '10%' },
-        { key: 'r-s1', sprite: 'cloud_small', scale: 2, top: '88px', durationSec: 64, delayFrac: 0.48, opacity: 0.82, staticLeft: '52%' },
-        { key: 'r-s2', sprite: 'cloud_small', scale: 2, top: '110px', durationSec: 56, delayFrac: 0.82, opacity: 0.84, staticLeft: '78%' },
-        { key: 'r-l0', sprite: 'cloud_large', scale: 2, top: '118px', durationSec: 48, delayFrac: 0.28, opacity: 0.88, staticLeft: '22%' },
-        { key: 'r-l1', sprite: 'cloud_large', scale: 2, top: '154px', durationSec: 43, delayFrac: 0.7, opacity: 0.9, staticLeft: '58%' },
-      ];
-    case 'SNOW':
-      return [
-        { key: 's-s0', sprite: 'cloud_small', scale: 2, top: '72px', durationSec: 108, delayFrac: 0.18, opacity: 0.62, staticLeft: '14%' },
-        { key: 's-s1', sprite: 'cloud_small', scale: 2, top: '96px', durationSec: 92, delayFrac: 0.64, opacity: 0.67, staticLeft: '64%' },
-        { key: 's-l0', sprite: 'cloud_large', scale: 2, top: '120px', durationSec: 76, delayFrac: 0.36, opacity: 0.73, staticLeft: '30%' },
-        { key: 's-l1', sprite: 'cloud_large', scale: 2, top: '158px', durationSec: 68, delayFrac: 0.82, opacity: 0.78, staticLeft: '58%' },
-      ];
-    case 'STORM':
-      return [
-        { key: 't-s0', sprite: 'cloud_small', scale: 2, top: '68px', durationSec: 48, delayFrac: 0.12, opacity: 0.85, staticLeft: '8%' },
-        { key: 't-s1', sprite: 'cloud_small', scale: 2, top: '86px', durationSec: 42, delayFrac: 0.46, opacity: 0.87, staticLeft: '48%' },
-        { key: 't-s2', sprite: 'cloud_small', scale: 2, top: '108px', durationSec: 36, delayFrac: 0.78, opacity: 0.89, staticLeft: '76%' },
-        { key: 't-l0', sprite: 'cloud_large', scale: 2, top: '112px', durationSec: 32, delayFrac: 0.24, opacity: 0.91, staticLeft: '18%' },
-        { key: 't-l1', sprite: 'cloud_large', scale: 2, top: '142px', durationSec: 28, delayFrac: 0.6, opacity: 0.93, staticLeft: '56%' },
-        { key: 't-l2', sprite: 'cloud_large', scale: 2, top: '176px', durationSec: 25, delayFrac: 0.86, opacity: 0.95, staticLeft: '34%' },
-      ];
+  if (weather === 'storm') {
+    return [
+      { key: 't-s0', sprite: 'cloud_small', scale: 2, top: '68px', durationSec: 48, delayFrac: 0.12, opacity: 0.85, staticLeft: '8%' },
+      { key: 't-s1', sprite: 'cloud_small', scale: 2, top: '86px', durationSec: 42, delayFrac: 0.46, opacity: 0.87, staticLeft: '48%' },
+      { key: 't-s2', sprite: 'cloud_small', scale: 2, top: '108px', durationSec: 36, delayFrac: 0.78, opacity: 0.89, staticLeft: '76%' },
+      { key: 't-l0', sprite: 'cloud_large', scale: 2, top: '112px', durationSec: 32, delayFrac: 0.24, opacity: 0.91, staticLeft: '18%' },
+      { key: 't-l1', sprite: 'cloud_large', scale: 2, top: '142px', durationSec: 28, delayFrac: 0.6, opacity: 0.93, staticLeft: '56%' },
+      { key: 't-l2', sprite: 'cloud_large', scale: 2, top: '176px', durationSec: 25, delayFrac: 0.86, opacity: 0.95, staticLeft: '34%' },
+    ];
   }
+  if (weather === 'rain') {
+    return [
+      { key: 'r-s0', sprite: 'cloud_small', scale: 2, top: '68px', durationSec: 74, delayFrac: 0.14, opacity: 0.78, staticLeft: '10%' },
+      { key: 'r-s1', sprite: 'cloud_small', scale: 2, top: '88px', durationSec: 64, delayFrac: 0.48, opacity: 0.82, staticLeft: '52%' },
+      { key: 'r-s2', sprite: 'cloud_small', scale: 2, top: '110px', durationSec: 56, delayFrac: 0.82, opacity: 0.84, staticLeft: '78%' },
+      { key: 'r-l0', sprite: 'cloud_large', scale: 2, top: '118px', durationSec: 48, delayFrac: 0.28, opacity: 0.88, staticLeft: '22%' },
+      { key: 'r-l1', sprite: 'cloud_large', scale: 2, top: '154px', durationSec: 43, delayFrac: 0.7, opacity: 0.9, staticLeft: '58%' },
+    ];
+  }
+  if (weather === 'snow') {
+    const snowAlphaScale = isNightSnow ? 0.78 : duskDim;
+    return [
+      { key: 's-s0', sprite: 'cloud_small', scale: 2, top: '72px', durationSec: 108, delayFrac: 0.18, opacity: Number((0.62 * snowAlphaScale).toFixed(2)), staticLeft: '14%' },
+      { key: 's-s1', sprite: 'cloud_small', scale: 2, top: '96px', durationSec: 92, delayFrac: 0.64, opacity: Number((0.67 * snowAlphaScale).toFixed(2)), staticLeft: '64%' },
+      { key: 's-l0', sprite: 'cloud_large', scale: 2, top: '120px', durationSec: 76, delayFrac: 0.36, opacity: Number((0.73 * snowAlphaScale).toFixed(2)), staticLeft: '30%' },
+      { key: 's-l1', sprite: 'cloud_large', scale: 2, top: '158px', durationSec: 68, delayFrac: 0.82, opacity: Number((0.78 * snowAlphaScale).toFixed(2)), staticLeft: '58%' },
+    ];
+  }
+  if (isNightClear) {
+    return [
+      { key: 'n-s0', sprite: 'cloud_small', scale: 2, top: '78px', durationSec: 142, delayFrac: 0.22, opacity: 0.26, staticLeft: '20%' },
+      { key: 'n-l0', sprite: 'cloud_large', scale: 2, top: '126px', durationSec: 108, delayFrac: 0.64, opacity: 0.34, staticLeft: '54%' },
+    ];
+  }
+  if (timeOfDay === 'dusk') {
+    return [
+      { key: 'u-s0', sprite: 'cloud_small', scale: 2, top: '70px', durationSec: 112, delayFrac: 0.2, opacity: 0.78, staticLeft: '18%' },
+      { key: 'u-s1', sprite: 'cloud_small', scale: 2, top: '104px', durationSec: 92, delayFrac: 0.68, opacity: 0.82, staticLeft: '68%' },
+      { key: 'u-l0', sprite: 'cloud_large', scale: 2, top: '130px', durationSec: 74, delayFrac: 0.42, opacity: 0.88, staticLeft: '32%' },
+    ];
+  }
+  return [
+    { key: 'd-s0', sprite: 'cloud_small', scale: 2, top: '72px', durationSec: 118, delayFrac: 0.18, opacity: 0.85, staticLeft: '14%' },
+    { key: 'd-s1', sprite: 'cloud_small', scale: 2, top: '98px', durationSec: 98, delayFrac: 0.62, opacity: 0.88, staticLeft: '66%' },
+    { key: 'd-l0', sprite: 'cloud_large', scale: 2, top: '124px', durationSec: 80, delayFrac: 0.38, opacity: 0.92, staticLeft: '34%' },
+  ];
 }
 
 type RGB = [number, number, number];
@@ -186,8 +227,12 @@ function loadCloudSource(key: CloudSpriteKey, onDone: () => void) {
   img.src = getSpriteUrl(meta.path);
 }
 
-function getTintedCloudDataUrl(key: CloudSpriteKey, mode: AtmosphereMode): string | null {
-  const cacheKey = `${key}:${mode}`;
+function getTintedCloudDataUrl(
+  key: CloudSpriteKey,
+  timeOfDay: TimeOfDay,
+  weather: WeatherKind
+): string | null {
+  const cacheKey = `${key}:${timeOfDay}:${weather}`;
   const cached = CLOUD_TINT_CACHE.get(cacheKey);
   if (cached) return cached;
 
@@ -213,21 +258,21 @@ function getTintedCloudDataUrl(key: CloudSpriteKey, mode: AtmosphereMode): strin
   let minLum = 255;
   let maxLum = 0;
   for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue;
+    if (data[i + 3] < 16) continue;
     const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     if (lum < minLum) minLum = lum;
     if (lum > maxLum) maxLum = lum;
   }
   const range = Math.max(1, maxLum - minLum);
 
-  const palette = CLOUD_PALETTES[mode];
+  const palette = getCloudTonePalette(timeOfDay, weather);
   const shadow = parseHexRGB(palette.shadow);
   const mid = parseHexRGB(palette.mid);
   const midHi = mixRGB(mid, parseHexRGB(palette.highlight), 0.55);
   const hi = parseHexRGB(palette.highlight);
 
   for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue;
+    if (data[i + 3] < 16) continue;
     const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     const norm = (lum - minLum) / range;
     const out = norm < 0.25 ? shadow : norm < 0.62 ? mid : norm < 0.88 ? midHi : hi;
@@ -242,7 +287,10 @@ function getTintedCloudDataUrl(key: CloudSpriteKey, mode: AtmosphereMode): strin
   return url;
 }
 
-function useCloudTintedUrls(mode: AtmosphereMode): Record<CloudSpriteKey, string | null> {
+function useCloudTintedUrls(
+  timeOfDay: TimeOfDay,
+  weather: WeatherKind
+): Record<CloudSpriteKey, string | null> {
   const [, setVersion] = useState(0);
 
   useEffect(() => {
@@ -255,11 +303,15 @@ function useCloudTintedUrls(mode: AtmosphereMode): Record<CloudSpriteKey, string
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [timeOfDay, weather]);
 
   return {
-    cloud_small: SPRITE_MANIFEST.cloud_small.enabled ? getTintedCloudDataUrl('cloud_small', mode) : null,
-    cloud_large: SPRITE_MANIFEST.cloud_large.enabled ? getTintedCloudDataUrl('cloud_large', mode) : null,
+    cloud_small: SPRITE_MANIFEST.cloud_small.enabled
+      ? getTintedCloudDataUrl('cloud_small', timeOfDay, weather)
+      : null,
+    cloud_large: SPRITE_MANIFEST.cloud_large.enabled
+      ? getTintedCloudDataUrl('cloud_large', timeOfDay, weather)
+      : null,
   };
 }
 
@@ -448,25 +500,31 @@ const SKYLINE_LIGHTS_OPACITY: Record<AtmosphereMode, string> = {
 
 /**
  * Shared SNOW-only window sill drift reusing the existing rooftop `parapet_snow.png`
- * asset (94×6 native, tiled horizontally at 2× integer scale = 188×12px, zero stretching).
+ * asset (94×6 native, tiled horizontally at 2× integer scale = 188×12px, zero stretching),
+ * with masked dusk/night tint overlays (zero PNG edits, zero blur).
  */
 export function WindowSnowSill({
+  timeOfDay = 'morning',
   className = '',
   style,
 }: {
+  timeOfDay?: TimeOfDay;
   className?: string;
   style?: React.CSSProperties;
 }) {
   const entry = SPRITE_MANIFEST.parapet_snow;
   const [failed, setFailed] = useState(false);
+  const tint = getSnowTintConfig(timeOfDay);
 
   if (!entry.enabled || failed) {
     return (
       <div
         aria-hidden="true"
-        className={`h-2 bg-[#FFFDF7] border-t border-[#C4D6E8] ${className}`}
+        className={`h-2 border-t ${className}`}
         style={{
-          backgroundImage: 'repeating-linear-gradient(90deg, #FFFDF7 0 14px, #EBF3FA 14px 20px)',
+          backgroundColor: tint.proceduralTop,
+          borderTopColor: tint.proceduralBorder,
+          backgroundImage: `repeating-linear-gradient(90deg, ${tint.proceduralTop} 0 14px, ${tint.proceduralStripe} 14px 20px)`,
           ...style,
         }}
       />
@@ -488,10 +546,27 @@ export function WindowSnowSill({
         backgroundPosition: 'left bottom',
         backgroundSize: `${tileW}px ${tileH}px`,
         imageRendering: 'pixelated',
-        filter: 'brightness(0.90) saturate(0.92)',
+        filter: tint.sillFilter,
         ...style,
       }}
     >
+      {tint.overlayBg !== 'transparent' && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundColor: tint.overlayBg,
+            maskImage: `url("${src}")`,
+            WebkitMaskImage: `url("${src}")`,
+            maskRepeat: 'repeat-x',
+            WebkitMaskRepeat: 'repeat-x',
+            maskPosition: 'left bottom',
+            WebkitMaskPosition: 'left bottom',
+            maskSize: `${tileW}px ${tileH}px`,
+            WebkitMaskSize: `${tileW}px ${tileH}px`,
+          }}
+        />
+      )}
       <img src={src} alt="" className="hidden" onError={() => setFailed(true)} />
     </div>
   );
@@ -499,23 +574,39 @@ export function WindowSnowSill({
 
 export function SkyBackdrop({
   mode,
+  timeOfDay: timeOfDayProp,
+  weather: weatherProp,
   compact = false,
   insideWindow = false,
   stormStrike = null,
   starBottomClip,
   useCustomSkyline = false,
+  hideFallbackSkyline = false,
 }: {
   mode: AtmosphereMode;
+  timeOfDay?: TimeOfDay;
+  weather?: WeatherKind;
   compact?: boolean;
   insideWindow?: boolean;
   stormStrike?: StormStrike | null;
   starBottomClip?: string;
   useCustomSkyline?: boolean;
+  hideFallbackSkyline?: boolean;
 }) {
-  const sky = getSkyConfig(mode);
-  const cloudUrls = useCloudTintedUrls(mode);
-  const cloudPalette = CLOUD_PALETTES[mode];
-  const cloudLayout = getCloudLayout(mode, compact || insideWindow);
+  const fallback = deriveTimeAndWeather(mode);
+  const resolvedTime: TimeOfDay = timeOfDayProp ?? fallback.timeOfDay;
+  const resolvedWeather: WeatherKind = weatherProp ?? fallback.weather;
+  const isRain = resolvedWeather === 'rain';
+  const isStorm = resolvedWeather === 'storm';
+  const isSnow = resolvedWeather === 'snow';
+  const isClear = resolvedWeather === 'clear';
+  const isDarkSky = resolvedTime === 'night' || isStorm;
+
+  const sky = getSkyPalette(resolvedTime, resolvedWeather);
+  const cloudUrls = useCloudTintedUrls(resolvedTime, resolvedWeather);
+  const cloudPalette = getCloudTonePalette(resolvedTime, resolvedWeather);
+  const cloudLayout = getCloudLayout(resolvedTime, resolvedWeather, compact || insideWindow);
+  const snowTint = getSnowTintConfig(resolvedTime);
   const [failedWeatherModes, setFailedWeatherModes] = useState<
     Partial<Record<WeatherParticleMode, boolean>>
   >({});
@@ -533,22 +624,22 @@ export function SkyBackdrop({
     showCustomSkyline && skylineLightsMeta.enabled && !skylineLightsFailed;
 
   const useSpriteRain =
-    (mode === 'RAIN' || mode === 'STORM') &&
+    (isRain || isStorm) &&
     SPRITE_MANIFEST.rain_particles.enabled &&
-    !failedWeatherModes[mode];
+    !failedWeatherModes[isStorm ? 'STORM' : 'RAIN'];
   const useSpriteSnow =
-    mode === 'SNOW' && SPRITE_MANIFEST.snow_particles.enabled && !failedWeatherModes.SNOW;
+    isSnow && SPRITE_MANIFEST.snow_particles.enabled && !failedWeatherModes.SNOW;
 
-  const rainCount = mode === 'STORM' ? (compact ? 22 : 34) : compact ? 10 : 18;
+  const rainCount = isStorm ? (compact ? 22 : 34) : compact ? 10 : 18;
   const rainDrops = Array.from({ length: rainCount }, (_, i) => ({
     left: `${(i * 17 + 4) % 98}%`,
     top: `${(i * 21) % 55}%`,
     dur:
-      mode === 'STORM'
+      isStorm
         ? `${(0.36 + (i % 4) * 0.045).toFixed(2)}s`
         : `${(0.78 + (i % 4) * 0.12).toFixed(2)}s`,
-    delay: `${((i % 7) * (mode === 'STORM' ? 0.065 : 0.11)).toFixed(2)}s`,
-    h: mode === 'STORM' ? (compact ? 15 : 22) : compact ? 10 : 14,
+    delay: `${((i % 7) * (isStorm ? 0.065 : 0.11)).toFixed(2)}s`,
+    h: isStorm ? (compact ? 15 : 22) : compact ? 10 : 14,
   }));
 
   const snowCount = compact ? 14 : 26;
@@ -569,7 +660,7 @@ export function SkyBackdrop({
       aria-hidden="true"
     >
       {/* Synced pixel-stepped lightning flash & distant jagged bolt */}
-      {mode === 'STORM' && stormStrike && (
+      {isStorm && stormStrike && (
         <>
           <div
             key={`flash-${stormStrike.id}`}
@@ -619,7 +710,7 @@ export function SkyBackdrop({
       )}
 
       {/* Sun / Moon */}
-      {mode === 'DAY' && (
+      {resolvedTime === 'morning' && isClear && (
         <>
           <svg
             className="absolute right-4 top-3 pixel-art"
@@ -645,7 +736,7 @@ export function SkyBackdrop({
         </>
       )}
 
-      {mode === 'DUSK' && (
+      {resolvedTime === 'dusk' && isClear && (
         <svg
           className="absolute right-6 top-6 pixel-art"
           width={compact ? 30 : 42}
@@ -659,9 +750,9 @@ export function SkyBackdrop({
         </svg>
       )}
 
-      {mode === 'NIGHT' && (
+      {resolvedTime === 'night' && (isClear || isSnow) && (
         <svg
-          className="absolute right-5 top-3 pixel-art"
+          className={`absolute right-5 top-3 pixel-art ${isSnow ? 'opacity-80' : ''}`}
           width={compact ? 24 : 34}
           height={compact ? 24 : 34}
           viewBox="0 0 12 12"
@@ -692,7 +783,7 @@ export function SkyBackdrop({
               className="pointer-events-none absolute inset-0 w-full h-full pixel-art select-none transition-[filter] duration-300 motion-reduce:transition-none"
               style={{
                 imageRendering: 'pixelated',
-                filter: SKYLINE_BASE_WEATHER_FILTER[mode],
+                filter: getSkylineBaseFilter(resolvedTime, resolvedWeather),
               }}
             />
             {showCustomSkylineLights && (
@@ -704,14 +795,14 @@ export function SkyBackdrop({
                 width={skylineLightsMeta.width * 2}
                 height={skylineLightsMeta.height * 2}
                 onError={() => setSkylineLightsFailed(true)}
-                className={`pointer-events-none absolute inset-0 w-full h-full pixel-art select-none transition-opacity duration-500 motion-reduce:transition-none ${SKYLINE_LIGHTS_OPACITY[mode]}`}
+                className={`pointer-events-none absolute inset-0 w-full h-full pixel-art select-none transition-opacity duration-500 motion-reduce:transition-none ${getSkylineLightsOpacityClass(resolvedTime, resolvedWeather)}`}
                 style={{ imageRendering: 'pixelated' }}
               />
             )}
           </div>
         </div>
       ) : (
-        (mode === 'NIGHT' || mode === 'STORM' || insideWindow) && (
+        !hideFallbackSkyline && (isDarkSky || insideWindow) && (
           <div className="absolute inset-x-0 bottom-0 h-[36%] flex items-end justify-between px-1 opacity-85 pointer-events-none">
             {[
               { w: 18, h: 48, lit: [1, 3] },
@@ -727,20 +818,22 @@ export function SkyBackdrop({
                 style={{
                   height: `${b.h}%`,
                   backgroundColor:
-                    mode === 'NIGHT'
-                      ? '#161424'
-                      : mode === 'STORM'
-                      ? '#15192B'
-                      : mode === 'DUSK'
+                    resolvedTime === 'night'
+                      ? isStorm
+                        ? '#15192B'
+                        : '#161424'
+                      : resolvedTime === 'dusk'
                       ? '#523850'
-                      : mode === 'SNOW'
+                      : isSnow
                       ? '#5B708A'
-                      : mode === 'RAIN'
+                      : isRain
                       ? '#4B5866'
+                      : isStorm
+                      ? '#3A445C'
                       : '#8CB0CA',
                 }}
               >
-                {(mode === 'NIGHT' || mode === 'DUSK' || mode === 'STORM') && (
+                {(resolvedTime === 'night' || resolvedTime === 'dusk' || isStorm) && (
                   <div className="grid grid-cols-2 gap-[3px] p-[4px]">
                     {[0, 1, 2, 3, 4, 5].map((wi) => (
                       <span
@@ -748,7 +841,7 @@ export function SkyBackdrop({
                         className={`h-[3px] w-full ${b.lit.includes(wi) ? 'animate-twinkle' : ''}`}
                         style={{
                           backgroundColor: b.lit.includes(wi)
-                            ? mode === 'DUSK'
+                            ? resolvedTime === 'dusk'
                               ? '#FFD185'
                               : '#FFE194'
                             : 'transparent',
@@ -758,8 +851,8 @@ export function SkyBackdrop({
                     ))}
                   </div>
                 )}
-                {/* Quiet distant blinking skyline beacon dots (NIGHT & STORM only) */}
-                {(mode === 'NIGHT' || mode === 'STORM') && (i === 1 || i === 3 || i === 5) && (
+                {/* Quiet distant blinking skyline beacon dots (night & storm only) */}
+                {isDarkSky && (i === 1 || i === 3 || i === 5) && (
                   <span
                     className="absolute -top-[4px] left-1/2 -translate-x-1/2 w-[3px] h-[3px] animate-skyline-beacon"
                     style={{
@@ -788,7 +881,7 @@ export function SkyBackdrop({
             const tintedUrl = cloudUrls[c.sprite];
             return (
               <div
-                key={`${mode}-${c.key}`}
+                key={`${resolvedTime}-${resolvedWeather}-${c.key}`}
                 className="absolute cloud-drift-ltr"
                 style={{
                   top: c.top,
@@ -824,10 +917,10 @@ export function SkyBackdrop({
       )}
 
       {/* Diagonal pixel rain/storm streaks (sprite canvas with CSS fallback) */}
-      {(mode === 'RAIN' || mode === 'STORM') &&
+      {(isRain || isStorm) &&
         (useSpriteRain ? (
           <WeatherParticlesCanvas
-            mode={mode}
+            mode={isStorm ? 'STORM' : 'RAIN'}
             compact={compact}
             onLoadError={handleWeatherLoadError}
           />
@@ -837,7 +930,7 @@ export function SkyBackdrop({
               <span
                 key={i}
                 className={`absolute ${
-                  mode === 'STORM'
+                  isStorm
                     ? 'rain-streak-storm bg-[#D2E2F7]'
                     : 'rain-streak bg-[#DCE7F2]'
                 }`}
@@ -846,7 +939,7 @@ export function SkyBackdrop({
                   top: d.top,
                   width: '2px',
                   height: `${d.h}px`,
-                  transform: mode === 'STORM' ? 'rotate(29deg)' : 'rotate(18deg)',
+                  transform: isStorm ? 'rotate(29deg)' : 'rotate(18deg)',
                   ['--rain-dur' as string]: d.dur,
                   ['--rain-delay' as string]: d.delay,
                 }}
@@ -856,10 +949,11 @@ export function SkyBackdrop({
         ))}
 
       {/* Swaying pixel snowflakes (sprite canvas with CSS fallback) */}
-      {mode === 'SNOW' &&
+      {isSnow &&
         (useSpriteSnow ? (
           <WeatherParticlesCanvas
             mode="SNOW"
+            timeOfDay={resolvedTime}
             compact={compact}
             insideWindow={insideWindow}
             onLoadError={handleWeatherLoadError}
@@ -869,12 +963,13 @@ export function SkyBackdrop({
             {snowFlakes.map((s, i) => (
               <span
                 key={i}
-                className={`absolute bg-[#FFFDF7] ${compact ? 'snow-flake' : 'snow-flake-tall'}`}
+                className={`absolute ${compact ? 'snow-flake' : 'snow-flake-tall'}`}
                 style={{
                   left: s.left,
                   top: s.top,
                   width: `${s.size}px`,
                   height: `${s.size}px`,
+                  backgroundColor: snowTint.fallbackFlakeBg,
                   boxShadow: '0 0 0 1px rgba(28,25,23,0.12)',
                   ['--snow-dur' as string]: s.dur,
                   ['--snow-delay' as string]: s.delay,
@@ -885,11 +980,13 @@ export function SkyBackdrop({
         ))}
 
       {/* Delicate snow dusting along bottom sill of window (legacy fallback when custom skyline/sill is inactive) */}
-      {insideWindow && mode === 'SNOW' && !useCustomSkyline && (
+      {insideWindow && isSnow && !useCustomSkyline && (
         <div
-          className="absolute inset-x-0 bottom-0 h-2 bg-[#FFFDF7] border-t border-[#C4D6E8]"
+          className="absolute inset-x-0 bottom-0 h-2 border-t"
           style={{
-            backgroundImage: 'repeating-linear-gradient(90deg, #FFFDF7 0 14px, #EBF3FA 14px 20px)',
+            backgroundColor: snowTint.proceduralTop,
+            borderTopColor: snowTint.proceduralBorder,
+            backgroundImage: `repeating-linear-gradient(90deg, ${snowTint.proceduralTop} 0 14px, ${snowTint.proceduralStripe} 14px 20px)`,
           }}
         />
       )}
@@ -2085,26 +2182,23 @@ function renderGiftFallbackRects(giftId: GiftId) {
           <rect x="2" y="14" width="12" height="2" fill="#1C1917" />
         </>
       );
-    case 'gift_duck':
+    case 'gift_bomb':
       return (
         <>
-          {/* Head */}
-          <rect x="6" y="2" width="6" height="5" fill="#1C1917" />
-          <rect x="7" y="3" width="4" height="4" fill="#FFD166" />
-          {/* Eye */}
-          <rect x="10" y="4" width="1" height="1" fill="#1C1917" />
-          {/* Beak */}
-          <rect x="12" y="5" width="3" height="2" fill="#1C1917" />
-          <rect x="12" y="5" width="2" height="1" fill="#E87A35" />
-          {/* Body */}
-          <rect x="2" y="7" width="11" height="7" fill="#1C1917" />
-          <rect x="3" y="8" width="9" height="6" fill="#FFD166" />
-          <rect x="2" y="6" width="3" height="2" fill="#1C1917" />
-          <rect x="3" y="7" width="2" height="2" fill="#FFD166" />
-          {/* Wing */}
-          <rect x="5" y="10" width="4" height="2" fill="#E0A526" />
-          {/* Base flush y=15 */}
-          <rect x="3" y="14" width="9" height="2" fill="#1C1917" />
+          {/* Spark & fuse */}
+          <rect x="11" y="0" width="2" height="2" fill="#FFE082" />
+          <rect x="9" y="2" width="2" height="2" fill="#A6825A" />
+          {/* Cap */}
+          <rect x="6" y="3" width="4" height="2" fill="#1C1917" />
+          {/* Round iron body */}
+          <rect x="4" y="5" width="8" height="2" fill="#1C1917" />
+          <rect x="2" y="7" width="12" height="6" fill="#1C1917" />
+          <rect x="4" y="13" width="8" height="3" fill="#1C1917" />
+          <rect x="4" y="6" width="8" height="7" fill="#3C3734" />
+          <rect x="4" y="13" width="8" height="2" fill="#2A2624" />
+          {/* Highlight */}
+          <rect x="5" y="7" width="2" height="2" fill="#8C857E" />
+          <rect x="5" y="9" width="1" height="1" fill="#635D57" />
         </>
       );
     case 'gift_sock':
@@ -2142,24 +2236,20 @@ function renderGiftFallbackRects(giftId: GiftId) {
           <rect x="3" y="13" width="10" height="2" fill="#C96024" />
         </>
       );
-    case 'gift_rock':
+    case 'gift_shroom':
       return (
         <>
-          {/* Pebbled boulder outline */}
-          <rect x="4" y="5" width="8" height="2" fill="#1C1917" />
-          <rect x="2" y="7" width="12" height="7" fill="#1C1917" />
-          <rect x="3" y="14" width="10" height="2" fill="#1C1917" />
-          {/* Stone fill */}
-          <rect x="4" y="6" width="8" height="2" fill="#9E9B96" />
-          <rect x="3" y="8" width="10" height="6" fill="#827E79" />
-          <rect x="4" y="6" width="5" height="2" fill="#BDB9B2" />
-          {/* Googly eyes */}
-          <rect x="5" y="9" width="2" height="2" fill="#FFFDF7" />
-          <rect x="9" y="9" width="2" height="2" fill="#FFFDF7" />
-          <rect x="6" y="10" width="1" height="1" fill="#1C1917" />
-          <rect x="9" y="10" width="1" height="1" fill="#1C1917" />
-          {/* Tiny content smile */}
-          <rect x="7" y="12" width="2" height="1" fill="#1C1917" />
+          {/* Red spotted cap */}
+          <rect x="4" y="2" width="8" height="2" fill="#1C1917" />
+          <rect x="2" y="4" width="12" height="5" fill="#1C1917" />
+          <rect x="4" y="3" width="8" height="2" fill="#D9453A" />
+          <rect x="3" y="5" width="10" height="3" fill="#D9453A" />
+          <rect x="5" y="4" width="2" height="2" fill="#FFFDF7" />
+          <rect x="9" y="5" width="2" height="2" fill="#FFFDF7" />
+          {/* Cream stem flush y=15 */}
+          <rect x="4" y="9" width="8" height="7" fill="#1C1917" />
+          <rect x="5" y="9" width="6" height="6" fill="#F6E9D0" />
+          <rect x="5" y="9" width="6" height="1" fill="#DCC9AA" />
         </>
       );
     case 'gift_box':
@@ -2179,24 +2269,20 @@ function renderGiftFallbackRects(giftId: GiftId) {
           <rect x="7" y="10" width="2" height="2" fill="#FFE194" />
         </>
       );
-    case 'gift_plane':
+    case 'gift_cash':
       return (
         <>
-          {/* Classic crisp folded paper airplane */}
-          <rect x="11" y="4" width="3" height="2" fill="#1C1917" />
-          <rect x="6" y="5" width="6" height="3" fill="#1C1917" />
-          <rect x="2" y="7" width="11" height="4" fill="#1C1917" />
-          <rect x="4" y="11" width="6" height="4" fill="#1C1917" />
-          <rect x="5" y="14" width="5" height="2" fill="#1C1917" />
-          {/* Wings fill */}
-          <rect x="3" y="8" width="9" height="2" fill="#FFFDF7" />
-          <rect x="7" y="6" width="5" height="2" fill="#FFFDF7" />
-          <rect x="12" y="5" width="1" height="1" fill="#FFFDF7" />
-          {/* Fold shadow */}
-          <rect x="5" y="10" width="6" height="2" fill="#C9D3DC" />
-          <rect x="6" y="12" width="3" height="2" fill="#9AA8B5" />
-          {/* Little resting shadow row y=15 */}
-          <rect x="3" y="15" width="10" height="1" fill="#1C1917" />
+          {/* Stacked green bills flush y=15 */}
+          <rect x="1" y="5" width="14" height="11" fill="#1C1917" />
+          <rect x="2" y="6" width="12" height="5" fill="#77B86E" />
+          <rect x="2" y="11" width="12" height="2" fill="#528A4B" />
+          <rect x="2" y="13" width="12" height="2" fill="#3D6B37" />
+          {/* Cream band */}
+          <rect x="6" y="6" width="4" height="9" fill="#F2E4C4" />
+          <rect x="6" y="11" width="4" height="4" fill="#D9C8A2" />
+          {/* Corner bill dots */}
+          <rect x="3" y="7" width="2" height="2" fill="#9AD48E" />
+          <rect x="11" y="7" width="2" height="2" fill="#9AD48E" />
         </>
       );
   }
@@ -2229,8 +2315,14 @@ export function GiftSprite({
         width={size}
         height={size}
         onError={() => setFailed(true)}
-        className={`block shrink-0 pixel-art select-none ${className}`}
-        style={{ width: `${size}px`, height: `${size}px`, imageRendering: 'pixelated' }}
+        className={`block shrink-0 max-w-none object-contain pixel-art select-none ${className}`}
+        style={{
+          width: `${size}px`,
+          height: `${size}px`,
+          minWidth: `${size}px`,
+          maxWidth: 'none',
+          imageRendering: 'pixelated',
+        }}
       />
     );
   }

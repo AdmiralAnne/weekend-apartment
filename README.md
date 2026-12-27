@@ -172,32 +172,32 @@ Starting from the very first working build all the way through the `v0.1` holida
 * Upgraded the `MAIL SLOT` floor card from `1 knock` to `X visits · Private inbox` and expanded the modal to 3 tabs (`INBOX` | `STAMPS` | `SENT`) with unread dots and smart default tab selection.
 * Sprite registry now sits at `85 total / 14 room / 10 stamps / 45 enabled / 40 disabled`.
 
-## v0.2 — Desk Gifts, Hand-Drawn Room & Exterior Sync (2026-12-27)
+### v0.2 - Desk Gifts, Atmosphere Controls, QOTD & Exterior Sync (2026-12-27)
 
-### New Features
-- **Desk Gifts & Treats (right-side green snack cloth):** Visitors can now drop one food item or quirky object onto another occupied room's desk (one active gift per visitor, swappable anytime).
-  - **Owner view:** Empty cloth stays completely clear (no self-gifting). When a gift is waiting, tapping opens an **EAT IT** (food) or **CONFISCATE IT** (gifts) card that permanently deletes the item (`deleteDoc`) with no archive or undo. Multiple gifts queue cleanly with a `+N` badge.
-  - **Visitor view (Option 2):** Empty cloth shows the custom `DROP GIFT` button. On occupied cloths, there is no floating `+` button—tapping the waiting item opens a peek card showing who left it, relative time, and a `DROP A GIFT` / `SWAP GIFT` button (no delete controls for visitors).
-  - **Slow pixel sparkles:** Three subtle, staggered GPU-only sparkles (`7.2s`, `9.4s`, `11s`) drift upward above waiting gifts with long quiet pauses and full `prefers-reduced-motion` support.
-- **Live Retro Laptop Screen:** Idle laptops now display a local 24-hour `HH:MM` clock with a blinking retro block cursor (minute-aligned timer, no `setInterval`) plus 5 staggered CSS equalizer bars along the bottom edge whenever music is playing.
+#### New Features
+* **Desk Gifts & Treats (right-side green desk cloth):** Visitors can drop one food item or quirky object onto another occupied room's desk (one active gift per visitor, swappable anytime).
+  * **Owner view:** Empty cloth stays completely clear (`null`, no self-gifting). When a gift is waiting, tapping opens an **EAT IT** (food) or **CONFISCATE IT** (gifts) card that permanently deletes the item (`deleteDoc`) with no archive or undo. Multiple gifts queue FIFO with `1 of N` shown in the modal.
+  * **Visitor view (Option 2):** Empty cloth shows the custom `DROP GIFT` button. On occupied cloths, tapping the waiting stack opens a peek card showing who left it, relative time, and a `DROP A GIFT` / `SWAP GIFT` button (no delete controls for visitors).
+  * **Slow pixel sparkles:** Three staggered GPU-only sparkles (`gift-sparkle-a/b/c` at `7.2s`, `9.4s`, `11s`) drift upward above waiting gifts with `prefers-reduced-motion` support.
+* **Decoupled `ATMOSPHERE` Menu:** Split Time of Day (`auto | morning | dusk | night`) and Weather (`clear | rain | storm | snow`) with `localStorage` persistence (`tiny_apts_atmosphere_v2`), boundary-aligned `AUTO` clock sync (no `setInterval`), `popstate` Back-button closing, and dusk/night tinted snow with `WebkitMaskImage` clipping.
+* **Rooftop `QOTD` vs `CUSTOM` & Host-Only Notice:** Added a daily Question of the Day board (`src/lib/dailyPrompts.ts`, 60 unique UTC-rotated prompts, prefix-aware 140-char budget) alongside freeform `CUSTOM` sticky notes. Replaced the old filler Rent Due / notice text with `"Rent due Friday. Payable in snacks or one unhinged meme."`, editable strictly by the tower host/landlord (`tower.subtitle`, `<= 64` chars).
+* **Live Retro Laptop Screen:** Idle laptops display a local 24-hour `HH:MM` clock with a blinking cursor (minute-aligned `setTimeout`, no `setInterval`) plus 5 staggered CSS equalizer bars whenever music is playing.
 
-### Art & Custom Sprites
-- **Custom Wooden Desk (`pc_desk.png`):** Replaced the old brown CSS desk box with a hand-drawn `166×16` (`332×32` at `2×`) desk featuring corner rivets, brass drawer pull, blue sticky notes, and a fringed green snack cloth. Seated flush on the floor/`MAIL SLOT` line with `pc_monitor.png` flush on top and the overlaid `PC (0/4)` button removed so the art stays unobstructed.
-- **Retro Laptop (`pc_monitor.png`):** Hand-drawn laptop bezel sealing the screen cutout tightly with keycap rows and burnt-orange side accents, seated clear of the window-sill pet and skyline.
-- **Custom Gift UI Sprites:** Added hand-drawn `drop_gift_button.png` (`48×18` native / `96×36` at `2×`) with live uppercase `DROP GIFT` text, and registered `drop_gift_plus.png` (`16×16` native / `32×32` at `2×`) in `src/sprites/manifest.ts`.
-- **6 Hand-Drawn Food Sprites (`public/sprites/gifts/`, `16×16` RGBA, bottom-flush):** Enabled **Citrus Juice** (`gift_juice`), **Cold Coffee** (`gift_coffee`), **Soju Bottle** (`gift_soju`), **French Fries** (`gift_fries`), **Pizza Slice** (`gift_pizza`), and **Sushi Roll** (`gift_sushi`). The 6 non-food `CONFISCATE IT` slots (`gift_duck`, `gift_sock`, `gift_cone`, `gift_rock`, `gift_box`, `gift_plane`) remain on starter pixel SVG fallbacks until their custom art is ready.
-- **Window & Skyline Set:** Wired custom `window_frame.png`, `skyline_base.png`, `skyline_lights.png`, and scalloped `WindowSnowSill` parapet snow.
-- **Wall Tiles (`wall_1`–`wall_5`):** All 5 `32×32` repeating room wallpapers now appear on both room interiors and the tower exterior.
+#### Art & Custom Sprites
+* **Sprite Registry Totals (`src/sprites/manifest.ts`):** `107 total / 70 enabled / 37 disabled`.
+* **All 12/12 Custom Desk Gift Sprites (`public/sprites/gifts/`, `16×16` RGBA, `enabled: true`):** **Citrus Juice** (`gift_juice`), **Cold Coffee** (`gift_coffee`), **Soju Bottle** (`gift_soju`), **French Fries** (`gift_fries`), **Pizza Slice** (`gift_pizza`), **Sushi Roll** (`gift_sushi`), **Tiny Bomb** (`gift_bomb`), **Red Shroom** (`gift_shroom`), **Lone Sock** (`gift_sock`), **Cash Stack** (`gift_cash`), **Tiny Cone** (`gift_cone`), and **Gift Box** (`gift_box`). All retired gift IDs have been removed from code, manifest, and rules.
+* **Custom Gift Stack & UI Sprites:** Non-squished `32×32px` (`1:1`) flat `bottom: 0` max-3 FIFO tabletop stack (bordered `[+1]` box removed; `1 of N` inside the modal). Wired hand-drawn `drop_gift_button.png` (`48×18` native / `96×36` at `2×`, centered `9px` Silkscreen `DROP GIFT`, `mb-[2px]` lift, inline `+` removed; `drop_gift_plus.png` parked on disk for later).
+* **Room, Window & Wall Set:** Hand-drawn `pc_desk.png` (`166×16`), `pc_monitor.png`, `window_frame.png`, `skyline_base.png`, `skyline_lights.png`, scalloped `WindowSnowSill` parapet snow, and `wall_1`–`wall_5` (`32×32` repeating wallpapers shared across room interiors and exterior cards).
 
-### Fixes & Performance
-- **Tower Exterior Wall Sync:** Fixed `TowerExteriorView.tsx` ignoring `unit.wallTile` and painting occupied units as legacy `palette.wall`. Each occupied apartment card now renders its actual repeating `wall_1`–`wall_5` tile (`?v=1`) with matched text inks and flat-edged contrast scrims (zero `blur()`).
-- **Shared `wall_1` Default:** Added `resolveWallId()` and `getWallTileTextMeta()` in `src/lib/palettes.ts` so un-updated or legacy rooms default consistently to `wall_1` inside and outside instead of the old dark blue fallback.
-- **Leaner Rendering:** Removed the dead `unit_wall_tile` overlay and card-wide `inset 0 0 28px` glow wash from exterior unit cards, and removed the experimental downward PC screen glow wash from the desk.
-- **Door-Stamps Permission Fix (`src/App.tsx`):** Cleared tower-scoped state on tower switches, gated the live stamps subscription until current tower unit/tenant snapshots match, and unsubscribed before move-out/eviction.
-- **Retired Gift ID Guard:** Replaced `gift_chai`, `gift_cookie`, `gift_ramen`, and `gift_cake` across code, manifest, and local `firestore.rules`, with `isValidGiftId` skipping any lingering old test docs so rooms won't crash.
+#### Fixes & Performance
+* **Tower Exterior Sync & Polish:** Synced `unit.wallTile` (`wall_1`–`wall_5`, `?v=1`) with shared `resolveWallId()` / `getWallTileTextMeta()` defaults, tightened flat-edged `wallMeta.scrimBg` scrims around name and status lines (zero `blur()`), added a subtle 12h amber knock dot (`unit.lastKnockedAt`, 0 extra reads), and removed dead `unit_wall_tile`, card-wide `inset 0 0 28px` glow wash, and top/bottom trim strips.
+* **LandingView Sky & Overflow Fix:** Switched to top-anchored `my-auto` scrolling inside `justify-start`, added `safe-area-inset-top` open sky space, repositioned the pixel sun clear of the card, added 5 drifting hand-drawn pixel clouds (`prefers-reduced-motion`), and added the animated bottom-right credits face icon with `CreditsModal` `popstate` closing.
+* **Gift Subscription & Modal Back-Button Safety (`src/App.tsx`):** Added tower-switch / move-out cleanup guards for `subscribeUnitGifts` and `popstate` Back-button closing parity for all 3 desk gift modals (`gift:drop`, `gift:owner`, `gift:peek`).
+* **Canvas & Weather Cleanup:** Confirmed `WeatherParticlesCanvas.tsx` pauses cleanly on `document.hidden` (`visibilitychange`, clamped `dt <= 0.05`) and caps `devicePixelRatio <= 2`; removed vertical white rain-glass streaks in `RAIN` and `STORM` modes so only custom diagonal pixel rain renders.
+* **Desktop Install Tip (`InstallModal.tsx`):** Added a subtle one-line tip for resizing the installed desktop window narrow and pinning it with an OS always-on-top utility (e.g., PowerToys).
 
-### Deployment Note
-- Publish the updated `firestore.rules` (containing the 12-item `isValidGiftId` allowlist for `/gifts/{visitorUid}`) in **Firebase Console → Firestore Database → Rules** so `gift_juice`, `gift_soju`, `gift_fries`, and `gift_sushi` drops succeed on live rooms.
+#### Deployment Note
+* `firestore.rules` holds the final 12-item `isValidGiftId` allowlist (`gift_juice`, `gift_coffee`, `gift_soju`, `gift_fries`, `gift_pizza`, `gift_sushi`, `gift_bomb`, `gift_shroom`, `gift_sock`, `gift_cash`, `gift_cone`, `gift_box`), matching `dropGift()` on both `create` and `update`, and host-only `tower.subtitle` updates (`<= 64` chars) — ready for / published in **Firebase Console → Firestore Database → Rules**.
 
 
 

@@ -11,7 +11,7 @@
 - `stamps/` — **10** slots
 - `walls/` — **5** slots (`public/sprites/room/walls/`)
 - `gifts/` — **12** slots (`public/sprites/gifts/`)
-- **Enabled status:** `64` enabled (`enabled: true`) / `43` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `70` enabled (`enabled: true`) / `37` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -230,12 +230,12 @@
 | `gift_fries` | `gifts/gift_fries.png` | French Fries | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
 | `gift_pizza` | `gifts/gift_pizza.png` | Pizza Slice | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
 | `gift_sushi` | `gifts/gift_sushi.png` | Sushi Roll | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
-| `gift_duck` | `gifts/gift_duck.png` | Rubber Duck | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
-| `gift_sock` | `gifts/gift_sock.png` | Lone Sock | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
-| `gift_cone` | `gifts/gift_cone.png` | Tiny Cone | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
-| `gift_rock` | `gifts/gift_rock.png` | Pet Rock | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
-| `gift_box` | `gifts/gift_box.png` | Mystery Box | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
-| `gift_plane` | `gifts/gift_plane.png` | Paper Plane | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
+| `gift_bomb` | `gifts/gift_bomb.png` | Tiny Bomb | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_shroom` | `gifts/gift_shroom.png` | Red Shroom | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_sock` | `gifts/gift_sock.png` | Lone Sock | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_cash` | `gifts/gift_cash.png` | Cash Stack | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_cone` | `gifts/gift_cone.png` | Tiny Cone | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_box` | `gifts/gift_box.png` | Gift Box | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
 
 ---
 

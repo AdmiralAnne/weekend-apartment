@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Copy, Download, MoreHorizontal } from 'lucide-react';
+import { Check, Copy, Download, MoreHorizontal, Pencil, RotateCcw, X } from 'lucide-react';
+import { getSnowTintConfig, type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
 import { getWallTileTextMeta, resolveWallId } from '../lib/palettes';
+import { DEFAULT_TOWER_NOTICE } from '../lib/towerService';
 import { getWallTileOption, type AtmosphereMode, type StormStrike, type Tower, type Unit, type UnitId } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
 import { CreditsModal } from './CreditsModal';
-import { PetSprite, PixelEnvelope, SkyBackdrop } from './PixelArt';
+import { PetSprite, PixelEnvelope, SkyBackdrop, WindowSnowSill } from './PixelArt';
 import { SpriteSlot, StringLightsStrip, TiledSpriteOverlay } from './SpriteSlot';
 
 const SHOW_ROOFTOP_NOTE_COUNT = true;
@@ -20,6 +22,8 @@ interface TowerExteriorViewProps {
   unreadStampCount?: number;
   rooftopCount: number;
   atmosphere: AtmosphereMode;
+  timeOfDay: TimeOfDay;
+  weather: WeatherKind;
   stormStrike?: StormStrike | null;
   isHost: boolean;
   showInstall?: boolean;
@@ -27,7 +31,7 @@ interface TowerExteriorViewProps {
   displayName?: string;
   isStandalone?: boolean;
   onOpenInstall?: () => void;
-  onCycleAtmosphere: () => void;
+  onOpenWeatherMenu: () => void;
   onCopyInvite: () => void;
   onOpenHostMenu: () => void;
   onOpenRooftop: () => void;
@@ -36,6 +40,7 @@ interface TowerExteriorViewProps {
   onClaimNextOpen: () => void;
   onOpenWaitlist?: () => void;
   onGoHome: () => void;
+  onUpdateTowerNotice?: (subtitle: string) => Promise<void>;
 }
 
 let warnedWindowSprite = false;
@@ -45,16 +50,19 @@ function ExteriorUnitWindow({
   windowBg,
   lampGlow,
   isSnow,
+  timeOfDay,
 }: {
   windowBg: string;
   lampGlow: string;
   isSnow: boolean;
+  timeOfDay: TimeOfDay;
 }) {
   const entry = SPRITE_MANIFEST.window_closed;
   const snowEntry = SPRITE_MANIFEST.window_snow;
   const [imgFailed, setImgFailed] = useState(false);
   const [snowImgFailed, setSnowImgFailed] = useState(false);
   const useCustom = entry.enabled && !imgFailed;
+  const snowTint = getSnowTintConfig(timeOfDay);
 
   if (!useCustom) {
     return (
@@ -113,24 +121,44 @@ function ExteriorUnitWindow({
         }}
       />
       {showSnowOverlay && (
-        <img
-          src={snowSrc}
-          alt=""
-          draggable={false}
-          width={renderW}
-          height={renderH}
-          onError={() => {
-            if (!warnedWindowSnowSprite) {
-              warnedWindowSnowSprite = true;
-              console.warn(
-                `[SpriteSlot] Missing or unreadable custom sprite "window_snow" at ${snowSrc}. Hiding snow overlay.`
-              );
-            }
-            setSnowImgFailed(true);
-          }}
-          className="absolute inset-0 w-full h-full pointer-events-none pixel-art select-none"
-          style={{ imageRendering: 'pixelated' }}
-        />
+        <>
+          <img
+            src={snowSrc}
+            alt=""
+            draggable={false}
+            width={renderW}
+            height={renderH}
+            onError={() => {
+              if (!warnedWindowSnowSprite) {
+                warnedWindowSnowSprite = true;
+                console.warn(
+                  `[SpriteSlot] Missing or unreadable custom sprite "window_snow" at ${snowSrc}. Hiding snow overlay.`
+                );
+              }
+              setSnowImgFailed(true);
+            }}
+            className="absolute inset-0 w-full h-full pointer-events-none pixel-art select-none"
+            style={{
+              imageRendering: 'pixelated',
+              filter: snowTint.sillFilter,
+            }}
+          />
+          {snowTint.overlayBg !== 'transparent' && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                backgroundColor: snowTint.overlayBg,
+                maskImage: `url("${snowSrc}")`,
+                WebkitMaskImage: `url("${snowSrc}")`,
+                maskRepeat: 'no-repeat',
+                WebkitMaskRepeat: 'no-repeat',
+                maskSize: '100% 100%',
+                WebkitMaskSize: '100% 100%',
+              }}
+            />
+          )}
+        </>
       )}
     </div>
   );
@@ -235,6 +263,8 @@ export function TowerExteriorView({
   unreadStampCount = 0,
   rooftopCount,
   atmosphere,
+  timeOfDay,
+  weather,
   stormStrike = null,
   isHost,
   showInstall = false,
@@ -242,7 +272,7 @@ export function TowerExteriorView({
   displayName = '',
   isStandalone = false,
   onOpenInstall,
-  onCycleAtmosphere,
+  onOpenWeatherMenu,
   onCopyInvite,
   onOpenHostMenu,
   onOpenRooftop,
@@ -251,12 +281,35 @@ export function TowerExteriorView({
   onClaimNextOpen,
   onOpenWaitlist,
   onGoHome,
+  onUpdateTowerNotice,
 }: TowerExteriorViewProps) {
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [editingNotice, setEditingNotice] = useState(false);
+  const [noticeDraft, setNoticeDraft] = useState('');
+  const [savingNotice, setSavingNotice] = useState(false);
+  const [noticeError, setNoticeError] = useState<string | null>(null);
   const occupiedCount = units.filter((u) => u.occupied).length;
   const hasVacant = occupiedCount < 8;
-  const isDarkSky = atmosphere === 'NIGHT' || atmosphere === 'STORM';
-  const isSnow = atmosphere === 'SNOW';
+  const isDarkSky = timeOfDay === 'night' || weather === 'storm';
+  const isSnow = weather === 'snow';
+  const isWindyRain = weather === 'rain' || weather === 'storm';
+  const snowTint = getSnowTintConfig(timeOfDay);
+  const towerNoticeText = tower.subtitle.trim() || DEFAULT_TOWER_NOTICE;
+  const canEditNotice = Boolean(isHost && onUpdateTowerNotice);
+
+  async function handleSaveNotice(nextValue: string) {
+    if (!onUpdateTowerNotice || savingNotice) return;
+    setSavingNotice(true);
+    setNoticeError(null);
+    try {
+      await onUpdateTowerNotice(nextValue);
+      setEditingNotice(false);
+    } catch (err) {
+      setNoticeError(err instanceof Error ? err.message : 'Could not update notice.');
+    } finally {
+      setSavingNotice(false);
+    }
+  }
 
   const unitMap = new Map(units.map((u) => [u.unitId, u]));
   const floors: [UnitId, UnitId][] = [
@@ -268,7 +321,14 @@ export function TowerExteriorView({
 
   return (
     <div className="relative w-full h-full flex flex-col overflow-hidden">
-      <SkyBackdrop mode={atmosphere} stormStrike={stormStrike} starBottomClip="568px" />
+      <SkyBackdrop
+        mode={atmosphere}
+        timeOfDay={timeOfDay}
+        weather={weather}
+        stormStrike={stormStrike}
+        starBottomClip="568px"
+        hideFallbackSkyline
+      />
 
       {/* Compact Top Header */}
       <header className="relative z-20 px-2.5 pt-2.5 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0">
@@ -324,9 +384,9 @@ export function TowerExteriorView({
 
           <button
             type="button"
-            onClick={onCycleAtmosphere}
-            aria-label={`Atmosphere: ${atmosphere}. Tap to change.`}
-            title={`Sky: ${atmosphere}`}
+            onClick={onOpenWeatherMenu}
+            aria-label={`Atmosphere: ${timeOfDay}, ${weather}. Tap to open menu.`}
+            title={`Sky: ${timeOfDay.toUpperCase()} · ${weather.toUpperCase()}`}
             className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[38px] flex items-center justify-center"
           >
             <AtmosphereIcon atmosphere={atmosphere} scale={1} fallbackClassName="w-4 h-4" />
@@ -353,7 +413,7 @@ export function TowerExteriorView({
             {/* String lights above roof (subtle 1px stepped sway in RAIN/STORM) */}
             <div
               className={`relative z-30 h-7 overflow-hidden flex items-end justify-between px-4 -mb-1 pointer-events-none ${
-                atmosphere === 'RAIN' || atmosphere === 'STORM' ? 'light-sway-rain' : 'light-sway'
+                isWindyRain ? 'light-sway-rain' : 'light-sway'
               }`}
             >
               <StringLightsStrip
@@ -380,9 +440,10 @@ export function TowerExteriorView({
               {/* Snow dusting along rooftop parapet (fallback only when neither custom cornice nor snow PNG is enabled) */}
               {isSnow && !SPRITE_MANIFEST.parapet_cornice.enabled && !SPRITE_MANIFEST.parapet_snow.enabled && (
                 <div
-                  className="absolute -top-[7px] -inset-x-[2px] h-[10px] bg-[#FFFDF7] border-2 border-[#1C1917] z-20 pointer-events-none"
+                  className="absolute -top-[7px] -inset-x-[2px] h-[10px] border-2 border-[#1C1917] z-20 pointer-events-none"
                   style={{
-                    backgroundImage: 'repeating-linear-gradient(90deg, #FFFDF7 0 14px, #E4EFF7 14px 20px)',
+                    backgroundColor: snowTint.proceduralTop,
+                    backgroundImage: `repeating-linear-gradient(90deg, ${snowTint.proceduralTop} 0 14px, ${snowTint.proceduralStripe} 14px 20px)`,
                   }}
                 />
               )}
@@ -405,16 +466,11 @@ export function TowerExteriorView({
                 }
               />
 
-              {/* Optional SNOW-only roof cap overlay (2× 188×12px tiles = 376px; disabled by default) */}
+              {/* SNOW-only roof cap overlay reusing parapet_snow.png with dusk/night masked tint */}
               {isSnow && SPRITE_MANIFEST.parapet_snow.enabled && (
-                <TiledSpriteOverlay
-                  id="parapet_snow"
-                  tileWidth={188}
-                  tileHeight={12}
-                  axis="x"
-                  count={2}
-                  className="absolute left-0 right-0 top-0 h-3 overflow-hidden pointer-events-none z-[15]"
-                  fallback={null}
+                <WindowSnowSill
+                  timeOfDay={timeOfDay}
+                  className="absolute left-0 right-0 top-0 overflow-hidden pointer-events-none z-[15]"
                 />
               )}
 
@@ -531,13 +587,19 @@ export function TowerExteriorView({
                     ? `url(${getSpriteUrl(wallManifest.path)}?v=1)`
                     : wallOption?.fallbackCssPattern;
                   const lampGlow =
-                    atmosphere === 'NIGHT' || atmosphere === 'STORM'
+                    isDarkSky
                       ? `0 0 18px 2px ${unit.palette.lamp}`
-                      : atmosphere === 'DUSK'
+                      : timeOfDay === 'dusk'
                       ? `0 0 10px 1px ${unit.palette.lamp}`
                       : 'none';
                   const stampBadgeText = `${unreadStampCount} ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
                   const stampBadgeTitle = `${unreadStampCount} new door ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
+                  const hasRecentKnock = Boolean(
+                    unit.knocks > 0 &&
+                      unit.lastKnockedAt &&
+                      typeof unit.lastKnockedAt.toMillis === 'function' &&
+                      Date.now() - unit.lastKnockedAt.toMillis() < 12 * 3_600_000
+                  );
 
                   return (
                     <button
@@ -558,16 +620,17 @@ export function TowerExteriorView({
                       {/* Night/Dusk/Storm window pane glow */}
                       <ExteriorUnitWindow
                         windowBg={
-                          atmosphere === 'DAY'
-                            ? '#DCECF5'
-                            : atmosphere === 'RAIN'
+                          timeOfDay !== 'morning' || weather === 'storm'
+                            ? unit.palette.lamp
+                            : weather === 'rain'
                             ? '#7E8E9E'
-                            : atmosphere === 'SNOW'
+                            : weather === 'snow'
                             ? '#B5CCE0'
-                            : unit.palette.lamp
+                            : '#DCECF5'
                         }
                         lampGlow={lampGlow}
                         isSnow={isSnow}
+                        timeOfDay={timeOfDay}
                       />
 
                       {/* Badge row */}
@@ -581,6 +644,13 @@ export function TowerExteriorView({
                         >
                           {uId}
                         </span>
+                        {hasRecentKnock && (
+                          <span
+                            className="w-1.5 h-1.5 bg-[#E8A849] border border-[#1C1917] shrink-0"
+                            title="Recently knocked"
+                            aria-label="Recently knocked"
+                          />
+                        )}
                         {isMine && rentDueCount > 0 && (
                           <span
                             className="animate-mail-bob inline-flex items-center bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] whitespace-nowrap"
@@ -611,31 +681,26 @@ export function TowerExteriorView({
                         )}
                       </div>
 
-                      {/* Owner name + status with compact flat-edged scrim strictly behind text block */}
+                      {/* Owner name + status with individual tight flat-edged scrims so wall tiles breathe */}
                       <div
-                        className={`relative z-10 flex items-end justify-between gap-1 ${
+                        className={`relative z-10 flex flex-col items-start gap-[2px] min-w-0 ${
                           unit.pet !== 'none' ? 'pr-[38px]' : ''
                         }`}
                       >
-                        <div
-                          className="min-w-0 w-fit max-w-full px-1.5 py-[1px]"
-                          style={{ backgroundColor: wallMeta.scrimBg }}
+                        <p
+                          className="inline-block w-fit max-w-full px-1 py-[1px] font-bold text-[13.5px] leading-tight truncate"
+                          style={{ backgroundColor: wallMeta.scrimBg, color: wallMeta.textInk }}
                         >
+                          {unit.ownerName}
+                        </p>
+                        {unit.status && (
                           <p
-                            className="font-bold text-[13.5px] leading-tight truncate"
-                            style={{ color: wallMeta.textInk }}
+                            className="inline-block w-fit max-w-full px-1 py-[1px] text-[11px] truncate leading-tight"
+                            style={{ backgroundColor: wallMeta.scrimBg, color: wallMeta.subtextInk }}
                           >
-                            {unit.ownerName}
+                            {unit.status}
                           </p>
-                          {unit.status && (
-                            <p
-                              className="text-[11px] truncate leading-tight"
-                              style={{ color: wallMeta.subtextInk }}
-                            >
-                              {unit.status}
-                            </p>
-                          )}
-                        </div>
+                        )}
                       </div>
 
                       {/* Exterior pet sprite grounded cleanly on bottom padding */}
@@ -655,37 +720,114 @@ export function TowerExteriorView({
 
       {/* Compact Sidewalk Strip */}
       <footer className="relative z-20 bg-[#D8CFBC] border-t-2 border-[#1C1917] shrink-0">
-        {myUnitId ? (
-          <div className="flex items-center justify-between gap-3 p-3 w-full max-w-[380px] mx-auto box-border">
-            <div className="min-w-0 flex-1">
-              <p className="text-[13px] text-[#3E3934] truncate">
-                {`Home: ${myUnitId}`}
-              </p>
+        {editingNotice && canEditNotice ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSaveNotice(noticeDraft);
+            }}
+            className="flex flex-col gap-1.5 p-2.5 w-full max-w-[380px] mx-auto box-border"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-pixel text-[8px] text-[#3E3934]">
+                LANDLORD NOTICE
+              </span>
+              <span className="text-[10px] text-[#5C554F] tabular-nums">
+                {noticeDraft.length}/64
+              </span>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                const mine = unitMap.get(myUnitId);
-                if (mine) onVisitUnit(mine);
+            <input
+              type="text"
+              maxLength={64}
+              autoFocus
+              value={noticeDraft}
+              onChange={(e) => {
+                setNoticeDraft(e.target.value);
+                setNoticeError(null);
               }}
-              className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[10px] px-3.5 min-h-[44px] whitespace-nowrap shrink-0"
-            >
-              MY ROOM ({myUnitId})
-            </button>
-          </div>
+              placeholder={DEFAULT_TOWER_NOTICE}
+              className="zine-input w-full px-2 py-1.5 text-[13px] bg-[#FFFDF7] text-[#1C1917]"
+            />
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                disabled={savingNotice}
+                onClick={() => void handleSaveNotice('')}
+                className="zine-btn-sm bg-[#EFE7D4] text-[#3E3934] font-pixel text-[8px] px-2 min-h-[30px] flex items-center gap-1"
+                title="Reset to default notice"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>RESET</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingNotice}
+                onClick={() => {
+                  setEditingNotice(false);
+                  setNoticeError(null);
+                }}
+                aria-label="Cancel notice edit"
+                className="zine-btn-sm bg-[#EFE7D4] text-[#1C1917] px-2 min-h-[30px] flex items-center justify-center"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="submit"
+                disabled={savingNotice}
+                className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[8px] px-2.5 min-h-[30px] flex items-center gap-1"
+              >
+                <Check className="w-3 h-3" />
+                <span>{savingNotice ? 'SAVING' : 'SAVE'}</span>
+              </button>
+            </div>
+            {noticeError && (
+              <p className="text-[11px] font-bold text-[#A32F2B]">{noticeError}</p>
+            )}
+          </form>
         ) : (
-          <div className="flex items-center justify-between gap-3 p-3 w-full max-w-[380px] mx-auto box-border">
+          <div className="flex items-center justify-between gap-2.5 p-3 w-full max-w-[380px] mx-auto box-border">
             <div className="min-w-0 flex-1">
-              <p className="text-[12.5px] leading-snug text-[#3E3934] break-words">
-                {tower.subtitle || 'Pick a unit to move in'}
-              </p>
-              <p className="mt-1 font-pixel text-[10px] leading-none text-[#1C1917] opacity-65 tabular-nums">
-                {hasVacant ? `${occupiedCount} / 8 OPEN` : 'FULL (8/8)'}
+              <div className="flex items-start gap-1.5 min-w-0">
+                <p className="text-[12px] leading-snug text-[#3E3934] break-words min-w-0 flex-1">
+                  {towerNoticeText}
+                </p>
+                {canEditNotice && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNoticeDraft(tower.subtitle.trim());
+                      setNoticeError(null);
+                      setEditingNotice(true);
+                    }}
+                    aria-label="Edit landlord notice"
+                    title="Edit landlord notice"
+                    className="shrink-0 mt-[1px] w-6 h-6 border border-[#1C1917] bg-[#EFE7D4] hover:bg-[#FFE194] flex items-center justify-center cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3 text-[#1C1917]" />
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 font-pixel text-[9px] leading-none text-[#1C1917] opacity-65 tabular-nums">
+                {myUnitId
+                  ? `HOME: ${myUnitId}`
+                  : hasVacant
+                  ? `${occupiedCount} / 8 OPEN`
+                  : 'FULL (8/8)'}
               </p>
             </div>
 
-            {hasVacant ? (
+            {myUnitId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const mine = unitMap.get(myUnitId);
+                  if (mine) onVisitUnit(mine);
+                }}
+                className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[10px] px-3.5 min-h-[44px] whitespace-nowrap shrink-0"
+              >
+                MY ROOM ({myUnitId})
+              </button>
+            ) : hasVacant ? (
               <button
                 type="button"
                 onClick={onClaimNextOpen}

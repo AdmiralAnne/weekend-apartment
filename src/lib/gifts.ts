@@ -11,12 +11,12 @@ export const GIFT_IDS = [
   'gift_pizza',
   'gift_sushi',
   // Quirky objects (kind: 'gift', button: 'CONFISCATE IT')
-  'gift_duck',
+  'gift_bomb',
+  'gift_shroom',
   'gift_sock',
+  'gift_cash',
   'gift_cone',
-  'gift_rock',
   'gift_box',
-  'gift_plane',
 ] as const;
 
 export type GiftId = (typeof GIFT_IDS)[number];
@@ -88,12 +88,20 @@ export const GIFT_CATALOG: GiftMeta[] = [
 
   // Quirky objects
   {
-    id: 'gift_duck',
-    label: 'Rubber Duck',
+    id: 'gift_bomb',
+    label: 'Tiny Bomb',
     kind: 'gift',
     actionLabel: 'CONFISCATE IT',
-    flavorLine: 'Ready to listen to your code bugs.',
-    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Rubber Duck.`,
+    flavorLine: 'Suspiciously cute fuse. Probably just confetti inside.',
+    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Tiny Bomb — crisis averted.`,
+  },
+  {
+    id: 'gift_shroom',
+    label: 'Red Shroom',
+    kind: 'gift',
+    actionLabel: 'CONFISCATE IT',
+    flavorLine: 'Bright red cap, polka dots, and questionable origins.',
+    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Red Shroom — safely bagged.`,
   },
   {
     id: 'gift_sock',
@@ -101,7 +109,15 @@ export const GIFT_CATALOG: GiftMeta[] = [
     kind: 'gift',
     actionLabel: 'CONFISCATE IT',
     flavorLine: 'Clean? Probably. Missing its mate.',
-    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Lone Sock.`,
+    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Lone Sock — still no match.`,
+  },
+  {
+    id: 'gift_cash',
+    label: 'Cash Stack',
+    kind: 'gift',
+    actionLabel: 'CONFISCATE IT',
+    flavorLine: 'Crisp banded bills left casually beside the laptop.',
+    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Cash Stack — tucked out of sight.`,
   },
   {
     id: 'gift_cone',
@@ -109,31 +125,15 @@ export const GIFT_CATALOG: GiftMeta[] = [
     kind: 'gift',
     actionLabel: 'CONFISCATE IT',
     flavorLine: 'Reserving this exact corner of your desk.',
-    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Tiny Cone.`,
-  },
-  {
-    id: 'gift_rock',
-    label: 'Pet Rock',
-    kind: 'gift',
-    actionLabel: 'CONFISCATE IT',
-    flavorLine: 'Googly eyes included. Low maintenance.',
-    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Pet Rock.`,
+    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Tiny Cone — desk reopened.`,
   },
   {
     id: 'gift_box',
-    label: 'Mystery Box',
+    label: 'Gift Box',
     kind: 'gift',
     actionLabel: 'CONFISCATE IT',
-    flavorLine: 'Taped shut with zero return address.',
-    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Mystery Box.`,
-  },
-  {
-    id: 'gift_plane',
-    label: 'Paper Plane',
-    kind: 'gift',
-    actionLabel: 'CONFISCATE IT',
-    flavorLine: 'Landed neatly beside your keyboard.',
-    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Paper Plane.`,
+    flavorLine: 'Wrapped tight with a big ribbon and zero return address.',
+    actionToast: (from) => `Confiscated ${cleanSender(from)}'s Gift Box — claimed for good.`,
   },
 ];
 

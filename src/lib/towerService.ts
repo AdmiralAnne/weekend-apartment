@@ -144,6 +144,26 @@ export async function createTower(
   throw new Error('Could not generate a unique tower code. Please try again.');
 }
 
+export const DEFAULT_TOWER_NOTICE =
+  'Rent due Friday. Payable in snacks or one unhinged meme.';
+
+export async function updateTowerSubtitle(
+  towerCode: string,
+  subtitle: string
+): Promise<string> {
+  const clean = normalizeTowerCode(towerCode);
+  const cleanSubtitle = subtitle.trim().slice(0, 64);
+  const path = `towers/${clean}`;
+  try {
+    await updateDoc(doc(db, 'towers', clean), {
+      subtitle: cleanSubtitle,
+    });
+    return cleanSubtitle;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function fetchTower(code: string): Promise<Tower | null> {
   const clean = normalizeTowerCode(code);
   if (clean.length !== 4) return null;

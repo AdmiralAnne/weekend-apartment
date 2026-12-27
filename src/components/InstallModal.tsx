@@ -134,9 +134,14 @@ export const InstallModal: React.FC<InstallModalProps> = ({
             </StepRow>
           </div>
         ) : (
-          <div className="bg-[#EFE7D2] border-2 border-[#1C1917] p-3 text-[12px] text-[#1C1917] leading-snug">
-            Open your browser menu (<strong>⋮</strong> or <strong>⋯</strong>) and choose{' '}
-            <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+          <div className="bg-[#EFE7D2] border-2 border-[#1C1917] p-3 flex flex-col gap-2 text-[12px] text-[#1C1917] leading-snug">
+            <p>
+              Open your browser menu (<strong>⋮</strong> or <strong>⋯</strong>) and choose{' '}
+              <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+            </p>
+            <p className="text-[11px] text-[#5C554F] pt-1.5 border-t border-[#1C1917]/15">
+              On desktop, resize the installed window narrow beside your work and pin it with an OS utility (e.g., PowerToys Always on Top on Windows).
+            </p>
           </div>
         )}
 

@@ -54,6 +54,7 @@ import {
   subscribeToUnitStamps,
   subscribeUnitGifts,
   toggleRooftopReaction,
+  updateTowerSubtitle,
   updateUnitGames,
   updateUnitPet,
   updateUnitRoom,
@@ -82,6 +83,16 @@ import {
   type UnitId,
   type UnitStamp,
 } from './lib/types';
+import {
+  loadAtmosphereState,
+  msUntilNextTimeBoundary,
+  resolveTimeOfDay,
+  saveAtmosphereState,
+  toLegacyAtmosphereMode,
+  type AtmosphereState,
+  type TimeMode,
+  type WeatherKind,
+} from './lib/atmosphere';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingView } from './components/LandingView';
 import { TowerExteriorView } from './components/TowerExteriorView';
@@ -98,6 +109,7 @@ import {
   WaitlistModal,
 } from './components/SheetsAndModals';
 import { InstallModal } from './components/InstallModal';
+import { WeatherMenu } from './components/WeatherMenu';
 import { SpriteContactSheet } from './components/SpriteContactSheet';
 import { LoadingSprite } from './components/SpriteSlot';
 import { AudioProvider, useAudio } from './audio/audioStore';
@@ -171,10 +183,7 @@ function isSpriteSheetMode(): boolean {
   }
 }
 
-const ATMOSPHERE_CYCLE: AtmosphereMode[] = ['DAY', 'DUSK', 'NIGHT', 'RAIN', 'SNOW', 'STORM'];
-
-const getInitialAtmosphere = (): AtmosphereMode =>
-  new Date().getMonth() === 11 ? 'SNOW' : 'DAY';
+// Decoupled Time of Day × Weather state helpers live in src/lib/atmosphere.ts.
 
 function TinyWalkUpApp() {
   const { applyWeatherPreset } = useAudio();
@@ -221,13 +230,74 @@ function TinyWalkUpApp() {
   });
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
-  const [atmosphere, setAtmosphere] = useState<AtmosphereMode>(getInitialAtmosphere);
+  const [atmosphereState, setAtmosphereState] = useState<AtmosphereState>(() => loadAtmosphereState());
+  const [clockTick, setClockTick] = useState(0);
+  const [weatherMenuOpen, setWeatherMenuOpen] = useState(false);
+
+  const resolvedTimeOfDay = useMemo(
+    () => resolveTimeOfDay(atmosphereState.timeMode),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [atmosphereState.timeMode, clockTick]
+  );
+  const weather = atmosphereState.weather;
+  const atmosphere: AtmosphereMode = toLegacyAtmosphereMode(resolvedTimeOfDay, weather);
+
   const [stormStrike, setStormStrike] = useState<StormStrike | null>(null);
   const stormSeqRef = useRef(0);
 
-  // Shared STORM visual lightning flash/bolt controller
+  // Persist decoupled { timeMode, weather } preferences locally
   useEffect(() => {
-    if (atmosphere !== 'STORM') {
+    saveAtmosphereState(atmosphereState);
+  }, [atmosphereState]);
+
+  // Keep audio weather preset synced whenever effective atmosphere changes
+  useEffect(() => {
+    applyWeatherPreset(atmosphere);
+  }, [atmosphere, applyWeatherPreset]);
+
+  // AUTO time-of-day sync aligned to the next clock phase boundary (05:00 / 17:00 / 20:00)
+  // plus visibilitychange re-check — zero setInterval polling.
+  useEffect(() => {
+    if (atmosphereState.timeMode !== 'auto') return;
+
+    let timer: number | null = null;
+    let cancelled = false;
+
+    const scheduleNextBoundary = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+      if (cancelled) return;
+      const waitMs = msUntilNextTimeBoundary();
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (cancelled) return;
+        setClockTick((t) => t + 1);
+        scheduleNextBoundary();
+      }, waitMs);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        setClockTick((t) => t + 1);
+        scheduleNextBoundary();
+      }
+    };
+
+    scheduleNextBoundary();
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [atmosphereState.timeMode]);
+
+  // Shared STORM visual lightning flash/bolt controller (active across all 3 times of day)
+  useEffect(() => {
+    if (weather !== 'storm') {
       setStormStrike(null);
       return;
     }
@@ -299,7 +369,7 @@ function TinyWalkUpApp() {
       clearAll();
       setStormStrike(null);
     };
-  }, [atmosphere]);
+  }, [weather]);
   const [seenStampsVersion, setSeenStampsVersion] = useState(0);
   const [stampBusy, setStampBusy] = useState(false);
   const [floatingStamp, setFloatingStamp] = useState<{ key: number; stampId: StampId } | null>(null);
@@ -320,6 +390,7 @@ function TinyWalkUpApp() {
   const handlingPopStateRef = useRef(false);
   const movingOutRef = useRef(false);
   const stampsUnsubRef = useRef<(() => void) | null>(null);
+  const giftsUnsubRef = useRef<(() => void) | null>(null);
   const towerRef = useRef<Tower | null>(null);
   const unitsRef = useRef<Unit[]>([]);
   const uidRef = useRef<string | null>(null);
@@ -344,6 +415,7 @@ function TinyWalkUpApp() {
     setShowCollectRent(false);
     setShowInstallModal(false);
     setShowWaitlistModal(false);
+    setWeatherMenuOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
@@ -364,6 +436,7 @@ function TinyWalkUpApp() {
     setShowCollectRent(false);
     setShowInstallModal(false);
     setShowWaitlistModal(false);
+    setWeatherMenuOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
@@ -381,6 +454,7 @@ function TinyWalkUpApp() {
     setShowCollectRent(false);
     setShowInstallModal(false);
     setShowWaitlistModal(false);
+    setWeatherMenuOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
@@ -586,6 +660,8 @@ function TinyWalkUpApp() {
           setShowInstallModal(true);
         } else if (navState.modal === 'waitlist') {
           setShowWaitlistModal(true);
+        } else if (navState.modal === 'atmosphere') {
+          setWeatherMenuOpen(true);
         } else if (navState.modal === 'host') {
           setShowHostMenu(true);
           setShowCollectRent(navState.confirm === 'collectRent');
@@ -644,6 +720,9 @@ function TinyWalkUpApp() {
         setRoomDraft(null);
         setConfirmMoveOut(false);
         setPendingAction(null);
+        setDropGiftModalOpen(false);
+        setOwnerGiftModalOpen(false);
+        setPeekGiftModalOpen(false);
       } else if (navState.modal === 'customize') {
         const canEdit =
           !targetUnit || (uidRef.current !== null && targetUnit.ownerUid === uidRef.current);
@@ -663,10 +742,16 @@ function TinyWalkUpApp() {
           setRoomDraft(null);
           setConfirmMoveOut(false);
           setPendingAction(null);
+          setDropGiftModalOpen(false);
+          setOwnerGiftModalOpen(false);
+          setPeekGiftModalOpen(false);
           return;
         }
         setActiveHotspot(null);
         setPendingAction(null);
+        setDropGiftModalOpen(false);
+        setOwnerGiftModalOpen(false);
+        setPeekGiftModalOpen(false);
         setCustomizeTab((prev) => prev ?? 'style');
         setRoomDraft(
           (prev) =>
@@ -682,7 +767,35 @@ function TinyWalkUpApp() {
               : null)
         );
         setConfirmMoveOut(navState.confirm === 'moveOut');
+      } else if (navState.modal === 'atmosphere') {
+        setActiveHotspot(null);
+        setCustomizeTab(null);
+        setRoomDraft(null);
+        setConfirmMoveOut(false);
+        setPendingAction(null);
+        setDropGiftModalOpen(false);
+        setOwnerGiftModalOpen(false);
+        setPeekGiftModalOpen(false);
+        setWeatherMenuOpen(true);
+      } else if (
+        navState.modal === 'gift:drop' ||
+        navState.modal === 'gift:owner' ||
+        navState.modal === 'gift:peek'
+      ) {
+        setActiveHotspot(null);
+        setCustomizeTab(null);
+        setRoomDraft(null);
+        setConfirmMoveOut(false);
+        setPendingAction(null);
+        setWeatherMenuOpen(false);
+        setDropGiftModalOpen(navState.modal === 'gift:drop');
+        setOwnerGiftModalOpen(navState.modal === 'gift:owner');
+        setPeekGiftModalOpen(navState.modal === 'gift:peek');
       } else if (navState.modal === 'name') {
+        setWeatherMenuOpen(false);
+        setDropGiftModalOpen(false);
+        setOwnerGiftModalOpen(false);
+        setPeekGiftModalOpen(false);
         if (!pendingActionRef.current) {
           replaceNav(
             {
@@ -705,6 +818,10 @@ function TinyWalkUpApp() {
         setRoomDraft(null);
         setConfirmMoveOut(false);
         setPendingAction(null);
+        setWeatherMenuOpen(false);
+        setDropGiftModalOpen(false);
+        setOwnerGiftModalOpen(false);
+        setPeekGiftModalOpen(false);
       }
     };
 
@@ -799,6 +916,12 @@ function TinyWalkUpApp() {
     setInboxNotes([]);
     setSentNotes([]);
     setMyStamps([]);
+    giftsUnsubRef.current?.();
+    giftsUnsubRef.current = null;
+    setActiveUnitGifts([]);
+    setDropGiftModalOpen(false);
+    setOwnerGiftModalOpen(false);
+    setPeekGiftModalOpen(false);
     setRooftopNotes([]);
 
     if (!authReady || !uid || !towerCode) {
@@ -1017,13 +1140,28 @@ function TinyWalkUpApp() {
     };
   }, []);
 
-  // Subscribe to desk gifts while viewing an occupied room interior
-  const activeUnitOccupied = Boolean(activeUnit && activeUnit.occupied);
+  // Subscribe to desk gifts while viewing an occupied room interior in the current tower
+  const activeUnitOccupied = Boolean(
+    unitsTowerCode === towerCode &&
+      tenantTowerCode === towerCode &&
+      activeUnit &&
+      activeUnit.occupied
+  );
   useEffect(() => {
+    giftsUnsubRef.current?.();
+    giftsUnsubRef.current = null;
     setDropGiftModalOpen(false);
     setOwnerGiftModalOpen(false);
     setPeekGiftModalOpen(false);
-    if (view !== 'room' || !authReady || !uid || !towerCode || !activeUnitId || !activeUnitOccupied) {
+    if (
+      view !== 'room' ||
+      !authReady ||
+      !uid ||
+      !towerCode ||
+      !activeUnitId ||
+      !activeUnitOccupied ||
+      movingOutRef.current
+    ) {
       setActiveUnitGifts([]);
       return;
     }
@@ -1032,11 +1170,19 @@ function TinyWalkUpApp() {
       activeUnitId,
       (items) => setActiveUnitGifts(items),
       (err) => {
-        console.error('Could not subscribe to desk gifts:', err);
         setActiveUnitGifts([]);
+        const code = (err as { code?: string } | null)?.code;
+        if (code === 'permission-denied' && movingOutRef.current) return;
+        console.error('Could not subscribe to desk gifts:', err);
       }
     );
-    return unsub;
+    giftsUnsubRef.current = unsub;
+    return () => {
+      unsub();
+      if (giftsUnsubRef.current === unsub) {
+        giftsUnsubRef.current = null;
+      }
+    };
   }, [view, authReady, uid, towerCode, activeUnitId, activeUnitOccupied]);
 
   const visibleUnitGifts = useMemo(
@@ -1194,7 +1340,7 @@ function TinyWalkUpApp() {
           name: nameToUse,
           unitId: myUnitId,
         });
-        setDropGiftModalOpen(false);
+        closeGiftModal();
         const label = GIFT_BY_ID[action.giftId].label;
         showToast(
           action.wasSwap
@@ -1439,10 +1585,109 @@ function TinyWalkUpApp() {
     showToast(ok ? `Copied invite link (${tower.code})` : `Code: ${tower.code}`);
   }
 
-  function handleCycleAtmosphere() {
-    const next = ATMOSPHERE_CYCLE[(ATMOSPHERE_CYCLE.indexOf(atmosphere) + 1) % ATMOSPHERE_CYCLE.length];
-    setAtmosphere(next);
-    applyWeatherPreset(next);
+  async function handleUpdateTowerNotice(nextSubtitle: string) {
+    if (!tower || !isHost) return;
+    const saved = await updateTowerSubtitle(tower.code, nextSubtitle);
+    setTower((prev) => (prev && prev.code === tower.code ? { ...prev, subtitle: saved } : prev));
+    showToast(saved ? 'Tower notice updated' : 'Notice reset to default');
+  }
+
+  function handleOpenWeatherMenu() {
+    setWeatherMenuOpen(true);
+    const cur = readCurrentNavState();
+    if (cur) {
+      if (cur.modal !== 'atmosphere') {
+        pushNav({
+          view: cur.view,
+          towerCode: cur.towerCode,
+          unitId: cur.unitId,
+          modal: 'atmosphere',
+          confirm: null,
+        });
+      }
+    } else if (tower && (view === 'tower' || view === 'room' || view === 'rooftop')) {
+      pushNav({
+        view,
+        towerCode: tower.code,
+        unitId: view === 'room' ? activeUnitId : null,
+        modal: 'atmosphere',
+        confirm: null,
+      });
+    }
+  }
+
+  function handleCloseWeatherMenu() {
+    popNavSteps(1, () => {
+      if (view === 'room' && tower && activeUnitId) {
+        replaceNav({ view: 'room', towerCode: tower.code, unitId: activeUnitId, modal: null, confirm: null });
+      } else if (view === 'tower' && tower) {
+        replaceNav({ view: 'tower', towerCode: tower.code, unitId: null, modal: null, confirm: null });
+      } else if (view === 'rooftop' && tower) {
+        replaceNav({ view: 'rooftop', towerCode: tower.code, unitId: null, modal: null, confirm: null });
+      } else {
+        replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null });
+      }
+      setWeatherMenuOpen(false);
+    });
+  }
+
+  function openGiftModal(kind: 'gift:drop' | 'gift:owner' | 'gift:peek', replace = false) {
+    setDropGiftModalOpen(kind === 'gift:drop');
+    setOwnerGiftModalOpen(kind === 'gift:owner');
+    setPeekGiftModalOpen(kind === 'gift:peek');
+    if (!tower || view !== 'room' || !activeUnitId) return;
+    const cur = readCurrentNavState();
+    const payload = {
+      view: 'room' as const,
+      towerCode: tower.code,
+      unitId: activeUnitId,
+      modal: kind,
+      confirm: null,
+    };
+    if (replace || cur?.modal === kind) {
+      replaceNav(payload, cur?.depth);
+    } else {
+      pushNav(payload);
+    }
+  }
+
+  function closeGiftModal() {
+    const cur = readCurrentNavState();
+    if (cur?.modal && cur.modal.startsWith('gift:')) {
+      popNavSteps(1, () => {
+        if (view === 'room' && tower && activeUnitId) {
+          replaceNav({
+            view: 'room',
+            towerCode: tower.code,
+            unitId: activeUnitId,
+            modal: null,
+            confirm: null,
+          });
+        }
+        setDropGiftModalOpen(false);
+        setOwnerGiftModalOpen(false);
+        setPeekGiftModalOpen(false);
+      });
+    } else {
+      setDropGiftModalOpen(false);
+      setOwnerGiftModalOpen(false);
+      setPeekGiftModalOpen(false);
+    }
+  }
+
+  function handleSelectTimeMode(nextTimeMode: TimeMode) {
+    setAtmosphereState((prev) =>
+      prev.timeMode === nextTimeMode ? prev : { ...prev, timeMode: nextTimeMode }
+    );
+    if (nextTimeMode === 'auto') {
+      setClockTick((t) => t + 1);
+    }
+  }
+
+  function handleSelectWeather(nextWeather: WeatherKind) {
+    setAtmosphereState((prev) =>
+      prev.weather === nextWeather ? prev : { ...prev, weather: nextWeather }
+    );
   }
 
   async function handleOpenInstall() {
@@ -1890,6 +2135,12 @@ function TinyWalkUpApp() {
     stampsUnsubRef.current?.();
     stampsUnsubRef.current = null;
     setMyStamps([]);
+    giftsUnsubRef.current?.();
+    giftsUnsubRef.current = null;
+    setActiveUnitGifts([]);
+    setDropGiftModalOpen(false);
+    setOwnerGiftModalOpen(false);
+    setPeekGiftModalOpen(false);
     try {
       await moveOutUnit(tower.code, movedUnitId, activeUnit.floor, activeUnit.side, uid);
       setMyUnitId(null);
@@ -1915,6 +2166,12 @@ function TinyWalkUpApp() {
       stampsUnsubRef.current?.();
       stampsUnsubRef.current = null;
       setMyStamps([]);
+      giftsUnsubRef.current?.();
+      giftsUnsubRef.current = null;
+      setActiveUnitGifts([]);
+      setDropGiftModalOpen(false);
+      setOwnerGiftModalOpen(false);
+      setPeekGiftModalOpen(false);
     }
     try {
       await hostEvictUnit(tower.code, target.unitId, target.ownerUid);
@@ -1987,6 +2244,9 @@ function TinyWalkUpApp() {
             savedTowers={savedTowers}
             missingSavedTower={missingSavedTower}
             canShowInstall={!pwa.isStandalone}
+            currentUid={uid}
+            displayName={displayName}
+            isStandalone={pwa.isStandalone}
             onOpenInstall={handleOpenInstall}
             onEnterSavedTower={handleEnterSavedTower}
             onRemoveSavedTower={handleRemoveSavedTower}
@@ -2006,6 +2266,8 @@ function TinyWalkUpApp() {
             unreadStampCount={unreadStampCount}
             rooftopCount={rooftopNotes.length}
             atmosphere={atmosphere}
+            timeOfDay={resolvedTimeOfDay}
+            weather={weather}
             stormStrike={stormStrike}
             isHost={isHost}
             showInstall={!pwa.isStandalone}
@@ -2013,7 +2275,7 @@ function TinyWalkUpApp() {
             displayName={displayName}
             isStandalone={pwa.isStandalone}
             onOpenInstall={handleOpenInstall}
-            onCycleAtmosphere={handleCycleAtmosphere}
+            onOpenWeatherMenu={handleOpenWeatherMenu}
             onCopyInvite={handleCopyInvite}
             onOpenHostMenu={handleOpenHostMenu}
             onOpenRooftop={handleOpenRooftop}
@@ -2022,6 +2284,7 @@ function TinyWalkUpApp() {
             onClaimNextOpen={handleClaimNextOpen}
             onOpenWaitlist={handleOpenWaitlist}
             onGoHome={handleGoHome}
+            onUpdateTowerNotice={isHost ? handleUpdateTowerNotice : undefined}
           />
         )}
 
@@ -2032,6 +2295,8 @@ function TinyWalkUpApp() {
             previewWallTile={roomDraft?.wallTile}
             isOwner={isOwnerOfActive}
             atmosphere={atmosphere}
+            timeOfDay={resolvedTimeOfDay}
+            weather={weather}
             stormStrike={stormStrike}
             unreadCount={unreadCount}
             rentDueCount={isOwnerOfActive ? rentDueCount : 0}
@@ -2044,7 +2309,7 @@ function TinyWalkUpApp() {
             canGoDown={canGoDown}
             onBack={handleBackToTower}
             onElevator={handleElevator}
-            onCycleAtmosphere={handleCycleAtmosphere}
+            onOpenWeatherMenu={handleOpenWeatherMenu}
             onOpenEdit={handleOpenEdit}
             onSelectHotspot={handleOpenHotspot}
             onLeaveStamp={() => {
@@ -2052,10 +2317,10 @@ function TinyWalkUpApp() {
             }}
             gifts={visibleUnitGifts}
             onOpenOwnerGift={() => {
-              if (visibleUnitGifts.length > 0) setOwnerGiftModalOpen(true);
+              if (visibleUnitGifts.length > 0) openGiftModal('gift:owner');
             }}
             onOpenPeekGift={() => {
-              if (visibleUnitGifts.length > 0) setPeekGiftModalOpen(true);
+              if (visibleUnitGifts.length > 0) openGiftModal('gift:peek');
             }}
             onOpenDropGift={() => {
               if (!uid) {
@@ -2063,7 +2328,7 @@ function TinyWalkUpApp() {
                 initAuth();
                 return;
               }
-              setDropGiftModalOpen(true);
+              openGiftModal('gift:drop');
             }}
           />
         )}
@@ -2077,6 +2342,8 @@ function TinyWalkUpApp() {
             myUnitId={myUnitId}
             isHost={isHost}
             atmosphere={atmosphere}
+            timeOfDay={resolvedTimeOfDay}
+            weather={weather}
             stormStrike={stormStrike}
             onBack={handleBackToTower}
             onCopyInvite={handleCopyInvite}
@@ -2111,6 +2378,8 @@ function TinyWalkUpApp() {
             units={units}
             isOwner={isOwnerOfActive}
             atmosphere={atmosphere}
+            timeOfDay={resolvedTimeOfDay}
+            weather={weather}
             inboxNotes={inboxNotes}
             sentNotes={sentNotes}
             stamps={isOwnerOfActive ? activeStamps : []}
@@ -2186,7 +2455,7 @@ function TinyWalkUpApp() {
                 wasSwap: myPlacedGiftId !== null,
               })
             }
-            onClose={() => setDropGiftModalOpen(false)}
+            onClose={closeGiftModal}
           />
         )}
 
@@ -2201,15 +2470,15 @@ function TinyWalkUpApp() {
             )}
             hasActiveGift={myPlacedGiftId !== null}
             onOpenDropPicker={() => {
-              setPeekGiftModalOpen(false);
               if (!uid) {
+                closeGiftModal();
                 showToast('Sign in first to drop a gift.');
                 initAuth();
                 return;
               }
-              setDropGiftModalOpen(true);
+              openGiftModal('gift:drop', true);
             }}
-            onClose={() => setPeekGiftModalOpen(false)}
+            onClose={closeGiftModal}
           />
         )}
 
@@ -2223,7 +2492,7 @@ function TinyWalkUpApp() {
               setGiftBusy(true);
               try {
                 await consumeGift(tower.code, activeUnit.unitId, gift.id);
-                setOwnerGiftModalOpen(false);
+                closeGiftModal();
                 showToast(GIFT_BY_ID[gift.giftId].actionToast(gift.fromName));
               } catch {
                 showToast('Could not take that gift right now.');
@@ -2231,7 +2500,7 @@ function TinyWalkUpApp() {
                 setGiftBusy(false);
               }
             }}
-            onClose={() => setOwnerGiftModalOpen(false)}
+            onClose={closeGiftModal}
           />
         )}
 
@@ -2290,6 +2559,17 @@ function TinyWalkUpApp() {
             onClose={handleCloseWaitlist}
           />
         )}
+
+        {/* Decoupled Time of Day × Weather Menu */}
+        <WeatherMenu
+          open={weatherMenuOpen}
+          timeMode={atmosphereState.timeMode}
+          resolvedTimeOfDay={resolvedTimeOfDay}
+          weather={weather}
+          onSelectTimeMode={handleSelectTimeMode}
+          onSelectWeather={handleSelectWeather}
+          onClose={handleCloseWeatherMenu}
+        />
 
         {/* View-first, name-second sheet */}
         {pendingAction && (

@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, X } from 'lucide-react';
+import {
+  isHistoryNavState,
+  popNavSteps,
+  pushNav,
+  readCurrentNavState,
+} from '../lib/historyNav';
 import { submitAppFeedback } from '../lib/towerService';
 import {
   FEEDBACK_PLATFORM_OPTIONS,
@@ -101,6 +107,27 @@ export function CreditsModal({
   const [sentOk, setSentOk] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const pushedHistoryRef = useRef(false);
+  const closingViaHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const handleRequestClose = useCallback(() => {
+    if (closingViaHistoryRef.current) return;
+    const cur = readCurrentNavState();
+    if (pushedHistoryRef.current && cur?.modal === 'credits') {
+      closingViaHistoryRef.current = true;
+      popNavSteps(1, () => {
+        pushedHistoryRef.current = false;
+        closingViaHistoryRef.current = false;
+        onCloseRef.current();
+      });
+      return;
+    }
+    pushedHistoryRef.current = false;
+    onCloseRef.current();
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     setTab('credits');
@@ -111,14 +138,56 @@ export function CreditsModal({
     setErrorMsg(null);
   }, [open]);
 
+  // Mirror CustomizeSheet history pattern: push a modal: 'credits' entry on open
+  // so phone/browser Back closes only Credits and keeps the user on the same screen.
+  useEffect(() => {
+    if (!open) {
+      pushedHistoryRef.current = false;
+      closingViaHistoryRef.current = false;
+      return;
+    }
+
+    const cur = readCurrentNavState();
+    if (cur) {
+      if (cur.modal === 'credits') {
+        pushedHistoryRef.current = true;
+      } else {
+        pushNav({
+          view: cur.view,
+          towerCode: cur.towerCode,
+          unitId: cur.unitId,
+          modal: 'credits',
+          confirm: null,
+        });
+        pushedHistoryRef.current = true;
+      }
+    } else {
+      pushedHistoryRef.current = false;
+    }
+
+    const onPopState = (e: PopStateEvent) => {
+      if (!pushedHistoryRef.current) return;
+      if (!isHistoryNavState(e.state) || e.state.modal !== 'credits') {
+        pushedHistoryRef.current = false;
+        closingViaHistoryRef.current = false;
+        onCloseRef.current();
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') handleRequestClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, handleRequestClose]);
 
   if (!open) return null;
 
@@ -174,7 +243,7 @@ export function CreditsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="credits-modal-title"
-      onClick={onClose}
+      onClick={handleRequestClose}
     >
       <div
         className="w-full max-w-[392px] max-h-[86dvh] bg-[#F6F1E3] zine-card flex flex-col overflow-hidden animate-sheet-in"
@@ -187,7 +256,7 @@ export function CreditsModal({
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleRequestClose}
             aria-label="Close credits"
             className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0"
           >

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { getSnowTintConfig, type TimeOfDay } from '../lib/atmosphere';
 import { getSpriteUrl, SPRITE_MANIFEST, type SpriteId } from '../sprites/manifest';
 
 /** One-line seasonal toggle for Christmas fireworks in SNOW mode. */
@@ -102,6 +103,7 @@ interface SplashParticle {
 
 interface WeatherParticlesCanvasProps {
   mode: WeatherParticleMode;
+  timeOfDay?: TimeOfDay;
   compact?: boolean;
   insideWindow?: boolean;
   onLoadError?: (mode: WeatherParticleMode) => void;
@@ -242,8 +244,27 @@ function createSplashParticle(width: number, isStorm: boolean, compact: boolean)
   };
 }
 
+function buildTintedSnowSheet(img: HTMLImageElement, tintColor: string): HTMLCanvasElement | HTMLImageElement {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (w <= 0 || h <= 0 || typeof document === 'undefined') return img;
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return img;
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(img, 0, 0);
+  octx.globalCompositeOperation = 'source-atop';
+  octx.fillStyle = tintColor;
+  octx.fillRect(0, 0, w, h);
+  octx.globalCompositeOperation = 'source-over';
+  return off;
+}
+
 export function WeatherParticlesCanvas({
   mode,
+  timeOfDay = 'morning',
   compact = false,
   insideWindow = false,
   onLoadError,
@@ -279,7 +300,9 @@ export function WeatherParticlesCanvas({
     let splashSpawnCooldown = rand(0.08, 0.24);
 
     let primaryImg: HTMLImageElement | null = null;
+    let snowDrawSource: HTMLImageElement | HTMLCanvasElement | null = null;
     let splashImg: HTMLImageElement | null = null;
+    const snowTint = isSnow ? getSnowTintConfig(timeOfDay).particleTint : null;
 
     // Lazy-loaded seasonal firework assets (only populated when mode === 'SNOW' && CHRISTMAS_FIREWORKS_ENABLED)
     const fireworkAssets = new Map<FireworkVariantId, LoadedFireworkAsset>();
@@ -574,6 +597,7 @@ export function WeatherParticlesCanvas({
       const fh = primaryMeta.height;
 
       if (isSnow) {
+        const flakeSheet = snowDrawSource ?? primaryImg;
         for (let i = 0; i < snowParticles.length; i++) {
           const p = snowParticles[i];
           const drawX = Math.round(
@@ -583,7 +607,7 @@ export function WeatherParticlesCanvas({
           const dw = fw * p.scale;
           const dh = fh * p.scale;
           ctx.globalAlpha = p.alpha;
-          ctx.drawImage(primaryImg, p.frame * fw, 0, fw, fh, drawX, drawY, dw, dh);
+          ctx.drawImage(flakeSheet, p.frame * fw, 0, fw, fh, drawX, drawY, dw, dh);
         }
       } else {
         for (let i = 0; i < rainParticles.length; i++) {
@@ -814,6 +838,7 @@ export function WeatherParticlesCanvas({
     img.onload = () => {
       if (cancelled) return;
       primaryImg = img;
+      snowDrawSource = isSnow && snowTint ? buildTintedSnowSheet(img, snowTint) : img;
       ctx.imageSmoothingEnabled = false;
       drawFrame();
       startLoop();
@@ -880,7 +905,7 @@ export function WeatherParticlesCanvas({
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       motionQuery.removeEventListener('change', handleMotionChange);
     };
-  }, [mode, compact, insideWindow]);
+  }, [mode, timeOfDay, compact, insideWindow]);
 
   return (
     <canvas

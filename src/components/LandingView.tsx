@@ -1,9 +1,220 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { normalizeTowerCode } from '../lib/towerService';
 import type { SavedTower } from '../lib/types';
-import { SkyBackdrop } from './PixelArt';
+import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
+import { CreditsModal } from './CreditsModal';
 import { LoadingSprite } from './SpriteSlot';
+
+type LandingCloudSpriteKey = 'cloud_small' | 'cloud_large';
+
+interface LandingCloudConfig {
+  key: string;
+  sprite: LandingCloudSpriteKey;
+  scale: 2;
+  top: string;
+  durationSec: number;
+  delayFrac: number;
+  opacity: number;
+  staticLeft: string;
+}
+
+const LANDING_DAY_SKY = {
+  deep: '#9EC6E3',
+  band: '#CBE2F2',
+  bg: '#E8F2F8',
+};
+
+const LANDING_DAY_CLOUD_PALETTE = {
+  highlight: '#FFFDF7',
+  mid: '#F3EEE2',
+  shadow: '#E6DCC8',
+};
+
+const LANDING_CLOUDS: LandingCloudConfig[] = [
+  { key: 'landing-s0', sprite: 'cloud_small', scale: 2, top: '8px', durationSec: 64, delayFrac: 0.24, opacity: 0.9, staticLeft: '28%' },
+  { key: 'landing-l0', sprite: 'cloud_large', scale: 2, top: '16px', durationSec: 46, delayFrac: 0.56, opacity: 0.92, staticLeft: '48%' },
+  { key: 'landing-s1', sprite: 'cloud_small', scale: 2, top: '30px', durationSec: 54, delayFrac: 0.84, opacity: 0.88, staticLeft: '78%' },
+  { key: 'landing-s2', sprite: 'cloud_small', scale: 2, top: '76%', durationSec: 40, delayFrac: 0.66, opacity: 0.85, staticLeft: '74%' },
+  { key: 'landing-l1', sprite: 'cloud_large', scale: 2, top: '84%', durationSec: 58, delayFrac: 0.16, opacity: 0.9, staticLeft: '14%' },
+];
+
+const landingCloudTintCache = new Map<LandingCloudSpriteKey, string>();
+const landingCloudStatus: Partial<Record<LandingCloudSpriteKey, 'loading' | 'ok' | 'error'>> = {};
+const landingCloudWaiters: Partial<Record<LandingCloudSpriteKey, Set<() => void>>> = {};
+
+function parseHexRGB(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function mixRGB(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+function loadTintedLandingCloud(key: LandingCloudSpriteKey, onDone: () => void) {
+  const meta = SPRITE_MANIFEST[key];
+  if (!meta.enabled || landingCloudStatus[key] === 'error') return;
+  if (landingCloudStatus[key] === 'ok') {
+    onDone();
+    return;
+  }
+  if (!landingCloudWaiters[key]) landingCloudWaiters[key] = new Set();
+  landingCloudWaiters[key]!.add(onDone);
+  if (landingCloudStatus[key] === 'loading') return;
+
+  landingCloudStatus[key] = 'loading';
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    try {
+      const w = img.naturalWidth || meta.width;
+      const h = img.naturalHeight || meta.height;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const ctx = off.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0);
+        const imageData = ctx.getImageData(0, 0, w, h);
+        const data = imageData.data;
+
+        let minLum = 255;
+        let maxLum = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 16) continue;
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          if (lum < minLum) minLum = lum;
+          if (lum > maxLum) maxLum = lum;
+        }
+        const range = Math.max(1, maxLum - minLum);
+        const shadow = parseHexRGB(LANDING_DAY_CLOUD_PALETTE.shadow);
+        const mid = parseHexRGB(LANDING_DAY_CLOUD_PALETTE.mid);
+        const hi = parseHexRGB(LANDING_DAY_CLOUD_PALETTE.highlight);
+        const midHi = mixRGB(mid, hi, 0.55);
+
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 16) continue;
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const norm = (lum - minLum) / range;
+          const out = norm < 0.25 ? shadow : norm < 0.62 ? mid : norm < 0.88 ? midHi : hi;
+          data[i] = out[0];
+          data[i + 1] = out[1];
+          data[i + 2] = out[2];
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+        landingCloudTintCache.set(key, off.toDataURL('image/png'));
+      }
+      landingCloudStatus[key] = 'ok';
+    } catch {
+      landingCloudStatus[key] = 'error';
+    }
+    landingCloudWaiters[key]?.forEach((fn) => fn());
+    landingCloudWaiters[key]?.clear();
+  };
+  img.onerror = () => {
+    landingCloudStatus[key] = 'error';
+    landingCloudWaiters[key]?.forEach((fn) => fn());
+    landingCloudWaiters[key]?.clear();
+  };
+  img.src = getSpriteUrl(meta.path);
+}
+
+function LandingDaySky() {
+  const [, setTintVersion] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const bump = () => {
+      if (active) setTintVersion((v) => v + 1);
+    };
+    loadTintedLandingCloud('cloud_small', bump);
+    loadTintedLandingCloud('cloud_large', bump);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div
+      className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none"
+      style={{
+        background: `linear-gradient(180deg, ${LANDING_DAY_SKY.deep} 0%, ${LANDING_DAY_SKY.band} 44%, ${LANDING_DAY_SKY.bg} 100%)`,
+      }}
+      aria-hidden="true"
+    >
+      {/* Yellow pixel sun placed in open upper-left sky, clear of INSTALL and the card */}
+      <svg
+        className="absolute left-5 top-3 pixel-art"
+        width={36}
+        height={36}
+        viewBox="0 0 12 12"
+        shapeRendering="crispEdges"
+      >
+        <rect x="4" y="1" width="4" height="10" fill="#F4C97A" />
+        <rect x="1" y="4" width="10" height="4" fill="#F4C97A" />
+        <rect x="2" y="2" width="8" height="8" fill="#FBE6A2" />
+        <rect x="3" y="3" width="6" height="6" fill="#FFE680" />
+      </svg>
+
+      {/* Hand-drawn drifting pixel clouds reusing cloud_small.png & cloud_large.png */}
+      <div
+        className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+        style={{ containerType: 'inline-size' }}
+      >
+        {LANDING_CLOUDS.map((c) => {
+          const meta = SPRITE_MANIFEST[c.sprite];
+          const w = meta.width * c.scale;
+          const h = meta.height * c.scale;
+          const src = landingCloudTintCache.get(c.sprite) ?? getSpriteUrl(meta.path);
+          return (
+            <div
+              key={c.key}
+              className="absolute cloud-drift-ltr"
+              style={{
+                top: c.top,
+                width: `${w}px`,
+                height: `${h}px`,
+                opacity: c.opacity,
+                ['--cloud-duration' as string]: `${c.durationSec}s`,
+                ['--cloud-delay' as string]: `${-(c.delayFrac * c.durationSec).toFixed(2)}s`,
+                ['--cloud-static-left' as string]: c.staticLeft,
+              }}
+            >
+              <img
+                src={src}
+                alt=""
+                width={w}
+                height={h}
+                draggable={false}
+                className="block max-w-none pixel-art select-none"
+                style={{
+                  width: `${w}px`,
+                  height: `${h}px`,
+                  imageRendering: 'pixelated',
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 interface LandingViewProps {
   initialCode?: string;
@@ -13,12 +224,73 @@ interface LandingViewProps {
   savedTowers: SavedTower[];
   missingSavedTower?: SavedTower | null;
   canShowInstall?: boolean;
+  currentUid?: string | null;
+  displayName?: string;
+  isStandalone?: boolean;
   onOpenInstall?: () => void;
   onEnterSavedTower: (saved: SavedTower, goToUnit: boolean) => Promise<void>;
   onRemoveSavedTower: (towerId: string) => void;
   onCreateTower: (name: string, subtitle: string) => Promise<void>;
   onJoinTower: (code: string) => Promise<void>;
   onRetryAuth?: () => void;
+}
+
+function LandingCreditsIconSprite() {
+  const entry = SPRITE_MANIFEST.credits_icon;
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = getSpriteUrl(entry.path);
+  const useCustom = entry.enabled && !imgFailed;
+
+  useEffect(() => {
+    if (!useCustom) return;
+    const img = new Image();
+    img.onerror = () => setImgFailed(true);
+    img.src = src;
+  }, [useCustom, src]);
+
+  if (!useCustom) {
+    return (
+      <svg
+        className="pixel-art block shrink-0 select-none"
+        width="32"
+        height="32"
+        viewBox="0 0 16 16"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+      >
+        <rect x="2" y="2" width="12" height="12" fill="#1C1917" />
+        <rect x="3" y="3" width="10" height="10" fill="#FFE194" />
+        <rect x="7" y="5" width="2" height="2" fill="#1C1917" />
+        <rect x="7" y="8" width="2" height="4" fill="#1C1917" />
+      </svg>
+    );
+  }
+
+  const scale = 2;
+  const displayW = entry.width * scale;
+  const displayH = entry.height * scale;
+  const sheetW = entry.width * entry.frames * scale;
+  const frameDurationSec = entry.fps ? entry.frames / entry.fps : entry.frames * 0.8;
+
+  return (
+    <span
+      className="block shrink-0 pixel-art select-none animate-loading-sprite"
+      aria-hidden="true"
+      style={{
+        width: `${displayW}px`,
+        height: `${displayH}px`,
+        backgroundImage: `url('${src}')`,
+        backgroundRepeat: 'no-repeat',
+        backgroundSize: `${sheetW}px ${displayH}px`,
+        backgroundPositionY: '0px',
+        imageRendering: 'pixelated',
+        ['--loading-strip-end' as string]: `${-sheetW}px`,
+        ['--loading-strip-dur' as string]: `${frameDurationSec}s`,
+        ['--loading-strip-frames' as string]: String(entry.frames),
+        ['--loading-strip-reduced-x' as string]: '0px',
+      }}
+    />
+  );
 }
 
 export function LandingView({
@@ -29,6 +301,9 @@ export function LandingView({
   savedTowers,
   missingSavedTower,
   canShowInstall = false,
+  currentUid = null,
+  displayName = '',
+  isStandalone = false,
   onOpenInstall,
   onEnterSavedTower,
   onRemoveSavedTower,
@@ -40,6 +315,7 @@ export function LandingView({
   const [name, setName] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [code, setCode] = useState(initialCode || notFoundCode || '');
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const [error, setError] = useState<string | null>(
     notFoundCode ? `No tower found for code "${notFoundCode}".` : null
   );
@@ -74,8 +350,8 @@ export function LandingView({
   }
 
   return (
-    <div className="relative w-full h-full flex flex-col justify-center items-center p-4 sm:p-5 overflow-y-auto zine-scroll">
-      <SkyBackdrop mode="DAY" />
+    <div className="relative w-full flex-1 min-h-0 overflow-hidden">
+      <LandingDaySky />
 
       {canShowInstall && onOpenInstall && (
         <button
@@ -95,7 +371,8 @@ export function LandingView({
         </button>
       )}
 
-      <div className="relative z-10 w-full max-w-[388px] bg-[#F6F1E3] zine-card p-4 sm:p-5 paper-grain my-auto">
+      <div className="relative z-10 w-full h-full flex flex-col justify-start items-center pt-14 pb-8 px-4 sm:px-5 overflow-y-auto zine-scroll">
+        <div className="relative z-10 w-full max-w-[388px] shrink-0 my-auto bg-[#F6F1E3] zine-card p-4 sm:p-5 paper-grain">
         {/* Zine Masthead */}
         <div className="flex flex-col items-center text-center border-b-2 border-[#1C1917] pb-3.5 mb-4">
           <LoadingSprite
@@ -374,10 +651,30 @@ export function LandingView({
             </div>
           </form>
         )}
-        <p className="mt-4 pt-3 border-t border-[#1C1917]/15 font-pixel text-[8px] sm:text-[9px] tracking-wider text-[#6B625A] text-center uppercase leading-relaxed">
-          8 rooms · nosy neighbors · rent due weekly
-        </p>
+        <div className="mt-4 pt-3 border-t border-[#1C1917]/15 flex items-center justify-between gap-2.5">
+          <p className="font-pixel text-[8px] sm:text-[9px] tracking-wider text-[#6B625A] text-left uppercase leading-relaxed min-w-0">
+            8 rooms · nosy neighbors · rent due weekly
+          </p>
+          <button
+            type="button"
+            onClick={() => setCreditsOpen(true)}
+            aria-label="Open credits"
+            title="Credits"
+            className="shrink-0 w-[36px] h-[36px] flex items-center justify-center bg-transparent border-0 p-0 hover:-translate-y-0.5 active:translate-y-0.5 transition-transform motion-reduce:transition-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1C1917]"
+          >
+            <LandingCreditsIconSprite />
+          </button>
+        </div>
+        </div>
       </div>
+
+      <CreditsModal
+        open={creditsOpen}
+        onClose={() => setCreditsOpen(false)}
+        currentUid={currentUid}
+        displayName={displayName}
+        isStandalone={isStandalone}
+      />
     </div>
   );
 }

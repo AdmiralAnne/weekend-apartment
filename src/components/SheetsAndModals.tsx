@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt, Stamp } from 'lucide-react';
-import { sanitizeDisplayName } from '../lib/towerService';
+import { formatAtmosphereBadge, type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
+import { DEFAULT_TOWER_NOTICE, sanitizeDisplayName } from '../lib/towerService';
 import { GIFT_BY_ID, GIFT_CATALOG, type GiftId } from '../lib/gifts';
 import {
   filterActiveStamps,
@@ -125,7 +126,7 @@ export function DisplayNameSheet({
 }
 
 /* ---------- Host Menu Sheet ---------- */
-const DEFAULT_RENT_PROMPT = 'Rent is due! Drop 1 rec to pay.';
+const DEFAULT_RENT_PROMPT = DEFAULT_TOWER_NOTICE;
 
 export function HostMenuSheet({
   units,
@@ -498,6 +499,8 @@ export function HotspotModal({
   units,
   isOwner,
   atmosphere,
+  timeOfDay = 'morning',
+  weather = 'clear',
   inboxNotes,
   sentNotes,
   stamps = [],
@@ -526,6 +529,8 @@ export function HotspotModal({
   units?: Unit[];
   isOwner: boolean;
   atmosphere: AtmosphereMode;
+  timeOfDay?: TimeOfDay;
+  weather?: WeatherKind;
   inboxNotes: PrivateNote[];
   sentNotes: PrivateNote[];
   stamps?: UnitStamp[];
@@ -1333,13 +1338,21 @@ export function HotspotModal({
                 <div className="relative w-[260px] max-w-full mx-auto border-[3px] border-[#A95A32] bg-[#A95A32] overflow-hidden">
                   {/* Exact 254×112 inner glass opening (2× native skyline width 127×2 = 254px) */}
                   <div className="relative w-full h-[112px] overflow-hidden">
-                    <SkyBackdrop mode={atmosphere} compact insideWindow useCustomSkyline />
+                    <SkyBackdrop
+                      mode={atmosphere}
+                      timeOfDay={timeOfDay}
+                      weather={weather}
+                      compact
+                      insideWindow
+                      useCustomSkyline
+                    />
                   </div>
                   {/* Matching bottom wood sill rail (#C9754A flush beneath glass & skyline) */}
                   <div className="w-full h-[10px] bg-[#C9754A]" aria-hidden="true" />
-                  {/* SNOW sill drift reusing rooftop parapet_snow.png (nudged 2px down onto wood sill lip) */}
-                  {atmosphere === 'SNOW' && (
+                  {/* SNOW sill drift reusing rooftop parapet_snow.png with dusk/night masked tint */}
+                  {weather === 'snow' && (
                     <WindowSnowSill
+                      timeOfDay={timeOfDay}
                       className="pointer-events-none absolute inset-x-0 z-[11]"
                       style={{ bottom: '8px' }}
                     />
@@ -1356,7 +1369,13 @@ export function HotspotModal({
                 </div>
               ) : (
                 <div className="relative h-[126px] border-2 border-[#1C1917] overflow-hidden">
-                  <SkyBackdrop mode={atmosphere} compact insideWindow />
+                  <SkyBackdrop
+                    mode={atmosphere}
+                    timeOfDay={timeOfDay}
+                    weather={weather}
+                    compact
+                    insideWindow
+                  />
                   {/* Pixel window panes */}
                   <div className="absolute inset-0 pointer-events-none border-4 border-[#F6F1E3]/15">
                     <div className="absolute left-1/2 top-0 bottom-0 w-1 -translate-x-1/2 bg-[#1C1917]" />
@@ -1501,7 +1520,7 @@ export function HotspotModal({
                     </div>
                     <div className="bg-[#FFFDF7] zine-card-sm p-3">
                       <p className="font-pixel text-[9px] text-[#6B625A] mb-1">OUTSIDE</p>
-                      <p className="text-[15px] font-bold">{atmosphere}</p>
+                      <p className="text-[15px] font-bold">{formatAtmosphereBadge(timeOfDay, weather)}</p>
                     </div>
                   </div>
 
