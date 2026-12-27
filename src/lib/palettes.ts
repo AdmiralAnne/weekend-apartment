@@ -1,4 +1,4 @@
-import type { ThemePreset } from './types';
+import { normalizeWallTileId, type ThemePreset, type WallTileId } from './types';
 
 export const THEME_PRESETS: ThemePreset[] = [
   {
@@ -90,6 +90,71 @@ export const DEFAULT_VACANT_PALETTE = {
   accent: '#635E5B',
   lamp: '#3F3B39',
 };
+
+export const DEFAULT_WALL_TILE_ID: WallTileId = 'wall_1';
+
+export interface WallTileTextMeta {
+  /** Dominant/average color measured from public/sprites/room/walls/wall_*.png */
+  avgColor: string;
+  /** Primary display ink paired to the tile's luminance */
+  textInk: string;
+  /** Secondary status ink paired to the tile's luminance */
+  subtextInk: string;
+  /** Flat-edged contrast scrim strictly behind exterior card text blocks (zero blur) */
+  scrimBg: string;
+}
+
+export const WALL_TILE_TEXT_META: Record<WallTileId, WallTileTextMeta> = {
+  wall_1: {
+    avgColor: '#A9A499',
+    textInk: '#1C1917',
+    subtextInk: '#2F2A25',
+    scrimBg: 'rgba(246, 241, 227, 0.78)',
+  },
+  wall_2: {
+    avgColor: '#97A497',
+    textInk: '#1C1917',
+    subtextInk: '#242B24',
+    scrimBg: 'rgba(246, 241, 227, 0.84)',
+  },
+  wall_3: {
+    avgColor: '#EBC69C',
+    textInk: '#1C1917',
+    subtextInk: '#3E3124',
+    scrimBg: 'rgba(255, 248, 236, 0.58)',
+  },
+  wall_4: {
+    avgColor: '#1F1F40',
+    textInk: '#F8F4EC',
+    subtextInk: '#D8D6E6',
+    scrimBg: 'rgba(20, 20, 44, 0.62)',
+  },
+  wall_5: {
+    avgColor: '#9C5D39',
+    textInk: '#F8F4EC',
+    subtextInk: '#F0DFCE',
+    scrimBg: 'rgba(42, 22, 12, 0.64)',
+  },
+};
+
+/**
+ * Shared wall resolver for both TowerExteriorView and RoomInteriorView.
+ * Valid wall_1..wall_5 IDs pass through; missing, null, unknown, or legacy
+ * palette-only rooms always default strictly to wall_1 (ignoring palette.wall).
+ */
+export function resolveWallId(
+  unitOrRaw?: { wallTile?: string | null } | string | null
+): WallTileId {
+  const raw =
+    typeof unitOrRaw === 'string' || unitOrRaw == null
+      ? unitOrRaw
+      : unitOrRaw.wallTile;
+  return normalizeWallTileId(raw) ?? DEFAULT_WALL_TILE_ID;
+}
+
+export function getWallTileTextMeta(wallId: WallTileId): WallTileTextMeta {
+  return WALL_TILE_TEXT_META[wallId] ?? WALL_TILE_TEXT_META[DEFAULT_WALL_TILE_ID];
+}
 
 export function getContrastText(hex: string): string {
   const clean = hex.replace('#', '');

@@ -16,8 +16,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { PET_TO_SPRITE_ID, SPRITE_IDS, SPRITE_MANIFEST, type SpriteId } from '../sprites/manifest';
+import { isValidGiftId } from '../lib/gifts';
 import type { PetType } from '../lib/types';
-import { PetSprite, PixelEnvelope, PixelReactionIcon, PixelStar } from './PixelArt';
+import { DropGiftPlusIcon, GiftSprite, PetSprite, PixelEnvelope, PixelReactionIcon, PixelStar } from './PixelArt';
 import { SpriteSlot } from './SpriteSlot';
 
 const SPRITE_TO_PET = Object.fromEntries(
@@ -31,6 +32,12 @@ function renderFallback(id: SpriteId, scale: number): ReactNode {
   const petKey = SPRITE_TO_PET[id];
   if (petKey) {
     return <PetSprite pet={petKey} size={w} />;
+  }
+  if (id === 'drop_gift_plus') {
+    return <DropGiftPlusIcon size={w} />;
+  }
+  if (isValidGiftId(id)) {
+    return <GiftSprite giftId={id} size={w} />;
   }
 
   switch (id) {
@@ -105,6 +112,7 @@ export function SpriteContactSheet() {
     { title: 'ROOFTOP', prefix: 'rooftop/' },
     { title: 'WEATHER PARTICLES', prefix: 'weather/' },
     { title: 'UI ICONS', prefix: 'ui/' },
+    { title: 'DESK GIFTS', prefix: 'gifts/' },
   ];
 
   const customCount = SPRITE_IDS.filter((id) => SPRITE_MANIFEST[id].enabled).length;

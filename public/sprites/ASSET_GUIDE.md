@@ -1,16 +1,17 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **93 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **107 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **15** slots
 - `room/` — **17** slots
 - `exterior/` — **9** slots
 - `rooftop/` — **2** slots
 - `weather/` — **9** slots
 - `audio/` — **4** slots
-- `ui/` — **22** slots
+- `ui/` — **24** slots
 - `stamps/` — **10** slots
 - `walls/` — **5** slots (`public/sprites/room/walls/`)
-- **Enabled status:** `56` enabled (`enabled: true`) / `37` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- `gifts/` — **12** slots (`public/sprites/gifts/`)
+- **Enabled status:** `64` enabled (`enabled: true`) / `43` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -148,7 +149,7 @@
 
 ---
 
-## UI Icons (`ui/`, 22 slots)
+## UI Icons (`ui/`, 24 slots)
 
 > **Weather Mapping (`WEATHER_TO_SPRITE_ID`):** `DAY` → `icon_weather_day`, `DUSK` → `icon_weather_dusk`, `NIGHT` → `icon_weather_night`, `RAIN` → `icon_weather_rain`, `SNOW` → `icon_weather_snow`, `STORM` → `icon_weather_storm`.
 > **Top-right Atmosphere Cycle Strip:** `atmosphere_icons` (`ui/atmosphere_icons.png`, `96×16` = 6× `16×16` frames) wired via `<AtmosphereIcon />` in `TowerExteriorView.tsx` & `RoomInteriorView.tsx` (`0` DAY, `1` DUSK, `2` NIGHT, `3` RAIN, `4` SNOW, `5` STORM).
@@ -177,6 +178,8 @@
 | `icon_elevator_up` | `ui/icon_elevator_up.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator UP arrow button icon. |
 | `icon_elevator_down` | `ui/icon_elevator_down.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator DOWN arrow button icon. |
 | `loading_icon` | `ui/loading_icon.png` | `16×16` | 4 | `64×16` | — | `Wired (live)` — `<LoadingSprite />` in `App.tsx` startup loader (`3×` = `48×48px`, `steps(4)` at `0.8s`/loop = `200ms`/frame, holds Frame 0 under `prefers-reduced-motion`, fallback: pulsing yellow square). | Animated startup loading spinner (`enabled: true`). |
+| `drop_gift_plus` | `ui/drop_gift_plus.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `<DropGiftPlusIcon />` on visitor desk green cloth in `RoomInteriorView.tsx` (`enabled: true`, `32×32px` at `2×` beside waiting gift with zero CSS border/bg). | Golden 3D pixel `+` icon (`16×16` transparent RGBA, `0` partial alpha, bbox `x=1..15, y=1..15`, `?v=1`). |
+| `drop_gift_button` | `ui/drop_gift_button.png` | `48×18` | 1 | `48×18` | — | `Wired (live)` — Empty-cloth visitor `DROP GIFT` button in `RoomInteriorView.tsx` (`enabled: true`, `96×36px` at `2×`, `?v=1`, CSS border/bg/shadow removed). | Blank bevelled slate button (`48×18` transparent RGBA, `0` partial alpha; no baked `+`). Live `#F8F4EC` `DROP GIFT` text centered in flat `#454A4F` face zone (`x=3..44, y=3..14` native = `84×24px` at `2×`). |
 
 ---
 
@@ -210,6 +213,29 @@
 | `wall_3` | `room/walls/wall_3.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — CSS pixel fallback until enabled | Future wall tile slot #3 (soft pale honey planks fallback) |
 | `wall_4` | `room/walls/wall_4.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — CSS pixel fallback until enabled | Future wall tile slot #4 (muted slate stone fallback) |
 | `wall_5` | `room/walls/wall_5.png` | `32×32` | 1 | `64×64px` repeat | `Wired (live)` — CSS pixel fallback until enabled | Future wall tile slot #5 (soft sage paneling fallback) |
+
+---
+
+## Desk Gifts & Treats (`gifts/`, 12 slots)
+
+> Transparent **`16×16` RGBA** static PNG sprites (`public/sprites/gifts/gift_*.png`), rendered bottom-flush on the right-side green snack cloth of `pc_desk.png` (`x=109..159` native / `218..320px` at `2×`, top rim `y=0`) at exact **`2×` integer scale (`32×32px`)**, in the `DROP GIFT` `3×4` picker (`32×32px`), and in the owner `EAT IT` / `CONFISCATE IT` modal (`4×` = `64×64px`). Keep the base resting on row `y = 15` (bottom-flush) with zero padding/margin scaling.
+>
+> **Swap-in steps:** Export each `16×16` transparent RGBA PNG to `public/sprites/gifts/<id>.png`, then flip `enabled: true` for that ID in `src/sprites/manifest.ts` (loaded with `?v=1`). While `enabled: false`, each slot renders its built-in `16×16` crisp pixel SVG fallback with zero network requests.
+
+| Sprite ID | Path (`public/sprites/…`) | Label | Kind | Action | Frame Size | Render Scale (`desk` / `modal`) |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| `gift_juice` | `gifts/gift_juice.png` | Citrus Juice | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_coffee` | `gifts/gift_coffee.png` | Cold Coffee | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_soju` | `gifts/gift_soju.png` | Soju Bottle | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_fries` | `gifts/gift_fries.png` | French Fries | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_pizza` | `gifts/gift_pizza.png` | Pizza Slice | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_sushi` | `gifts/gift_sushi.png` | Sushi Roll | `food` | `EAT IT` | `16×16` | `32×32` / `64×64` (`enabled: true`) |
+| `gift_duck` | `gifts/gift_duck.png` | Rubber Duck | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
+| `gift_sock` | `gifts/gift_sock.png` | Lone Sock | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
+| `gift_cone` | `gifts/gift_cone.png` | Tiny Cone | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
+| `gift_rock` | `gifts/gift_rock.png` | Pet Rock | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
+| `gift_box` | `gifts/gift_box.png` | Mystery Box | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
+| `gift_plane` | `gifts/gift_plane.png` | Paper Plane | `gift` | `CONFISCATE IT` | `16×16` | `32×32` / `64×64` |
 
 ---
 

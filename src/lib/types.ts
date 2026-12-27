@@ -1,4 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
+import type { GiftId } from './gifts';
 
 export type UnitId = '1A' | '1B' | '2A' | '2B' | '3A' | '3B' | '4A' | '4B';
 
@@ -466,6 +467,16 @@ export interface UnitStamp {
   stampId: StampId;
   visits: number;
   visitedAt: Timestamp | null;
+}
+
+export interface UnitGift {
+  /** Firestore doc ID (= visitorUid; one active gift per visitor per unit) */
+  id: string;
+  giftId: GiftId;
+  fromUid: string;
+  fromName: string;
+  fromUnitId?: string | null;
+  createdAt: Timestamp | number | null;
 }
 
 const STAMP_ID_PATTERN = /^stamp_([1-9]|10)$/;

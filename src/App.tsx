@@ -37,8 +37,10 @@ import {
   copyToClipboard,
   createTower,
   deletePrivateNote,
+  consumeGift,
   deleteRooftopNote,
   deleteUnitStamp,
+  dropGift,
   fetchTower,
   fetchUnitOwner,
   hostEvictUnit,
@@ -50,6 +52,7 @@ import {
   postRooftopNote,
   slipPrivateNote,
   subscribeToUnitStamps,
+  subscribeUnitGifts,
   toggleRooftopReaction,
   updateUnitGames,
   updateUnitPet,
@@ -58,6 +61,7 @@ import {
   updateUnitShelfDecor,
   updateUnitStatus,
 } from './lib/towerService';
+import { filterActiveGifts, GIFT_BY_ID, type GiftId } from './lib/gifts';
 import {
   filterActiveStamps,
   normalizeWallTileId,
@@ -74,6 +78,7 @@ import {
   type StormStrike,
   type Tower,
   type Unit,
+  type UnitGift,
   type UnitId,
   type UnitStamp,
 } from './lib/types';
@@ -85,8 +90,10 @@ import { RooftopView } from './components/RooftopView';
 import { CustomizeSheet, type RoomDraft } from './components/CustomizeSheet';
 import {
   DisplayNameSheet,
+  DropGiftModal,
   HostMenuSheet,
   HotspotModal,
+  OwnerGiftModal,
   WAITLIST_PROMPT,
   WaitlistModal,
 } from './components/SheetsAndModals';
@@ -101,6 +108,7 @@ type ViewMode = 'loading' | 'landing' | 'tower' | 'room' | 'rooftop';
 type PendingAction =
   | { type: 'claim'; unitId: UnitId }
   | { type: 'stamp'; unitId: UnitId }
+  | { type: 'gift'; unitId: UnitId; giftId: GiftId; wasSwap: boolean }
   | { type: 'slipNote'; unit: Unit; prompt: string; body: string }
   | { type: 'rooftopNote'; color: string; body: string };
 
@@ -180,7 +188,9 @@ function TinyWalkUpApp() {
   const [busy, setBusy] = useState(false);
 
   const [units, setUnits] = useState<Unit[]>([]);
+  const [unitsTowerCode, setUnitsTowerCode] = useState<string | null>(null);
   const [myUnitId, setMyUnitId] = useState<UnitId | null>(null);
+  const [tenantTowerCode, setTenantTowerCode] = useState<string | null>(null);
   const [inboxNotes, setInboxNotes] = useState<PrivateNote[]>([]);
   const [sentNotes, setSentNotes] = useState<PrivateNote[]>([]);
   const [myStamps, setMyStamps] = useState<UnitStamp[]>([]);
@@ -294,6 +304,11 @@ function TinyWalkUpApp() {
   const [stampBusy, setStampBusy] = useState(false);
   const [floatingStamp, setFloatingStamp] = useState<{ key: number; stampId: StampId } | null>(null);
   const [lastLeftStampByUnit, setLastLeftStampByUnit] = useState<Record<string, StampId>>({});
+  const [activeUnitGifts, setActiveUnitGifts] = useState<UnitGift[]>([]);
+  const [dropGiftModalOpen, setDropGiftModalOpen] = useState(false);
+  const [ownerGiftModalOpen, setOwnerGiftModalOpen] = useState(false);
+  const [peekGiftModalOpen, setPeekGiftModalOpen] = useState(false);
+  const [giftBusy, setGiftBusy] = useState(false);
   const [slideDir, setSlideDir] = useState<'up' | 'down' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -304,6 +319,7 @@ function TinyWalkUpApp() {
   const initialHistorySeededRef = useRef(false);
   const handlingPopStateRef = useRef(false);
   const movingOutRef = useRef(false);
+  const stampsUnsubRef = useRef<(() => void) | null>(null);
   const towerRef = useRef<Tower | null>(null);
   const unitsRef = useRef<Unit[]>([]);
   const uidRef = useRef<string | null>(null);
@@ -776,13 +792,16 @@ function TinyWalkUpApp() {
     inboxLoadedRef.current = false;
     prevUnreadIdsRef.current = new Set();
 
+    setUnits([]);
+    setUnitsTowerCode(null);
+    setMyUnitId(null);
+    setTenantTowerCode(null);
+    setInboxNotes([]);
+    setSentNotes([]);
+    setMyStamps([]);
+    setRooftopNotes([]);
+
     if (!authReady || !uid || !towerCode) {
-      setUnits([]);
-      setMyUnitId(null);
-      setInboxNotes([]);
-      setSentNotes([]);
-      setMyStamps([]);
-      setRooftopNotes([]);
       return;
     }
 
@@ -791,6 +810,7 @@ function TinyWalkUpApp() {
       (snap) => {
         const list = snap.docs.map((d) => d.data() as Unit);
         setUnits(list);
+        setUnitsTowerCode(towerCode);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, `towers/${towerCode}/units`)
     );
@@ -803,6 +823,7 @@ function TinyWalkUpApp() {
         } else {
           setMyUnitId(null);
         }
+        setTenantTowerCode(towerCode);
       },
       (err) => handleFirestoreError(err, OperationType.GET, `towers/${towerCode}/tenants/${uid}`)
     );
@@ -952,10 +973,18 @@ function TinyWalkUpApp() {
     [units, myUnitId]
   );
 
-  // Subscribe to door stamps strictly for the user's own occupied unit (even on exterior)
-  const myUnitClaimed = Boolean(myUnit && myUnit.occupied && myUnit.ownerUid === uid);
+  // Subscribe to door stamps strictly for the user's own occupied unit in the current tower
+  const myUnitClaimed = Boolean(
+    unitsTowerCode === towerCode &&
+      tenantTowerCode === towerCode &&
+      myUnit &&
+      myUnit.occupied &&
+      myUnit.ownerUid === uid
+  );
   useEffect(() => {
-    if (!authReady || !uid || !towerCode || !myUnitId || !myUnitClaimed) {
+    stampsUnsubRef.current?.();
+    stampsUnsubRef.current = null;
+    if (!authReady || !uid || !towerCode || !myUnitId || !myUnitClaimed || movingOutRef.current) {
       setMyStamps([]);
       return;
     }
@@ -964,10 +993,19 @@ function TinyWalkUpApp() {
       myUnitId,
       (items) => setMyStamps(items),
       (err) => {
+        setMyStamps([]);
+        const code = (err as { code?: string } | null)?.code;
+        if (code === 'permission-denied' && movingOutRef.current) return;
         console.error('Could not subscribe to door stamps:', err);
       }
     );
-    return unsub;
+    stampsUnsubRef.current = unsub;
+    return () => {
+      unsub();
+      if (stampsUnsubRef.current === unsub) {
+        stampsUnsubRef.current = null;
+      }
+    };
   }, [authReady, uid, towerCode, myUnitId, myUnitClaimed]);
 
   // Clear floating stamp timer on unmount
@@ -978,6 +1016,39 @@ function TinyWalkUpApp() {
       }
     };
   }, []);
+
+  // Subscribe to desk gifts while viewing an occupied room interior
+  const activeUnitOccupied = Boolean(activeUnit && activeUnit.occupied);
+  useEffect(() => {
+    setDropGiftModalOpen(false);
+    setOwnerGiftModalOpen(false);
+    setPeekGiftModalOpen(false);
+    if (view !== 'room' || !authReady || !uid || !towerCode || !activeUnitId || !activeUnitOccupied) {
+      setActiveUnitGifts([]);
+      return;
+    }
+    const unsub = subscribeUnitGifts(
+      towerCode,
+      activeUnitId,
+      (items) => setActiveUnitGifts(items),
+      (err) => {
+        console.error('Could not subscribe to desk gifts:', err);
+        setActiveUnitGifts([]);
+      }
+    );
+    return unsub;
+  }, [view, authReady, uid, towerCode, activeUnitId, activeUnitOccupied]);
+
+  const visibleUnitGifts = useMemo(
+    () => filterActiveGifts(activeUnitGifts, activeUnit?.claimedAt),
+    [activeUnitGifts, activeUnit?.claimedAt]
+  );
+
+  const myPlacedGiftId: GiftId | null = useMemo(() => {
+    if (!uid) return null;
+    const mine = visibleUnitGifts.find((g) => g.fromUid === uid || g.id === uid);
+    return mine ? mine.giftId : null;
+  }, [visibleUnitGifts, uid]);
 
   const activeStamps = useMemo(
     () => filterActiveStamps(myStamps, myUnit?.claimedAt),
@@ -1114,6 +1185,26 @@ function TinyWalkUpApp() {
         showToast('Could not leave a stamp right now.');
       } finally {
         setStampBusy(false);
+      }
+    } else if (action.type === 'gift') {
+      setGiftBusy(true);
+      try {
+        await dropGift(tower.code, action.unitId, action.giftId, {
+          uid,
+          name: nameToUse,
+          unitId: myUnitId,
+        });
+        setDropGiftModalOpen(false);
+        const label = GIFT_BY_ID[action.giftId].label;
+        showToast(
+          action.wasSwap
+            ? `Swapped your gift to ${label}!`
+            : `Dropped ${label} on ${action.unitId}'s desk!`
+        );
+      } catch {
+        showToast('Could not drop a gift right now.');
+      } finally {
+        setGiftBusy(false);
       }
     } else if (action.type === 'slipNote') {
       await slipPrivateNote(tower.code, {
@@ -1796,8 +1887,12 @@ function TinyWalkUpApp() {
     if (!tower || !activeUnit || !uid) return;
     const movedUnitId = activeUnit.unitId;
     movingOutRef.current = true;
+    stampsUnsubRef.current?.();
+    stampsUnsubRef.current = null;
+    setMyStamps([]);
     try {
       await moveOutUnit(tower.code, movedUnitId, activeUnit.floor, activeUnit.side, uid);
+      setMyUnitId(null);
       setSavedTowers((prev) => clearSavedTowerUnit(tower.code, prev));
       const cur = readCurrentNavState();
       const steps = cur?.view === 'room' ? stepsAboveTower(cur) : 0;
@@ -1815,12 +1910,25 @@ function TinyWalkUpApp() {
 
   async function handleHostEvict(target: Unit) {
     if (!tower || !isHost) return;
-    await hostEvictUnit(tower.code, target.unitId, target.ownerUid);
     if (uid && target.ownerUid === uid) {
-      setSavedTowers((prev) => clearSavedTowerUnit(tower.code, prev));
+      movingOutRef.current = true;
+      stampsUnsubRef.current?.();
+      stampsUnsubRef.current = null;
+      setMyStamps([]);
     }
-    handleCancelEvict();
-    showToast(`Reset ${target.unitId} to FOR RENT.`);
+    try {
+      await hostEvictUnit(tower.code, target.unitId, target.ownerUid);
+      if (uid && target.ownerUid === uid) {
+        setMyUnitId(null);
+        setSavedTowers((prev) => clearSavedTowerUnit(tower.code, prev));
+      }
+      handleCancelEvict();
+      showToast(`Reset ${target.unitId} to FOR RENT.`);
+    } finally {
+      if (uid && target.ownerUid === uid) {
+        movingOutRef.current = false;
+      }
+    }
   }
 
   async function handleCollectRent(targetUnits: Unit[], promptBody: string) {
@@ -1836,6 +1944,8 @@ function TinyWalkUpApp() {
       ? `claim Unit ${pendingAction.unitId}`
       : pendingAction?.type === 'stamp'
       ? `leave a stamp on ${pendingAction.unitId}`
+      : pendingAction?.type === 'gift'
+      ? `drop a gift in ${pendingAction.unitId}`
       : pendingAction?.type === 'slipNote'
       ? `slip a note under ${pendingAction.unit.unitId}`
       : 'pin a rooftop note';
@@ -1939,6 +2049,21 @@ function TinyWalkUpApp() {
             onSelectHotspot={handleOpenHotspot}
             onLeaveStamp={() => {
               runOrAskName({ type: 'stamp', unitId: activeUnit.unitId });
+            }}
+            gifts={visibleUnitGifts}
+            onOpenOwnerGift={() => {
+              if (visibleUnitGifts.length > 0) setOwnerGiftModalOpen(true);
+            }}
+            onOpenPeekGift={() => {
+              if (visibleUnitGifts.length > 0) setPeekGiftModalOpen(true);
+            }}
+            onOpenDropGift={() => {
+              if (!uid) {
+                showToast('Sign in first to drop a gift.');
+                initAuth();
+                return;
+              }
+              setDropGiftModalOpen(true);
             }}
           />
         )}
@@ -2044,6 +2169,69 @@ function TinyWalkUpApp() {
               showToast('Saved!');
             }}
             onClose={handleCloseHotspot}
+          />
+        )}
+
+        {/* Desk Gifts: Visitor Picker Modal */}
+        {dropGiftModalOpen && activeUnit && !isOwnerOfActive && tower && (
+          <DropGiftModal
+            unit={activeUnit}
+            currentGiftId={myPlacedGiftId}
+            busy={giftBusy}
+            onSelectGift={(giftId) =>
+              runOrAskName({
+                type: 'gift',
+                unitId: activeUnit.unitId,
+                giftId,
+                wasSwap: myPlacedGiftId !== null,
+              })
+            }
+            onClose={() => setDropGiftModalOpen(false)}
+          />
+        )}
+
+        {/* Desk Gifts: Visitor Peek Modal (reuses OwnerGiftModal layout, zero delete controls) */}
+        {peekGiftModalOpen && activeUnit && !isOwnerOfActive && tower && visibleUnitGifts[0] && (
+          <OwnerGiftModal
+            mode="visitor"
+            gift={visibleUnitGifts[0]}
+            queueCount={visibleUnitGifts.length}
+            isOwnGift={Boolean(
+              uid && (visibleUnitGifts[0].fromUid === uid || visibleUnitGifts[0].id === uid)
+            )}
+            hasActiveGift={myPlacedGiftId !== null}
+            onOpenDropPicker={() => {
+              setPeekGiftModalOpen(false);
+              if (!uid) {
+                showToast('Sign in first to drop a gift.');
+                initAuth();
+                return;
+              }
+              setDropGiftModalOpen(true);
+            }}
+            onClose={() => setPeekGiftModalOpen(false)}
+          />
+        )}
+
+        {/* Desk Gifts: Owner Inspection / Permanent Delete Modal */}
+        {ownerGiftModalOpen && activeUnit && isOwnerOfActive && tower && visibleUnitGifts[0] && (
+          <OwnerGiftModal
+            gift={visibleUnitGifts[0]}
+            queueCount={visibleUnitGifts.length}
+            busy={giftBusy}
+            onConsume={async (gift) => {
+              setGiftBusy(true);
+              try {
+                await consumeGift(tower.code, activeUnit.unitId, gift.id);
+                setOwnerGiftModalOpen(false);
+                showToast(GIFT_BY_ID[gift.giftId].actionToast(gift.fromName));
+              } catch {
+                showToast('Could not take that gift right now.');
+              } finally {
+                setGiftBusy(false);
+              }
+            }}
+            onClose={() => setOwnerGiftModalOpen(false)}
           />
         )}
 

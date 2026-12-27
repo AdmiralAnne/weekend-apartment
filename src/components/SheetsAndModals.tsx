@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt, Stamp } from 'lucide-react';
 import { sanitizeDisplayName } from '../lib/towerService';
+import { GIFT_BY_ID, GIFT_CATALOG, type GiftId } from '../lib/gifts';
 import {
   filterActiveStamps,
   formatMessageTimestamp,
+  formatRelativeTime,
   getStampResidentLine,
   MAX_SHELF_DECOR,
   normalizePetType,
@@ -23,10 +25,12 @@ import {
   type ShelfKind,
   type StampId,
   type Unit,
+  type UnitGift,
   type UnitStamp,
 } from '../lib/types';
 import { SPRITE_MANIFEST } from '../sprites/manifest';
 import {
+  GiftSprite,
   PetSprite,
   PixelEnvelope,
   PixelStar,
@@ -2146,6 +2150,189 @@ export function WaitlistModal({
                 {submitting ? 'JOINING...' : 'JOIN WAITLIST'}
               </button>
             </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Desk Gifts: Visitor Picker Modal (3×4 grid) ---------- */
+export function DropGiftModal({
+  unit,
+  currentGiftId,
+  busy = false,
+  onSelectGift,
+  onClose,
+}: {
+  unit: Unit;
+  currentGiftId?: GiftId | null;
+  busy?: boolean;
+  onSelectGift: (giftId: GiftId) => Promise<void> | void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1C1917]/60 p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div className="w-full max-w-[400px] bg-[#F6F1E3] zine-card flex flex-col max-h-[84dvh] animate-sheet-in">
+        <div className="flex items-start justify-between gap-3 px-4 py-3 border-b-2 border-[#1C1917] bg-[#EFE7D4]">
+          <div className="min-w-0">
+            <p className="font-pixel text-[9px] text-[#6B625A] mb-0.5">
+              {unit.unitId} · {unit.ownerName.toUpperCase()}
+            </p>
+            <h2 className="font-pixel text-[13px] leading-snug">DROP GIFT</h2>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            aria-label="Close"
+            className="zine-btn-sm bg-[#F6F1E3] min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto zine-scroll p-3.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            {GIFT_CATALOG.map((item) => {
+              const active = currentGiftId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onSelectGift(item.id)}
+                  className={`border-2 border-[#1C1917] p-1.5 flex flex-col items-center justify-center gap-1 min-h-[68px] cursor-pointer active:translate-y-[1px] transition-transform motion-reduce:transition-none focus-ring ${
+                    active ? 'bg-[#FFE194] shadow-[2px_2px_0_#1C1917]' : 'bg-[#EFE7D4] hover:bg-[#FAF0CA]'
+                  }`}
+                >
+                  <GiftSprite giftId={item.id} size={32} />
+                  <span className="text-[10px] font-bold leading-tight text-center truncate w-full text-[#1C1917]">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] text-[#6B625A] text-center mt-3">
+            One gift per visitor — swap anytime.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Desk Gifts: Owner Consume / Visitor Peek Modal ---------- */
+export function OwnerGiftModal({
+  gift,
+  queueCount,
+  busy = false,
+  mode = 'owner',
+  isOwnGift = false,
+  hasActiveGift = false,
+  onConsume,
+  onOpenDropPicker,
+  onClose,
+}: {
+  gift: UnitGift;
+  queueCount: number;
+  busy?: boolean;
+  mode?: 'owner' | 'visitor';
+  isOwnGift?: boolean;
+  hasActiveGift?: boolean;
+  onConsume?: (gift: UnitGift) => Promise<void> | void;
+  onOpenDropPicker?: () => void;
+  onClose: () => void;
+}) {
+  const meta = GIFT_BY_ID[gift.giftId];
+  const createdTs =
+    gift.createdAt && typeof gift.createdAt === 'object' && 'toMillis' in gift.createdAt
+      ? gift.createdAt
+      : null;
+  const isVisitor = mode === 'visitor';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1C1917]/60 p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div className="w-full max-w-[360px] bg-[#F6F1E3] zine-card animate-sheet-in overflow-hidden">
+        <div className="flex items-start justify-between gap-3 px-4 py-3 border-b-2 border-[#1C1917] bg-[#EFE7D4]">
+          <div className="min-w-0">
+            <p className="font-pixel text-[9px] text-[#6B625A] mb-0.5">
+              {queueCount > 1
+                ? `DESK GIFT · 1 OF ${queueCount}`
+                : isVisitor
+                ? 'ON THEIR DESK'
+                : 'ON YOUR DESK'}
+            </p>
+            <h2 className="font-pixel text-[13px] leading-snug truncate">{meta.label}</h2>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            aria-label="Close"
+            className="zine-btn-sm bg-[#F6F1E3] min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 flex flex-col items-center text-center gap-3">
+          <div className="w-24 h-24 bg-[#DCE5CE] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917] flex items-center justify-center">
+            <GiftSprite giftId={gift.giftId} size={64} />
+          </div>
+
+          <p className="text-[13px] text-[#3E3934] leading-snug max-w-[260px]">
+            {meta.flavorLine}
+          </p>
+
+          <p className="text-[11px] font-bold text-[#5C554F]">
+            From {gift.fromName}
+            {gift.fromUnitId ? ` (${gift.fromUnitId})` : ''}
+            {createdTs ? ` · ${formatRelativeTime(createdTs)}` : ''}
+          </p>
+
+          {isVisitor && isOwnGift && (
+            <p className="text-[10.5px] font-bold text-[#5A7D5B] -mt-1">
+              You left this one
+            </p>
+          )}
+
+          {isVisitor ? (
+            <div className="w-full flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onOpenDropPicker}
+                className="zine-btn w-full min-h-[46px] bg-[#FFE194] text-[#1C1917] font-pixel text-[11px] tracking-wide"
+              >
+                {hasActiveGift ? 'SWAP GIFT' : 'DROP A GIFT'}
+              </button>
+            </div>
+          ) : (
+            <div className="w-full flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onConsume?.(gift)}
+                className="zine-btn w-full min-h-[46px] bg-[#D9534F] text-[#FFFDF7] font-pixel text-[11px] tracking-wide"
+              >
+                {busy ? 'TAKING...' : meta.actionLabel}
+              </button>
+              <p className="text-[10.5px] text-[#6B625A]">
+                Gone for good once you take it.
+              </p>
+            </div>
           )}
         </div>
       </div>

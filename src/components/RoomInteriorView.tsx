@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Mail, Palette, Stamp, X } from 'lucide-react';
 import { useAudio } from '../audio/audioStore';
-import { getContrastText, mixHex } from '../lib/palettes';
+import { getWallTileTextMeta, mixHex, resolveWallId } from '../lib/palettes';
+import { GIFT_BY_ID } from '../lib/gifts';
 import {
   getWallTileOption,
   normalizeShelfDecor,
@@ -12,11 +13,14 @@ import {
   type StampId,
   type StormStrike,
   type Unit,
+  type UnitGift,
 } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
 import {
+  DropGiftPlusIcon,
   getRoomWeatherTint,
+  GiftSprite,
   PetSprite,
   PixelEnvelope,
   resolveShelfBooks,
@@ -50,6 +54,10 @@ interface RoomInteriorViewProps {
   onOpenEdit: (tab?: 'style' | 'room') => void;
   onSelectHotspot: (hotspot: HotspotId, options?: { shelfTab?: 'books' | 'decor' }) => void;
   onLeaveStamp: () => void;
+  gifts?: UnitGift[];
+  onOpenOwnerGift?: () => void;
+  onOpenPeekGift?: () => void;
+  onOpenDropGift?: () => void;
 }
 
 interface PetParticle {
@@ -97,15 +105,6 @@ const PC_MONITOR_SCREEN_BOUNDS = {
   width: '118px',
   height: '70px',
 } as const;
-
-const PC_SCREEN_GLOW_OPACITY: Record<AtmosphereMode, string> = {
-  DAY: 'opacity-0',
-  DUSK: 'opacity-[0.12]',
-  RAIN: 'opacity-[0.14]',
-  SNOW: 'opacity-[0.14]',
-  NIGHT: 'opacity-[0.28]',
-  STORM: 'opacity-[0.28]',
-};
 
 const PC_EQ_BARS = [
   { dur: '0.55s', delay: '0s', staticScale: '0.38' },
@@ -159,21 +158,22 @@ export function RoomInteriorView({
   onOpenEdit,
   onSelectHotspot,
   onLeaveStamp,
+  gifts = [],
+  onOpenOwnerGift,
+  onOpenPeekGift,
+  onOpenDropGift,
 }: RoomInteriorViewProps) {
   const palette = previewPalette || unit.palette;
-  const activeWallTileId = previewWallTile !== undefined ? previewWallTile : unit.wallTile;
+  const activeWallTileId = resolveWallId(previewWallTile !== undefined ? previewWallTile : unit);
   const activeWallTile = getWallTileOption(activeWallTileId);
-  const activeWallManifest = activeWallTile ? SPRITE_MANIFEST[activeWallTile.id] : null;
-  const wallBgColor = activeWallTile ? activeWallTile.fallbackColor : palette.wall;
-  const wallBgImage = activeWallTile
-    ? activeWallManifest?.enabled
-      ? `url(${getSpriteUrl(activeWallManifest.path)}?v=1)`
-      : activeWallTile.fallbackCssPattern
-    : undefined;
-  const wallBgSize = activeWallManifest
-    ? `${activeWallManifest.width * 2}px ${activeWallManifest.height * 2}px`
-    : undefined;
-  const wallText = getContrastText(wallBgColor);
+  const activeWallManifest = SPRITE_MANIFEST[activeWallTileId];
+  const activeWallMeta = getWallTileTextMeta(activeWallTileId);
+  const wallBgColor = activeWallMeta.avgColor;
+  const wallBgImage = activeWallManifest.enabled
+    ? `url(${getSpriteUrl(activeWallManifest.path)}?v=1)`
+    : activeWallTile?.fallbackCssPattern;
+  const wallBgSize = `${activeWallManifest.width * 2}px ${activeWallManifest.height * 2}px`;
+  const wallText = activeWallMeta.textInk;
   const floorDark = mixHex(palette.floor, '#1C1917', 0.22);
   const accentDark = mixHex(palette.accent, '#1C1917', 0.22);
   const weatherTint = getRoomWeatherTint(atmosphere);
@@ -190,6 +190,7 @@ export function RoomInteriorView({
   const [windowFrameFailed, setWindowFrameFailed] = useState(false);
   const [pcMonitorFailed, setPcMonitorFailed] = useState(false);
   const [pcDeskFailed, setPcDeskFailed] = useState(false);
+  const [dropGiftButtonFailed, setDropGiftButtonFailed] = useState(false);
   const particleSeqRef = useRef(0);
   const cleanupTimersRef = useRef<number[]>([]);
   const windowFrameEntry = SPRITE_MANIFEST.window_frame;
@@ -198,6 +199,10 @@ export function RoomInteriorView({
   const useCustomPcMonitor = pcMonitorEntry.enabled && !pcMonitorFailed;
   const pcDeskEntry = SPRITE_MANIFEST.pc_desk;
   const useCustomPcDesk = pcDeskEntry.enabled && !pcDeskFailed;
+  const dropGiftButtonEntry = SPRITE_MANIFEST.drop_gift_button;
+  const useCustomDropGiftButton = dropGiftButtonEntry.enabled && !dropGiftButtonFailed;
+  const dropGiftButtonWidth = dropGiftButtonEntry.width * 2;
+  const dropGiftButtonHeight = dropGiftButtonEntry.height * 2;
 
   // Single minute-aligned setTimeout for idle PC clock (zero setInterval)
   useEffect(() => {
@@ -795,6 +800,11 @@ export function RoomInteriorView({
 
             {/* Foreground PC & Desk Slab overlapping bottom edge of window frame */}
             <div className="relative z-20 -mt-12 flex flex-col items-center pointer-events-none">
+              <div
+                className={`relative w-full ${
+                  useCustomPcMonitor ? 'max-w-[332px]' : 'max-w-[286px]'
+                }`}
+              >
               <button
                 type="button"
                 onClick={() => {
@@ -802,7 +812,7 @@ export function RoomInteriorView({
                   onSelectHotspot('desk');
                 }}
                 className={`pointer-events-auto group relative flex flex-col focus-ring cursor-pointer w-full bg-transparent border-0 p-0 ${
-                  useCustomPcMonitor ? 'max-w-[332px] items-start' : 'max-w-[286px] items-center'
+                  useCustomPcMonitor ? 'items-start' : 'items-center'
                 }`}
                 aria-label={`Open Desk and PC games (${unit.games.length}/4)`}
               >
@@ -913,20 +923,6 @@ export function RoomInteriorView({
                         className="pointer-events-none absolute inset-0 z-10 w-full h-full pixel-art select-none"
                         style={{ imageRendering: 'pixelated' }}
                       />
-
-                      {/* Soft zero-blur radial screen glow spilling onto keyboard deck & pc_desk top lip (clear of right-side snack cloth) */}
-                      <div
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute z-20 transition-opacity duration-500 motion-reduce:transition-none ${PC_SCREEN_GLOW_OPACITY[atmosphere]}`}
-                        style={{
-                          left: '2px',
-                          top: '62px',
-                          width: '188px',
-                          height: '72px',
-                          backgroundImage:
-                            'radial-gradient(ellipse 50% 48% at 50% 34%, rgba(255, 224, 166, 0.55) 0%, rgba(255, 214, 148, 0.20) 45%, rgba(255, 214, 148, 0) 78%)',
-                        }}
-                      />
                     </div>
 
                     {/* Custom wood desk strip (166×16 native → 332×32 at 2×) or brown CSS fallback */}
@@ -1027,6 +1023,166 @@ export function RoomInteriorView({
                   </>
                 )}
               </button>
+
+              {/* Desk Gifts / Treats green snack cloth slot (sibling of PC button — zero nested buttons).
+                  Exact measured bounds on pc_desk.png (166×16 native = 332×32 at 2×):
+                  x = 109..159 (51px native = 218..320px at 2×), top rim flush at y = 0. */}
+              {useCustomPcMonitor && useCustomPcDesk && (() => {
+                const frontGift = gifts[0] ?? null;
+                const frontMeta = frontGift ? GIFT_BY_ID[frontGift.giftId] : null;
+                const extraCount = Math.max(0, gifts.length - 1);
+
+                // Product rule 1: Owner with empty cloth renders NOTHING.
+                if (isOwner && !frontGift) return null;
+
+                const giftSparkles = frontGift ? (
+                  <span className="pointer-events-none absolute inset-0" aria-hidden="true">
+                    {/* Sparkle A: 3×3 warm dot, upper-left flank, rises 15px */}
+                    <span
+                      className="gift-sparkle-a absolute w-[3px] h-[3px] bg-[#FFF4C7]"
+                      style={{ top: '12px', left: '1px' }}
+                    />
+                    {/* Sparkle B: 5×5 crisp pixel 4-point +, upper-right flank, rises 18px */}
+                    <svg
+                      width="5"
+                      height="5"
+                      viewBox="0 0 5 5"
+                      shapeRendering="crispEdges"
+                      className="gift-sparkle-b absolute pixel-art"
+                      style={{ top: '12px', right: '2px' }}
+                    >
+                      <rect x="2" y="0" width="1" height="5" fill="#FFE082" />
+                      <rect x="0" y="2" width="5" height="1" fill="#FFE082" />
+                    </svg>
+                    {/* Sparkle C: 3×3 cream dot, upper-center flank, rises 13px */}
+                    <span
+                      className="gift-sparkle-c absolute w-[3px] h-[3px] bg-[#F8F4EC]"
+                      style={{ top: '10px', left: '50%', marginLeft: '-1px' }}
+                    />
+                  </span>
+                ) : null;
+
+                return (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 z-20 aspect-[166/16]"
+                  >
+                    <div
+                      className="pointer-events-none absolute bottom-full flex items-end justify-center"
+                      style={{
+                        left: '65.6627%',
+                        width: '30.7229%',
+                      }}
+                    >
+                      {isOwner && frontGift && frontMeta ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dismissRoomHint();
+                            onOpenOwnerGift?.();
+                          }}
+                          aria-label={`Open gift from ${frontGift.fromName}: ${frontMeta.label}${
+                            gifts.length > 1 ? ` (${gifts.length} waiting)` : ''
+                          }`}
+                          className="pointer-events-auto relative min-w-[44px] min-h-[44px] flex items-end justify-center bg-transparent border-0 p-0 cursor-pointer focus-ring active:translate-y-[1px] transition-transform motion-reduce:transition-none"
+                        >
+                          {giftSparkles}
+                          <GiftSprite giftId={frontGift.giftId} size={32} />
+                          {extraCount > 0 && (
+                            <span
+                              className="pointer-events-none absolute bottom-[2px] -right-3 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] font-pixel text-[7px] leading-none px-1 py-[2px]"
+                              aria-hidden="true"
+                            >
+                              +{extraCount}
+                            </span>
+                          )}
+                        </button>
+                      ) : !isOwner && frontGift && frontMeta ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dismissRoomHint();
+                            onOpenPeekGift?.();
+                          }}
+                          aria-label={`View ${frontMeta.label} left by ${frontGift.fromName}${
+                            gifts.length > 1 ? ` (${gifts.length} waiting)` : ''
+                          }`}
+                          className="pointer-events-auto relative min-w-[44px] min-h-[44px] flex items-end justify-center bg-transparent border-0 p-0 cursor-pointer focus-ring hover:brightness-105 active:translate-y-[1px] transition-transform motion-reduce:transition-none"
+                        >
+                          {giftSparkles}
+                          <GiftSprite giftId={frontGift.giftId} size={32} />
+                          {extraCount > 0 && (
+                            <span
+                              className="pointer-events-none absolute bottom-[2px] -right-3 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] font-pixel text-[7px] leading-none px-1 py-[2px]"
+                              aria-hidden="true"
+                            >
+                              +{extraCount}
+                            </span>
+                          )}
+                        </button>
+                      ) : useCustomDropGiftButton ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dismissRoomHint();
+                            onOpenDropGift?.();
+                          }}
+                          aria-label="Drop a gift"
+                          className="pointer-events-auto relative min-h-[36px] mb-[2px] flex items-center justify-center bg-transparent border-0 shadow-none p-0 cursor-pointer focus-ring hover:brightness-105 active:translate-y-[1px] transition-transform motion-reduce:transition-none"
+                          style={{
+                            width: `${dropGiftButtonWidth}px`,
+                            height: `${dropGiftButtonHeight}px`,
+                          }}
+                        >
+                          <img
+                            src={`${getSpriteUrl(dropGiftButtonEntry.path)}?v=1`}
+                            width={dropGiftButtonWidth}
+                            height={dropGiftButtonHeight}
+                            alt=""
+                            aria-hidden="true"
+                            draggable={false}
+                            onError={() => setDropGiftButtonFailed(true)}
+                            className="pixel-art pointer-events-none select-none block"
+                            style={{ imageRendering: 'pixelated' }}
+                          />
+                          {/* Flat face zone measured on drop_gift_button.png (48×18 native):
+                              x=3..44, y=3..14 (42×12 native = 84×24px at 2×), #454A4F slate (lum 0.067). */}
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute flex items-center justify-center font-pixel text-[9px] leading-none tracking-[0.03em] whitespace-nowrap uppercase select-none"
+                            style={{
+                              left: '6px',
+                              top: '6px',
+                              width: '84px',
+                              height: '24px',
+                              color: '#F8F4EC',
+                            }}
+                          >
+                            DROP GIFT
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dismissRoomHint();
+                            onOpenDropGift?.();
+                          }}
+                          aria-label="Drop gift"
+                          className="pointer-events-auto min-h-[36px] px-1.5 mb-[2px] flex items-center justify-center gap-1 bg-[#F6F1E3]/95 hover:bg-[#FFE194] text-[#1C1917] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917] cursor-pointer focus-ring active:translate-y-[1px] transition-transform motion-reduce:transition-none whitespace-nowrap"
+                        >
+                          <DropGiftPlusIcon size={12} />
+                          <span className="font-pixel text-[7px] leading-none">DROP GIFT</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+              </div>
             </div>
           </div>
         </div>

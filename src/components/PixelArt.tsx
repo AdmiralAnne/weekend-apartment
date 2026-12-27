@@ -11,6 +11,7 @@ import {
   type StampMotif,
   type StormStrike,
 } from '../lib/types';
+import { GIFT_BY_ID, type GiftId } from '../lib/gifts';
 import { getSpriteUrl, PET_TO_SPRITE_ID, SPRITE_MANIFEST, type SpriteId } from '../sprites/manifest';
 import { SpriteSlot } from './SpriteSlot';
 import { WeatherParticlesCanvas, type WeatherParticleMode } from './WeatherParticlesCanvas';
@@ -853,23 +854,6 @@ export function SkyBackdrop({
             ))}
           </div>
         ))}
-
-      {/* Sliding glass raindrops inside window */}
-      {insideWindow && (mode === 'RAIN' || mode === 'STORM') && (
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {[14, 29, 48, 63, 79, 88].map((leftPct, i) => (
-            <span
-              key={i}
-              className="absolute top-2 w-[2px] h-2 bg-[#EBF5FF]/80 animate-rain-glass"
-              style={{
-                left: `${leftPct}%`,
-                ['--glass-dur' as string]: `${2.0 + (i % 3) * 0.55}s`,
-                ['--glass-delay' as string]: `${i * 0.45}s`,
-              }}
-            />
-          ))}
-        </div>
-      )}
 
       {/* Swaying pixel snowflakes (sprite canvas with CSS fallback) */}
       {mode === 'SNOW' &&
@@ -1939,5 +1923,329 @@ export function StampSprite({
         fallback={fallback}
       />
     </span>
+  );
+}
+
+/* ---------- Desk Gifts & Treats (16×16 native pixel art) ---------- */
+
+/**
+ * Generic crisp 16×16 pixel "+" icon for the visitor DROP GIFT trigger.
+ * Automatically swaps to public/sprites/ui/drop_gift_plus.png (?v=1) once
+ * drop_gift_plus.enabled is flipped to true in src/sprites/manifest.ts.
+ */
+export function DropGiftPlusIcon({
+  size = 16,
+  className = '',
+}: {
+  size?: number;
+  className?: string;
+}) {
+  const entry = SPRITE_MANIFEST.drop_gift_plus;
+  const [failed, setFailed] = useState(false);
+
+  if (entry.enabled && !failed) {
+    return (
+      <img
+        src={`${getSpriteUrl(entry.path)}?v=1`}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        width={size}
+        height={size}
+        onError={() => setFailed(true)}
+        className={`block shrink-0 pixel-art select-none ${className}`}
+        style={{ width: `${size}px`, height: `${size}px`, imageRendering: 'pixelated' }}
+      />
+    );
+  }
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className={`block shrink-0 pixel-art select-none ${className}`}
+      aria-hidden="true"
+    >
+      {/* Crisp dark-outlined bold pixel plus */}
+      <rect x="6" y="2" width="4" height="12" fill="#1C1917" />
+      <rect x="2" y="6" width="12" height="4" fill="#1C1917" />
+      <rect x="7" y="3" width="2" height="10" fill="#FFE194" />
+      <rect x="3" y="7" width="10" height="2" fill="#FFE194" />
+      <rect x="7" y="7" width="2" height="2" fill="#FFFDF7" />
+    </svg>
+  );
+}
+
+function renderGiftFallbackRects(giftId: GiftId) {
+  switch (giftId) {
+    case 'gift_juice':
+      return (
+        <>
+          {/* Bendy straw */}
+          <rect x="10" y="1" width="5" height="1" fill="#1C1917" />
+          <rect x="9" y="2" width="1" height="4" fill="#1C1917" />
+          {/* Glass outline */}
+          <rect x="3" y="5" width="9" height="10" fill="#1C1917" />
+          <rect x="4" y="6" width="7" height="8" fill="#F29E38" />
+          <rect x="4" y="6" width="7" height="2" fill="#FFD166" />
+          {/* Citrus wedge */}
+          <rect x="1" y="3" width="4" height="3" fill="#1C1917" />
+          <rect x="2" y="4" width="2" height="1" fill="#FFE194" />
+          <rect x="4" y="15" width="7" height="1" fill="#1C1917" />
+        </>
+      );
+    case 'gift_coffee':
+      return (
+        <>
+          {/* Straw */}
+          <rect x="8" y="1" width="2" height="4" fill="#1C1917" />
+          <rect x="9" y="1" width="1" height="4" fill="#D9534F" />
+          {/* Lid */}
+          <rect x="3" y="4" width="10" height="2" fill="#1C1917" />
+          <rect x="4" y="5" width="8" height="1" fill="#FFFDF7" />
+          {/* Cup body */}
+          <rect x="4" y="6" width="8" height="9" fill="#1C1917" />
+          <rect x="5" y="6" width="6" height="3" fill="#E6CEB5" />
+          <rect x="5" y="9" width="6" height="5" fill="#7D4F34" />
+          {/* Ice cubes */}
+          <rect x="6" y="7" width="2" height="2" fill="#FFFDF7" />
+          <rect x="9" y="8" width="2" height="2" fill="#DCECF5" />
+          <rect x="5" y="14" width="6" height="1" fill="#593522" />
+          {/* Bottom flush y=15 */}
+          <rect x="4" y="15" width="8" height="1" fill="#1C1917" />
+        </>
+      );
+    case 'gift_soju':
+      return (
+        <>
+          {/* Cap */}
+          <rect x="6" y="0" width="4" height="2" fill="#1C1917" />
+          <rect x="7" y="1" width="2" height="1" fill="#DCECF5" />
+          {/* Neck */}
+          <rect x="6" y="2" width="4" height="6" fill="#1C1917" />
+          <rect x="7" y="2" width="2" height="6" fill="#5A9E6F" />
+          {/* Body + label */}
+          <rect x="4" y="8" width="8" height="7" fill="#1C1917" />
+          <rect x="5" y="8" width="6" height="6" fill="#4C8F61" />
+          <rect x="5" y="10" width="6" height="3" fill="#F6F1E3" />
+          <rect x="6" y="11" width="4" height="1" fill="#5A7D5B" />
+          <rect x="5" y="15" width="6" height="1" fill="#1C1917" />
+        </>
+      );
+    case 'gift_fries':
+      return (
+        <>
+          {/* Fries */}
+          <rect x="3" y="1" width="2" height="6" fill="#FFD166" />
+          <rect x="6" y="0" width="2" height="7" fill="#F4CE7C" />
+          <rect x="9" y="1" width="2" height="6" fill="#FFD166" />
+          <rect x="11" y="2" width="2" height="5" fill="#E8A849" />
+          {/* Red carton */}
+          <rect x="2" y="6" width="12" height="9" fill="#1C1917" />
+          <rect x="3" y="7" width="10" height="7" fill="#D9534F" />
+          <rect x="3" y="7" width="10" height="2" fill="#E66C67" />
+          <rect x="3" y="15" width="10" height="1" fill="#1C1917" />
+        </>
+      );
+    case 'gift_pizza':
+      return (
+        <>
+          {/* Crust top */}
+          <rect x="2" y="3" width="12" height="3" fill="#1C1917" />
+          <rect x="3" y="4" width="10" height="2" fill="#C98A4B" />
+          {/* Triangle slice body */}
+          <rect x="3" y="6" width="10" height="3" fill="#1C1917" />
+          <rect x="4" y="9" width="8" height="3" fill="#1C1917" />
+          <rect x="6" y="12" width="4" height="3" fill="#1C1917" />
+          <rect x="7" y="14" width="2" height="1" fill="#FFE194" />
+          <rect x="4" y="6" width="8" height="3" fill="#F4CE7C" />
+          <rect x="5" y="9" width="6" height="3" fill="#F4CE7C" />
+          <rect x="7" y="12" width="2" height="2" fill="#F4CE7C" />
+          {/* Pepperoni dots */}
+          <rect x="5" y="6" width="2" height="2" fill="#C93B4B" />
+          <rect x="9" y="7" width="2" height="2" fill="#C93B4B" />
+          <rect x="7" y="10" width="2" height="2" fill="#C93B4B" />
+          {/* Bottom plate edge y=15 */}
+          <rect x="3" y="15" width="10" height="1" fill="#1C1917" />
+        </>
+      );
+    case 'gift_sushi':
+      return (
+        <>
+          {/* Nori roll */}
+          <rect x="2" y="4" width="12" height="10" fill="#1C1917" />
+          <rect x="3" y="5" width="10" height="8" fill="#2F3B36" />
+          {/* Rice top ring */}
+          <rect x="3" y="4" width="10" height="4" fill="#FFFDF7" />
+          {/* Salmon + avocado center */}
+          <rect x="5" y="5" width="3" height="2" fill="#F27E66" />
+          <rect x="8" y="5" width="3" height="2" fill="#7FB069" />
+          <rect x="2" y="14" width="12" height="2" fill="#1C1917" />
+        </>
+      );
+    case 'gift_duck':
+      return (
+        <>
+          {/* Head */}
+          <rect x="6" y="2" width="6" height="5" fill="#1C1917" />
+          <rect x="7" y="3" width="4" height="4" fill="#FFD166" />
+          {/* Eye */}
+          <rect x="10" y="4" width="1" height="1" fill="#1C1917" />
+          {/* Beak */}
+          <rect x="12" y="5" width="3" height="2" fill="#1C1917" />
+          <rect x="12" y="5" width="2" height="1" fill="#E87A35" />
+          {/* Body */}
+          <rect x="2" y="7" width="11" height="7" fill="#1C1917" />
+          <rect x="3" y="8" width="9" height="6" fill="#FFD166" />
+          <rect x="2" y="6" width="3" height="2" fill="#1C1917" />
+          <rect x="3" y="7" width="2" height="2" fill="#FFD166" />
+          {/* Wing */}
+          <rect x="5" y="10" width="4" height="2" fill="#E0A526" />
+          {/* Base flush y=15 */}
+          <rect x="3" y="14" width="9" height="2" fill="#1C1917" />
+        </>
+      );
+    case 'gift_sock':
+      return (
+        <>
+          {/* Cuff */}
+          <rect x="5" y="2" width="6" height="3" fill="#1C1917" />
+          <rect x="6" y="3" width="4" height="2" fill="#FFFDF7" />
+          {/* Stripe ankle */}
+          <rect x="5" y="5" width="6" height="6" fill="#1C1917" />
+          <rect x="6" y="5" width="4" height="2" fill="#D9534F" />
+          <rect x="6" y="7" width="4" height="2" fill="#FFFDF7" />
+          <rect x="6" y="9" width="4" height="2" fill="#4A709C" />
+          {/* Foot turning right, bottom flush y=15 */}
+          <rect x="5" y="11" width="9" height="4" fill="#1C1917" />
+          <rect x="6" y="11" width="7" height="3" fill="#4A709C" />
+          <rect x="11" y="11" width="2" height="3" fill="#D9534F" />
+          <rect x="6" y="15" width="8" height="1" fill="#1C1917" />
+        </>
+      );
+    case 'gift_cone':
+      return (
+        <>
+          {/* Tip */}
+          <rect x="6" y="2" width="4" height="3" fill="#1C1917" />
+          <rect x="7" y="3" width="2" height="2" fill="#E87A35" />
+          {/* Middle bands */}
+          <rect x="5" y="5" width="6" height="3" fill="#1C1917" />
+          <rect x="6" y="5" width="4" height="2" fill="#FFFDF7" />
+          <rect x="4" y="8" width="8" height="4" fill="#1C1917" />
+          <rect x="5" y="8" width="6" height="2" fill="#E87A35" />
+          <rect x="5" y="10" width="6" height="2" fill="#FFFDF7" />
+          {/* Wide base flush y=15 */}
+          <rect x="2" y="12" width="12" height="4" fill="#1C1917" />
+          <rect x="3" y="13" width="10" height="2" fill="#C96024" />
+        </>
+      );
+    case 'gift_rock':
+      return (
+        <>
+          {/* Pebbled boulder outline */}
+          <rect x="4" y="5" width="8" height="2" fill="#1C1917" />
+          <rect x="2" y="7" width="12" height="7" fill="#1C1917" />
+          <rect x="3" y="14" width="10" height="2" fill="#1C1917" />
+          {/* Stone fill */}
+          <rect x="4" y="6" width="8" height="2" fill="#9E9B96" />
+          <rect x="3" y="8" width="10" height="6" fill="#827E79" />
+          <rect x="4" y="6" width="5" height="2" fill="#BDB9B2" />
+          {/* Googly eyes */}
+          <rect x="5" y="9" width="2" height="2" fill="#FFFDF7" />
+          <rect x="9" y="9" width="2" height="2" fill="#FFFDF7" />
+          <rect x="6" y="10" width="1" height="1" fill="#1C1917" />
+          <rect x="9" y="10" width="1" height="1" fill="#1C1917" />
+          {/* Tiny content smile */}
+          <rect x="7" y="12" width="2" height="1" fill="#1C1917" />
+        </>
+      );
+    case 'gift_box':
+      return (
+        <>
+          {/* Bow */}
+          <rect x="5" y="2" width="6" height="3" fill="#1C1917" />
+          <rect x="6" y="3" width="1" height="1" fill="#D9534F" />
+          <rect x="9" y="3" width="1" height="1" fill="#D9534F" />
+          {/* Cardboard box */}
+          <rect x="2" y="5" width="12" height="11" fill="#1C1917" />
+          <rect x="3" y="6" width="10" height="2" fill="#D8B384" />
+          <rect x="3" y="8" width="10" height="7" fill="#B58A59" />
+          {/* Vertical ribbon + question mark */}
+          <rect x="7" y="5" width="2" height="10" fill="#D9534F" />
+          <rect x="3" y="10" width="10" height="2" fill="#D9534F" />
+          <rect x="7" y="10" width="2" height="2" fill="#FFE194" />
+        </>
+      );
+    case 'gift_plane':
+      return (
+        <>
+          {/* Classic crisp folded paper airplane */}
+          <rect x="11" y="4" width="3" height="2" fill="#1C1917" />
+          <rect x="6" y="5" width="6" height="3" fill="#1C1917" />
+          <rect x="2" y="7" width="11" height="4" fill="#1C1917" />
+          <rect x="4" y="11" width="6" height="4" fill="#1C1917" />
+          <rect x="5" y="14" width="5" height="2" fill="#1C1917" />
+          {/* Wings fill */}
+          <rect x="3" y="8" width="9" height="2" fill="#FFFDF7" />
+          <rect x="7" y="6" width="5" height="2" fill="#FFFDF7" />
+          <rect x="12" y="5" width="1" height="1" fill="#FFFDF7" />
+          {/* Fold shadow */}
+          <rect x="5" y="10" width="6" height="2" fill="#C9D3DC" />
+          <rect x="6" y="12" width="3" height="2" fill="#9AA8B5" />
+          {/* Little resting shadow row y=15 */}
+          <rect x="3" y="15" width="10" height="1" fill="#1C1917" />
+        </>
+      );
+  }
+}
+
+/**
+ * Renders a desk gift / treat sprite at exact integer pixel size (default 32×32 = 2×).
+ * Automatically loads public/sprites/gifts/{giftId}.png (?v=1) once that slot is
+ * enabled in src/sprites/manifest.ts; otherwise renders a distinct 16×16 pixel SVG.
+ */
+export function GiftSprite({
+  giftId,
+  size = 32,
+  className = '',
+}: {
+  giftId: GiftId;
+  size?: number;
+  className?: string;
+}) {
+  const entry = SPRITE_MANIFEST[giftId];
+  const meta = GIFT_BY_ID[giftId];
+  const [failed, setFailed] = useState(false);
+
+  if (entry && entry.enabled && !failed) {
+    return (
+      <img
+        src={`${getSpriteUrl(entry.path)}?v=1`}
+        alt={meta?.label || giftId}
+        draggable={false}
+        width={size}
+        height={size}
+        onError={() => setFailed(true)}
+        className={`block shrink-0 pixel-art select-none ${className}`}
+        style={{ width: `${size}px`, height: `${size}px`, imageRendering: 'pixelated' }}
+      />
+    );
+  }
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className={`block shrink-0 pixel-art select-none ${className}`}
+      role="img"
+      aria-label={meta?.label || giftId}
+    >
+      {renderGiftFallbackRects(giftId)}
+    </svg>
   );
 }

@@ -200,6 +200,23 @@ service cloud.firestore {
         && data.visitedAt is timestamp;
     }
 
+    function isValidGiftId(giftId) {
+      return giftId is string && giftId in [
+        'gift_juice', 'gift_coffee', 'gift_soju', 'gift_fries', 'gift_pizza', 'gift_sushi',
+        'gift_duck', 'gift_sock', 'gift_cone', 'gift_rock', 'gift_box', 'gift_plane'
+      ];
+    }
+
+    function isValidGift(data, visitorUid) {
+      return data.keys().hasAll(['giftId', 'fromUid', 'fromName', 'createdAt'])
+        && data.keys().hasOnly(['giftId', 'fromUid', 'fromName', 'fromUnitId', 'createdAt'])
+        && isValidGiftId(data.giftId)
+        && data.fromUid is string && data.fromUid == visitorUid
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 40
+        && (!('fromUnitId' in data) || data.fromUnitId == null || isValidUnitId(data.fromUnitId))
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
     function isValidAppFeedback(data) {
       return data.keys().hasAll([
           'uid', 'name', 'platform', 'note',
@@ -493,6 +510,50 @@ service cloud.firestore {
             && isValidUnitId(unitId)
             && isValidId(visitorUid)
             && isUnitOwner(towerId, unitId);
+        }
+
+        // /towers/{towerId}/units/{unitId}/gifts/{visitorUid}
+        // One active desk gift/treat per visitor per unit (swaps overwrite visitor's own doc).
+        // Readable by signed-in tower visitors so everyone sees what's on the cloth;
+        // permanent delete is restricted strictly to the unit owner or tower host.
+        match /gifts/{visitorUid} {
+          allow get: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && exists(towerPath(towerId));
+
+          allow list: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && exists(towerPath(towerId));
+
+          allow create: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && request.auth.uid == visitorUid
+            && exists(unitPath(towerId, unitId))
+            && get(unitPath(towerId, unitId)).data.occupied == true
+            && get(unitPath(towerId, unitId)).data.ownerUid != request.auth.uid
+            && isValidGift(incoming(), visitorUid);
+
+          allow update: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && request.auth.uid == visitorUid
+            && exists(unitPath(towerId, unitId))
+            && get(unitPath(towerId, unitId)).data.occupied == true
+            && get(unitPath(towerId, unitId)).data.ownerUid != request.auth.uid
+            && isValidGift(incoming(), visitorUid)
+            && incoming().fromUid == existing().fromUid;
+
+          allow delete: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(visitorUid)
+            && (isUnitOwner(towerId, unitId) || isTowerHost(towerId));
         }
       }
 

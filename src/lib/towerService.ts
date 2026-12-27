@@ -13,11 +13,13 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { isValidGiftId, type GiftId } from './gifts';
 import { DEFAULT_VACANT_PALETTE, THEME_PRESETS } from './palettes';
 import {
   ALL_UNITS,
@@ -39,6 +41,7 @@ import {
   type StampId,
   type Tower,
   type Unit,
+  type UnitGift,
   type UnitId,
   type UnitStamp,
   type VibeTrackId,
@@ -556,6 +559,87 @@ export async function deleteUnitStamp(
   }
 }
 
+export function subscribeUnitGifts(
+  towerId: string,
+  unitId: UnitId,
+  onUpdate: (gifts: UnitGift[]) => void,
+  onError?: (error: unknown) => void
+): () => void {
+  const giftsPath = `towers/${towerId}/units/${unitId}/gifts`;
+  const q = query(
+    collection(db, 'towers', towerId, 'units', unitId, 'gifts'),
+    orderBy('createdAt', 'asc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: UnitGift[] = [];
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        if (!isValidGiftId(data.giftId)) return;
+        items.push({
+          id: d.id,
+          giftId: data.giftId,
+          fromUid: String(data.fromUid || d.id),
+          fromName: String(data.fromName || 'Neighbor'),
+          fromUnitId: typeof data.fromUnitId === 'string' && data.fromUnitId ? data.fromUnitId : null,
+          createdAt: data.createdAt ?? null,
+        });
+      });
+      onUpdate(items);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, giftsPath);
+      }
+    }
+  );
+}
+
+export async function dropGift(
+  towerId: string,
+  unitId: UnitId,
+  giftId: GiftId,
+  sender: { uid: string; name: string; unitId?: string | null }
+): Promise<void> {
+  if (!isValidGiftId(giftId)) {
+    throw new Error('Invalid gift selection.');
+  }
+  const cleanName = (sender.name.trim().replace(/\s+/g, ' ') || 'Neighbor').slice(0, 40);
+  const giftPath = `towers/${towerId}/units/${unitId}/gifts/${sender.uid}`;
+  const validUnitIds: string[] = ALL_UNITS.map((u) => u.unitId);
+  const fromUnitId =
+    sender.unitId && validUnitIds.includes(sender.unitId) ? sender.unitId : null;
+
+  try {
+    await setDoc(doc(db, 'towers', towerId, 'units', unitId, 'gifts', sender.uid), {
+      giftId,
+      fromUid: sender.uid,
+      fromName: cleanName,
+      fromUnitId,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, giftPath);
+  }
+}
+
+export async function consumeGift(
+  towerId: string,
+  unitId: UnitId,
+  giftDocId: string
+): Promise<void> {
+  const giftPath = `towers/${towerId}/units/${unitId}/gifts/${giftDocId}`;
+  try {
+    await deleteDoc(doc(db, 'towers', towerId, 'units', unitId, 'gifts', giftDocId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, giftPath);
+  }
+}
+
 export async function moveOutUnit(
   towerId: string,
   unitId: UnitId,
@@ -595,6 +679,20 @@ export async function moveOutUnit(
       stampsSnap.docs.forEach((d) => batch.delete(d.ref));
       await batch.commit();
       if (stampsSnap.size < 100) break;
+    }
+
+    // 1c. Delete this unit's desk gifts while ownerUid is still set
+    for (let i = 0; i < maxBatches; i++) {
+      const giftsQuery = query(
+        collection(db, 'towers', towerId, 'units', unitId, 'gifts'),
+        limit(100)
+      );
+      const giftsSnap = await getDocs(giftsQuery);
+      if (giftsSnap.empty) break;
+      const batch = writeBatch(db);
+      giftsSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      if (giftsSnap.size < 100) break;
     }
 
     // 2. Atomically delete tenant record and reset unit back to FOR RENT

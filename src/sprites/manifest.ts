@@ -1,6 +1,6 @@
 import type { AtmosphereMode, PetType } from '../lib/types';
 
-export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui' | 'weather' | 'audio' | 'stamps' | 'walls';
+export type SpriteCategory = 'pets' | 'room' | 'exterior' | 'rooftop' | 'ui' | 'weather' | 'audio' | 'stamps' | 'walls' | 'gifts';
 
 export interface SpriteEntry {
   /** Path relative to public/sprites/ (e.g. "pets/orange_tabby.png") */
@@ -569,6 +569,22 @@ export const SPRITE_MANIFEST = {
     fps: 1.25,
     note: 'Animated floating Credits & Info portrait strip (64×16 = 4× 16×16 frames, rendered 2× at 32×32px, 800ms/frame).',
   },
+  drop_gift_plus: {
+    path: 'ui/drop_gift_plus.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Desk green-cloth golden "+" icon (16×16 native RGBA, 0 partial alpha, rendered 2× at 32×32px beside gift in occupied visitor state).',
+  },
+  drop_gift_button: {
+    path: 'ui/drop_gift_button.png',
+    enabled: true,
+    width: 48,
+    height: 18,
+    frames: 1,
+    note: 'Desk green-cloth DROP GIFT button sprite (48×18 native RGBA, 0 partial alpha, rendered 2× at 96×36px). Blank slate face #454A4F (x=3..44, y=3..14) holds live #F8F4EC DROP GIFT text.',
+  },
 
   // === WEATHER PARTICLES (3) ===
   snow_particles: {
@@ -801,6 +817,104 @@ export const SPRITE_MANIFEST = {
     height: 32,
     frames: 1,
     note: 'Future seamless opaque 32×32 wall tile slot #5 (rendered 2× repeated at 64×64).',
+  },
+
+  // === DESK GIFTS & TREATS (12) ===
+  gift_juice: {
+    path: 'gifts/gift_juice.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Citrus Juice treat (16×16 native RGBA, 0 partial alpha, bottom-flush on desk cloth; rendered 2× at 32×32, 4× at 64×64 in modal).',
+  },
+  gift_coffee: {
+    path: 'gifts/gift_coffee.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Cold Coffee treat (16×16 native RGBA, 0 partial alpha, bottom-flush on desk cloth).',
+  },
+  gift_soju: {
+    path: 'gifts/gift_soju.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Soju Bottle treat (16×16 native RGBA, 0 partial alpha, bottom-flush on desk cloth).',
+  },
+  gift_fries: {
+    path: 'gifts/gift_fries.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'French Fries treat (16×16 native RGBA, 0 partial alpha, bottom-flush on desk cloth).',
+  },
+  gift_pizza: {
+    path: 'gifts/gift_pizza.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Pizza Slice treat (16×16 native RGBA, 0 partial alpha, bottom-flush on desk cloth).',
+  },
+  gift_sushi: {
+    path: 'gifts/gift_sushi.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Sushi Roll treat (16×16 native RGBA, 0 partial alpha, bottom-flush on desk cloth).',
+  },
+  gift_duck: {
+    path: 'gifts/gift_duck.png',
+    enabled: false,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Rubber Duck gift (16×16 native RGBA, bottom-flush on desk cloth).',
+  },
+  gift_sock: {
+    path: 'gifts/gift_sock.png',
+    enabled: false,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Lone Sock gift (16×16 native RGBA, bottom-flush on desk cloth).',
+  },
+  gift_cone: {
+    path: 'gifts/gift_cone.png',
+    enabled: false,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Tiny Cone gift (16×16 native RGBA, bottom-flush on desk cloth).',
+  },
+  gift_rock: {
+    path: 'gifts/gift_rock.png',
+    enabled: false,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Pet Rock gift (16×16 native RGBA, bottom-flush on desk cloth).',
+  },
+  gift_box: {
+    path: 'gifts/gift_box.png',
+    enabled: false,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Mystery Box gift (16×16 native RGBA, bottom-flush on desk cloth).',
+  },
+  gift_plane: {
+    path: 'gifts/gift_plane.png',
+    enabled: false,
+    width: 16,
+    height: 16,
+    frames: 1,
+    note: 'Paper Plane gift (16×16 native RGBA, bottom-flush on desk cloth).',
   },
 } satisfies Record<string, SpriteEntry>;
 

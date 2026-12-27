@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, Download, MoreHorizontal } from 'lucide-react';
-import { getContrastText, mixHex } from '../lib/palettes';
-import type { AtmosphereMode, StormStrike, Tower, Unit, UnitId } from '../lib/types';
+import { getWallTileTextMeta, resolveWallId } from '../lib/palettes';
+import { getWallTileOption, type AtmosphereMode, type StormStrike, type Tower, type Unit, type UnitId } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
 import { CreditsModal } from './CreditsModal';
@@ -59,7 +59,7 @@ function ExteriorUnitWindow({
   if (!useCustom) {
     return (
       <div
-        className="absolute right-2 top-[13px] w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden z-10"
+        className="absolute right-2 top-2 w-9 h-8 border-2 border-[#1C1917] flex items-center justify-center overflow-hidden z-10"
         style={{ backgroundColor: windowBg, boxShadow: lampGlow }}
       >
         <div className="absolute inset-y-0 left-1/2 w-[1px] bg-[#1C1917]/60" />
@@ -76,7 +76,7 @@ function ExteriorUnitWindow({
 
   return (
     <div
-      className="absolute right-2 top-[13px] z-10 border-0 p-0 overflow-hidden pointer-events-none"
+      className="absolute right-2 top-2 z-10 border-0 p-0 overflow-hidden pointer-events-none"
       style={{
         width: `${renderW}px`,
         height: `${renderH}px`,
@@ -523,14 +523,19 @@ export function TowerExteriorView({
                     );
                   }
 
-                  const wallText = getContrastText(unit.palette.wall);
+                  const wallId = resolveWallId(unit);
+                  const wallManifest = SPRITE_MANIFEST[wallId];
+                  const wallOption = getWallTileOption(wallId);
+                  const wallMeta = getWallTileTextMeta(wallId);
+                  const wallBgImage = wallManifest.enabled
+                    ? `url(${getSpriteUrl(wallManifest.path)}?v=1)`
+                    : wallOption?.fallbackCssPattern;
                   const lampGlow =
                     atmosphere === 'NIGHT' || atmosphere === 'STORM'
                       ? `0 0 18px 2px ${unit.palette.lamp}`
                       : atmosphere === 'DUSK'
                       ? `0 0 10px 1px ${unit.palette.lamp}`
                       : 'none';
-                  const floorBand = mixHex(unit.palette.floor, '#1C1917', 0.08);
                   const stampBadgeText = `${unreadStampCount} ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
                   const stampBadgeTitle = `${unreadStampCount} new door ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
 
@@ -539,34 +544,17 @@ export function TowerExteriorView({
                       key={uId}
                       type="button"
                       onClick={() => onVisitUnit(unit)}
-                      className="relative h-[100px] p-2 flex flex-col justify-between text-left overflow-hidden active:brightness-95 transition-all focus-ring cursor-pointer"
+                      className="relative h-[100px] p-2 flex flex-col justify-between text-left overflow-hidden pixel-art active:brightness-95 transition-all focus-ring cursor-pointer"
                       style={{
-                        backgroundColor: unit.palette.wall,
-                        color: wallText,
-                        boxShadow: lampGlow !== 'none' ? `inset 0 0 28px ${unit.palette.lamp}66` : undefined,
+                        backgroundColor: wallMeta.avgColor,
+                        backgroundImage: wallBgImage,
+                        backgroundRepeat: 'repeat',
+                        backgroundSize: `${wallManifest.width}px ${wallManifest.height}px`,
+                        imageRendering: 'pixelated',
+                        color: wallMeta.textInk,
                       }}
                       aria-label={`Visit ${uId} - ${unit.ownerName}`}
                     >
-                      {/* Optional seamless transparent unit wall texture tile (32×32px at 2×) */}
-                      <TiledSpriteOverlay
-                        id="unit_wall_tile"
-                        tileWidth={32}
-                        tileHeight={32}
-                        axis="both"
-                        className="absolute inset-x-0 top-2.5 bottom-3 z-0"
-                      />
-
-                      {/* Accent top curtain / trim */}
-                      <div
-                        className="absolute inset-x-0 top-0 h-2.5 border-b border-[#1C1917]/50 z-[1]"
-                        style={{ backgroundColor: unit.palette.accent }}
-                      />
-                      {/* Floor baseboard */}
-                      <div
-                        className="absolute inset-x-0 bottom-0 h-3 border-t border-[#1C1917]/60 z-[1]"
-                        style={{ backgroundColor: floorBand }}
-                      />
-
                       {/* Night/Dusk/Storm window pane glow */}
                       <ExteriorUnitWindow
                         windowBg={
@@ -583,7 +571,7 @@ export function TowerExteriorView({
                       />
 
                       {/* Badge row */}
-                      <div className="relative z-10 flex items-center gap-1 pt-1.5 flex-wrap">
+                      <div className="relative z-10 flex items-center gap-1 flex-wrap">
                         <span
                           className="font-pixel text-[10px] px-1.5 py-0.5 border border-[#1C1917]"
                           style={{
@@ -623,25 +611,36 @@ export function TowerExteriorView({
                         )}
                       </div>
 
-                      {/* Owner name */}
+                      {/* Owner name + status with compact flat-edged scrim strictly behind text block */}
                       <div
-                        className={`relative z-10 flex items-end justify-between gap-1 pb-2 ${
+                        className={`relative z-10 flex items-end justify-between gap-1 ${
                           unit.pet !== 'none' ? 'pr-[38px]' : ''
                         }`}
                       >
-                        <div className="min-w-0">
-                          <p className="font-bold text-[14px] leading-tight truncate">{unit.ownerName}</p>
+                        <div
+                          className="min-w-0 w-fit max-w-full px-1.5 py-[1px]"
+                          style={{ backgroundColor: wallMeta.scrimBg }}
+                        >
+                          <p
+                            className="font-bold text-[13.5px] leading-tight truncate"
+                            style={{ color: wallMeta.textInk }}
+                          >
+                            {unit.ownerName}
+                          </p>
                           {unit.status && (
-                            <p className="text-[11px] opacity-80 truncate leading-tight">
+                            <p
+                              className="text-[11px] truncate leading-tight"
+                              style={{ color: wallMeta.subtextInk }}
+                            >
                               {unit.status}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      {/* Exterior pet sprite grounded cleanly 2px above the 12px baseboard */}
+                      {/* Exterior pet sprite grounded cleanly on bottom padding */}
                       {unit.pet !== 'none' && (
-                        <div className="pointer-events-none absolute right-2 bottom-[14px] z-10 w-8 h-8">
+                        <div className="pointer-events-none absolute right-2 bottom-2 z-10 w-8 h-8">
                           <PetSprite pet={unit.pet} size={32} />
                         </div>
                       )}
