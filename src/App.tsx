@@ -132,7 +132,11 @@ import { LandingView } from './components/LandingView';
 import { TowerExteriorView } from './components/TowerExteriorView';
 import { RoomInteriorView } from './components/RoomInteriorView';
 import { RooftopView } from './components/RooftopView';
-import { SignOutModal, SwitchAccountModal } from './components/AccountModals';
+import {
+  SignOutModal,
+  SwitchAccountModal,
+  type LeavingTowerSummary,
+} from './components/AccountModals';
 import { CustomizeSheet, type RoomDraft } from './components/CustomizeSheet';
 import {
   DisplayNameSheet,
@@ -219,6 +223,76 @@ function isSpriteSheetMode(): boolean {
 }
 
 // Decoupled Time of Day × Weather state helpers live in src/lib/atmosphere.ts.
+
+function buildLeavingTowersSummary({
+  currentUid,
+  loadedTower,
+  loadedUnits,
+  savedTowers,
+}: {
+  currentUid: string | null;
+  loadedTower: Tower | null;
+  loadedUnits: Unit[];
+  savedTowers: SavedTower[];
+}): LeavingTowerSummary[] {
+  const byTowerId = new Map<string, { summary: LeavingTowerSummary; lastVisitedAt: number }>();
+
+  for (const entry of savedTowers) {
+    const key = entry.towerId.trim().toUpperCase();
+    if (!key) continue;
+    if (!entry.isHost && !entry.unitId) continue;
+    byTowerId.set(key, {
+      summary: {
+        towerId: key,
+        code: entry.code.trim().toUpperCase() || key,
+        name: entry.name,
+        isHost: Boolean(entry.isHost),
+        unitId: entry.unitId ?? null,
+        ownerName: entry.ownerName?.trim() || null,
+      },
+      lastVisitedAt: entry.lastVisitedAt || 0,
+    });
+  }
+
+  // Prefer in-memory truth for the currently loaded tower.
+  if (loadedTower && currentUid) {
+    const key = loadedTower.code.trim().toUpperCase();
+    const prev = byTowerId.get(key);
+    const isHost = loadedTower.hostUid === currentUid;
+    const ownedUnit = loadedUnits.find((u) => u.occupied && u.ownerUid === currentUid) ?? null;
+    const hasLoadedUnits = loadedUnits.length > 0;
+    const unitId = hasLoadedUnits ? (ownedUnit ? ownedUnit.unitId : null) : prev?.summary.unitId ?? null;
+    const ownerName = hasLoadedUnits
+      ? ownedUnit?.ownerName?.trim() || null
+      : prev?.summary.ownerName ?? null;
+
+    if (isHost || unitId) {
+      byTowerId.set(key, {
+        summary: {
+          towerId: key,
+          code: loadedTower.code.trim().toUpperCase(),
+          name: loadedTower.name,
+          isHost,
+          unitId,
+          ownerName,
+        },
+        lastVisitedAt: prev?.lastVisitedAt ?? Date.now(),
+      });
+    } else if (hasLoadedUnits) {
+      byTowerId.delete(key);
+    }
+  }
+
+  return Array.from(byTowerId.values())
+    .sort((a, b) => {
+      if (a.summary.isHost !== b.summary.isHost) return a.summary.isHost ? -1 : 1;
+      const aHasUnit = Boolean(a.summary.unitId);
+      const bHasUnit = Boolean(b.summary.unitId);
+      if (aHasUnit !== bHasUnit) return aHasUnit ? -1 : 1;
+      return b.lastVisitedAt - a.lastVisitedAt;
+    })
+    .map((item) => item.summary);
+}
 
 function TinyWalkUpApp() {
   const { applyWeatherPreset, setDrawerOpen } = useAudio();
@@ -3304,7 +3378,18 @@ function TinyWalkUpApp() {
         {switchModalOpen && (
           <SwitchAccountModal
             email={pendingSwitchEmail || pendingSwitchRef.current?.email || 'that Google account'}
-            hasSavedUnit={savedTowers.some((t) => Boolean(t.unitId))}
+            leavingTowers={buildLeavingTowersSummary({
+              currentUid: uid,
+              loadedTower: tower,
+              loadedUnits: units,
+              savedTowers: (() => {
+                const localList = loadSavedTowers();
+                const merged = new Map<string, SavedTower>();
+                for (const s of localList) merged.set(s.towerId.trim().toUpperCase(), s);
+                for (const s of savedTowers) merged.set(s.towerId.trim().toUpperCase(), s);
+                return Array.from(merged.values());
+              })(),
+            })}
             busy={accountBusy}
             onConfirm={handleConfirmSwitchAccount}
             onCancel={() => closeAccountConfirmModal('switchAccount')}

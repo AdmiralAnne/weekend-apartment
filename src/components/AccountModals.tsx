@@ -1,4 +1,14 @@
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+
+export interface LeavingTowerSummary {
+  towerId: string;
+  code: string;
+  name: string;
+  isHost: boolean;
+  unitId: string | null;
+  ownerName: string | null;
+}
 
 export function PixelGoogleG({ className = '' }: { className?: string }) {
   return (
@@ -121,26 +131,52 @@ export function AccountSyncCard({
 
 export function SwitchAccountModal({
   email,
-  hasSavedUnit,
+  leavingTowers,
   busy,
   onConfirm,
   onCancel,
 }: {
   email: string;
-  hasSavedUnit: boolean;
+  leavingTowers: LeavingTowerSummary[];
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const hasOwnershipAtRisk = leavingTowers.length > 0;
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  // Always reset acknowledgment checkbox whenever modal opens/targets change or unmounts.
+  useEffect(() => {
+    setAcknowledged(false);
+    return () => setAcknowledged(false);
+  }, [email, leavingTowers.length]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onCancel]);
+
+  const canConfirm = !busy && (!hasOwnershipAtRisk || acknowledged);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="switch-account-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          onCancel();
+        }
+      }}
     >
-      <div className="w-full max-w-[360px] bg-[#F6F1E3] border-2 border-[#1C1917] shadow-[5px_5px_0_#1C1917] flex flex-col">
-        <div className="flex items-center justify-between px-3.5 py-2.5 border-b-2 border-[#1C1917] bg-[#EFE7D4]">
+      <div className="w-full max-w-[360px] bg-[#F8F4EC] border-2 border-[#1C1917] shadow-[5px_5px_0_#1C1917] flex flex-col max-h-[88dvh]">
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-b-2 border-[#1C1917] bg-[#EFE7D4] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <PixelGoogleG />
             <h2 id="switch-account-title" className="font-pixel text-[10.5px] truncate">
@@ -152,43 +188,113 @@ export function SwitchAccountModal({
             disabled={busy}
             onClick={onCancel}
             aria-label="Cancel switch account"
-            className="zine-btn-sm bg-[#F6F1E3] min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
+            className="zine-btn-sm bg-[#F8F4EC] min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-3.5 flex flex-col gap-3">
-          <p className="text-[13.5px] text-[#1C1917] leading-snug">
-            <strong className="break-all">{email}</strong> is already linked to a Tiny Apartments account.
+        <div className="p-3.5 flex flex-col gap-3 overflow-y-auto zine-scroll">
+          <p className="text-[13px] text-[#1C1917] leading-snug">
+            <strong className="break-all">{email}</strong> is already linked to another Tiny Apartments account.
           </p>
 
-          {hasSavedUnit && (
-            <div className="bg-[#FFE194] border-2 border-[#1C1917] p-2.5">
-              <p className="text-[12.5px] font-bold text-[#1C1917] leading-snug">
-                Your current guest session has a saved apartment room. Switching loads your Google account&apos;s towers instead.
-              </p>
-            </div>
+          {hasOwnershipAtRisk ? (
+            <>
+              <div className="bg-[#FCE9DF] border-2 border-[#A63A2E] p-2.5 flex flex-col gap-2">
+                <p className="font-pixel text-[9px] text-[#7D1F1C] leading-snug">
+                  You are leaving this anonymous session{leavingTowers.length > 1 ? ` (${leavingTowers.length})` : ''}:
+                </p>
+                <div className="max-h-[144px] overflow-y-auto zine-scroll pr-0.5 flex flex-col gap-1.5">
+                  {leavingTowers.map((t) => {
+                    const trimmedOwner = t.ownerName?.trim() || '';
+                    const unitBadge = t.unitId
+                      ? trimmedOwner
+                        ? `${t.unitId} · ${trimmedOwner}`
+                        : t.unitId
+                      : null;
+
+                    return (
+                      <div
+                        key={t.towerId}
+                        className="bg-[#FFFDF7] border-2 border-[#1C1917] px-2 py-1.5 flex flex-col gap-1"
+                      >
+                        <div className="flex items-baseline justify-between gap-2 min-w-0">
+                          <span className="text-[12.5px] font-bold text-[#1C1917] truncate">
+                            {t.name}
+                          </span>
+                          <span className="font-mono text-[10.5px] font-bold text-[#5C554F] shrink-0">
+                            {t.code}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {t.isHost && (
+                            <span className="font-pixel text-[8px] px-1.5 py-0.5 border border-[#1C1917] bg-[#1C1917] text-[#FFE194] leading-none">
+                              HOST
+                            </span>
+                          )}
+                          {unitBadge && (
+                            <span className="font-pixel text-[8px] px-1.5 py-0.5 border border-[#1C1917] bg-[#FFE194] text-[#1C1917] leading-none max-w-full truncate">
+                              {unitBadge}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1 text-[12px] text-[#5C554F] leading-snug">
+                <p>
+                  Your rooms and tower stay saved in Firestore, but this browser won&apos;t be able to reopen them as the owner unless you linked this anonymous account first.
+                </p>
+                <p className="font-bold text-[#1C1917]">
+                  Want to keep both? Cancel and link a different Google account.
+                </p>
+              </div>
+
+              <label
+                htmlFor="confirm-leave-anonymous"
+                className="flex items-center gap-2.5 min-h-[40px] px-2 py-1.5 bg-[#FFFDF7] border-2 border-[#1C1917] cursor-pointer select-none"
+              >
+                <input
+                  id="confirm-leave-anonymous"
+                  type="checkbox"
+                  checked={acknowledged}
+                  disabled={busy}
+                  onChange={(e) => setAcknowledged(e.target.checked)}
+                  className="w-4 h-4 accent-[#C94436] shrink-0 cursor-pointer"
+                />
+                <span className="text-[12px] font-bold text-[#1C1917] leading-tight">
+                  I understand I&apos;m leaving this anonymous session
+                </span>
+              </label>
+            </>
+          ) : (
+            <p className="text-[12.5px] text-[#5C554F] bg-[#FFFDF7] border-2 border-[#1C1917] p-2.5 leading-snug">
+              No rooms or hosted towers detected on this browser. Switching loads your Google account&apos;s apartments cleanly.
+            </p>
           )}
 
-          <p className="text-[12.5px] text-[#5C554F] leading-snug">
-            Your guest session is <strong>not deleted</strong> — only this browser switches to your Google account.
-          </p>
-
-          <div className="flex gap-2 pt-1">
+          <div className="flex gap-2 pt-0.5">
             <button
               type="button"
               disabled={busy}
               onClick={onCancel}
-              className="zine-btn-sm bg-[#F6F1E3] text-[#1C1917] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+              className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] font-pixel text-[10px] min-h-[44px] px-3 flex-1"
             >
               CANCEL
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={!canConfirm}
               onClick={onConfirm}
-              className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
+              className={`zine-btn-sm font-pixel text-[9.5px] min-h-[44px] px-3 flex-1 whitespace-nowrap ${
+                hasOwnershipAtRisk
+                  ? 'bg-[#C94436] text-[#FFFDF7] disabled:bg-[#E0CFCB] disabled:text-[#7A6B66]'
+                  : 'bg-[#E8A849] text-[#1C1917]'
+              }`}
             >
               {busy ? 'SWITCHING...' : 'SWITCH ACCOUNT'}
             </button>

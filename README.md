@@ -33,28 +33,36 @@ public/
     exterior/                  # Tower exterior assets
     gifts/                     # 12 custom Desk Gift sprites & drop button
     pets/                      # Companion sprites
-    room/                      # Shelf, books, decor, lamp, desk, monitor, window, skyline, walls
+    room/                      # Shelf, books, lamp, desk, monitor, window, skyline
+      decor/                   # Shelf decor items (room_decor_1, room_decor_2)
+      walls/                   # Shared repeating wallpapers (wall_1 to wall_5)
     rooftop/                   # Rooftop props & plants
-    stamps/                    # Pre-registered stamp_1..10 slots (coded fallbacks active)
     ui/                        # Credits portrait, weather icons, loading icon
     weather/                   # Rain, snow, fireworks, parallax clouds
+    # stamps/ not created yet; stamp_1..10 use coded fallbacks
+  favicon.ico
   manifest.webmanifest
-  manifest-v2.webmanifest      # Cache-busted manifest copy
+  manifest-v2.webmanifest      # Cache-busted manifest copy (byte-identical)
   og-preview.png               # 1200x630 pixel-art social link banner
-  sw.js                        # Minimal SW (skips /audio/, keeps updates fresh)
+  sw.js                        # Minimal SW (skips /audio/, network-first, caches loading icon)
 
 src/
   audio/                       # Audio engine & track/ambience handling
   components/
+    AccountModals.tsx          # Pixel Google G, AccountSyncCard, Switch & SignOut modals
+    AtmosphereIcon.tsx         # Weather/time icon component
     CreditsModal.tsx           # Consolidated credits, links & live version readout
     CustomizeSheet.tsx         # ROOM SETTINGS (STYLE & ROOM tabs, account sync)
-    InstallModal.tsx           # Browser-aware Android/iOS install guide
+    ErrorBoundary.tsx          # Runtime error boundary fallback
+    InstallModal.tsx           # Browser-aware Android/iOS install guide & desktop tip
     LandingView.tsx            # Create/join tower, CONNECT ACCOUNT & saved towers
     PixelArt.tsx               # SkyBackdrop, cached 3-tone clouds, skyline
     RoomInteriorView.tsx       # Window, shelf, PC, pet, mail slot, hints
     RooftopView.tsx            # Shared rooftop board & QOTD
-    SheetsAndModals.tsx        # Editing drawers, DESK & PC, gift & confirmation modals
+    SheetsAndModals.tsx        # Editing drawers, DESK & PC, gift, waitlist & host modals
     SoundSystem.tsx            # Mini bar & expandable mixer drawer
+    SpriteContactSheet.tsx     # Dev sprite preview sheet
+    SpriteSlot.tsx             # Integer-scaled manifest sprite renderer
     TowerExteriorView.tsx      # 8-room tower, string lights, header
     WeatherMenu.tsx            # Decoupled ATMOSPHERE (time of day × weather) menu
     WeatherParticlesCanvas.tsx # Single rAF loop: rain, snow, fireworks
@@ -63,8 +71,10 @@ src/
   App.tsx
   index.css                    # Safe areas, touch-action, cloud parallax CSS
   main.tsx
+  vite-env.d.ts                # Declares __APP_VERSION__ global type
 firestore.rules                # Security rules for towers, gifts, private docs & profiles
-package.json                   # Single source of truth for app version (0.22.0)
+package.json                   # Single source of truth for app version
+vite.config.ts                 # Injects __APP_VERSION__ from package.json
 ```
 
 If you're pulling this down to tinker with locally:
@@ -74,7 +84,7 @@ bun install      # or npm install
 bun run dev      # or npm run dev
 ```
 
-You'll want your own Firebase config (`firebase-applet-config.js` / `firestore.rules`) if you plan on hosting a separate tower backend.
+You'll want your own Firebase config (`firebase-applet-config.json` / `firestore.rules`) if you plan on hosting a separate tower backend.
 
 ---
 
@@ -95,6 +105,14 @@ All notable changes are documented inline here. This project follows [Keep a Cha
 - Tappable blue desk sticky notes (`pc_desk.png`) and a timestamp-based PC focus timer (`25m` / `45m` / `15m`).
 - All-time tower stats (gifts given/received, knocks given/received).
 
+### [0.22.1] - 2026-12-28
+
+Hardened the account-switch warning modal so switching from an anonymous session clearly lists any rooms or hosted towers being left behind.
+
+#### Changed
+- **Account Switch Safeguard (`src/components/AccountModals.tsx`, `src/App.tsx`):** Upgraded `SwitchAccountModal` to display the target Google email and a deduplicated, scrollable list (`LeavingTowerSummary`, merging in-memory `tower`/`units` with `twu_saved_towers`) of hosted towers (`HOST` badge) and occupied units (`{unitId} · {ownerName}`). Added a required acknowledgment checkbox (`min-h-[40px]`, reset on every open/close/target change) and coral `#C94436` styling on `SWITCH ACCOUNT` only when ownership is at risk; fresh anonymous browsers keep the single-tap flow. Zero extra Firestore reads and never calls `anonymousUser.delete()` or `moveOutUnit()`.
+- **Versioning:** Bumped `package.json` to `0.22.1` (displayed live as `v0.22.1` in `CreditsModal`).
+
 ### [0.22.0] - 2026-12-28
 
 Added optional Google Sign-In linking for cross-device account sync, saved-tower syncing, `ROOM SETTINGS` cleanup, and fixed the `LEAVE STAMP` amber knock dot.
@@ -102,13 +120,13 @@ Added optional Google Sign-In linking for cross-device account sync, saved-tower
 #### Added
 - **Google Account Sync:** Optional pixel-styled **`CONNECT ACCOUNT`** button (and `SYNCED` card) right on `LandingView` alongside `CREATE TOWER` and `JOIN BY CODE`, plus a matching `ACCOUNT SYNC` panel inside `ROOM SETTINGS`. Uses `linkWithPopup` synchronously on click (keeping the exact same `uid` when linking an anonymous session) with a clean 0-tower empty state on Home.
 - **Saved Towers Sync:** Raised `twu_saved_towers` (`src/lib/savedTowers.ts`) from 6 to 25 entries and synced per user at `/users/{userId}/private/profile`. Linking merges local towers once (`!fromCache` guarded); switching loads the Google account's profile as authoritative without mixing in anonymous test towers.
-- **Safe Switching & Sign-Out:** Added pixel `SwitchAccountModal` (on `auth/credential-already-in-use`, warns if the current anonymous session owns a unit, holds the pending credential in a React ref only, never calls `anonymousUser.delete()`) and `SignOutModal` (returns cleanly to a fresh anonymous session). Both handle phone Back (`popstate`) via `App.tsx`.
+- **Safe Switching & Sign-Out:** Added pixel `SwitchAccountModal` and `SignOutModal` (`src/components/AccountModals.tsx`; warns if the current anonymous session owns a unit, holds the pending credential in a React ref only, never calls `anonymousUser.delete()`, and returns cleanly to a fresh anonymous session). Both handle phone Back (`popstate`) via `App.tsx`.
 
 #### Changed
 - **Breaking (Setup):** Added `/users/{userId}/private/profile` (`isValidPrivateProfile`, max 25 towers) to `firestore.rules`. Before testing live: enable **Google** in Firebase Console (Authentication → Sign-in method, keep Anonymous on), confirm authorized domains, and publish the updated `firestore.rules`.
 - **Room Header & Settings:** Renamed `CUSTOMIZE ROOM` to `ROOM SETTINGS` (`CustomizeSheet.tsx`), swapped the top-right palette button to a `16×16` pixel settings gear (`aria-label="Room settings"`), and bumped `package.json` to `0.22.0` (displayed live in `CreditsModal`).
 - **Auth Lifecycle:** All Firestore listeners cleanly tear down and re-bind on `uid` changes so stale snapshots cannot overwrite incoming account state.
-- **Docs:** Cleaned up `README.md` (deduplicated `0.20.0`, fixed release order, updated `[Unreleased]` and sprite tree, fixed typo, and noted skipped `0.17` to `0.19`).
+- **Docs:** Cleaned up `README.md` (deduplicated `0.20.0`, fixed release order, updated `[Unreleased]`, fixed project tree & `firebase-applet-config.json` path, fixed typo, and noted skipped `0.17` to `0.19`).
 
 #### Removed
 - **Room Settings:** Removed the redundant `STATUS` input and 6 preset pills from the `ROOM` tab (`SAVE ROOM` explicitly omits `status` so the window status editor stays the single source of truth).
@@ -162,7 +180,7 @@ Wrapped up the 12/12 custom Desk Gift set, decoupled Time of Day from Weather, a
 <summary>Older releases (v0.01 to v0.16)</summary>
 
 #### v0.16 - Door Stamps & 3-tab Mail Slot (Dec 2026)
-- Replaced `KNOCK` with **`LEAVE STAMP`** (`public/sprites/stamps/stamp_1..10.png` pre-registered at `18×28` / `36×56` at `2×`, `enabled: false`, 10 coded vintage postal-stamp fallbacks), GPU-only `@keyframes stamp-float-up`, cooldown, and visitor toasts.
+- Replaced `KNOCK` with **`LEAVE STAMP`** (`stamp_1..10` pre-registered in `manifest.ts` at `18×28` / `36×56` at `2×`, `enabled: false`, `stamps/` folder not created yet, 10 coded vintage postal-stamp fallbacks), GPU-only `@keyframes stamp-float-up`, cooldown, and visitor toasts.
 - Stored stamps at `towers/{towerId}/units/{unitId}/stamps/{visitorUid}` (1 doc per neighbor incrementing `visits`) with matching `firestore.rules` privacy checks and cleanup on `moveOutUnit`; kept `knockOnDoor` deprecated (`newKnockCount={0}`).
 - Upgraded `MAIL SLOT` to `X visits · Private inbox` with 3 tabs (`INBOX` | `STAMPS` | `SENT`), unread dots, and smart default selection. Registry: `85 total / 14 room / 10 stamps / 45 enabled / 40 disabled`.
 
