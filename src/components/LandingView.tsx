@@ -3,6 +3,7 @@ import { Download, X } from 'lucide-react';
 import { normalizeTowerCode } from '../lib/towerService';
 import type { SavedTower } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
+import { AccountSyncCard } from './AccountModals';
 import { CreditsModal } from './CreditsModal';
 import { LoadingSprite } from './SpriteSlot';
 
@@ -233,6 +234,15 @@ interface LandingViewProps {
   onCreateTower: (name: string, subtitle: string) => Promise<void>;
   onJoinTower: (code: string) => Promise<void>;
   onRetryAuth?: () => void;
+  mode?: 'home' | 'create' | 'join';
+  onModeChange?: (mode: 'home' | 'create' | 'join') => void;
+  authReady?: boolean;
+  isGoogleLinked?: boolean;
+  accountEmail?: string | null;
+  accountBusy?: boolean;
+  accountError?: string | null;
+  onConnectGoogle?: () => void;
+  onRequestSignOut?: () => void;
 }
 
 function LandingCreditsIconSprite() {
@@ -310,8 +320,19 @@ export function LandingView({
   onCreateTower,
   onJoinTower,
   onRetryAuth,
+  mode: controlledMode,
+  onModeChange,
+  authReady = false,
+  isGoogleLinked = false,
+  accountEmail = null,
+  accountBusy = false,
+  accountError = null,
+  onConnectGoogle,
+  onRequestSignOut,
 }: LandingViewProps) {
-  const [mode, setMode] = useState<'home' | 'create' | 'join'>(notFoundCode ? 'join' : 'home');
+  const [localMode, setLocalMode] = useState<'home' | 'create' | 'join'>(notFoundCode ? 'join' : 'home');
+  const mode = controlledMode ?? localMode;
+  const updateMode = onModeChange ?? setLocalMode;
   const [name, setName] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [code, setCode] = useState(initialCode || notFoundCode || '');
@@ -319,6 +340,12 @@ export function LandingView({
   const [error, setError] = useState<string | null>(
     notFoundCode ? `No tower found for code "${notFoundCode}".` : null
   );
+
+  useEffect(() => {
+    if (mode === 'home') {
+      setError(null);
+    }
+  }, [mode]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -516,12 +543,21 @@ export function LandingView({
               </section>
             )}
 
+            {savedTowers.length === 0 && isGoogleLinked && (
+              <section className="pb-3 border-b-2 border-[#1C1917]" aria-label="Your apartments">
+                <p className="font-pixel text-[10px] text-[#5C554F] mb-1.5">YOUR APARTMENTS</p>
+                <p className="text-[12.5px] text-[#5C554F] bg-[#FFFDF7] border-2 border-[#1C1917] p-2.5 leading-snug">
+                  No apartments synced yet. Create a tower or join with an invite code to save it to your account.
+                </p>
+              </section>
+            )}
+
             <button
               type="button"
               disabled={busy || Boolean(authError)}
               onClick={() => {
                 setError(null);
-                setMode('create');
+                updateMode('create');
               }}
               className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[12px] min-h-[48px] px-4 w-full"
             >
@@ -533,14 +569,30 @@ export function LandingView({
               disabled={busy || Boolean(authError)}
               onClick={() => {
                 setError(null);
-                setMode('join');
+                updateMode('join');
               }}
               className="zine-btn bg-[#FFFDF7] text-[#1C1917] font-pixel text-[12px] min-h-[48px] px-4 w-full"
             >
               JOIN BY CODE
             </button>
 
-            <p className="text-[12.5px] sm:text-[13px] text-[#5C554F] text-center mt-1 leading-relaxed">
+            {onConnectGoogle && onRequestSignOut && (
+              <div className="pt-1 border-t-2 border-[#1C1917]/15">
+                <AccountSyncCard
+                  authReady={authReady}
+                  hasUser={Boolean(currentUid)}
+                  isGoogleLinked={isGoogleLinked}
+                  email={accountEmail}
+                  busy={accountBusy}
+                  error={accountError}
+                  onConnectGoogle={onConnectGoogle}
+                  onRequestSignOut={onRequestSignOut}
+                  variant="landing"
+                />
+              </div>
+            )}
+
+            <p className="text-[12.5px] sm:text-[13px] text-[#5C554F] text-center mt-0.5 leading-relaxed">
               Have an invite code? Join a pre-existing apartment or create one of your own!
             </p>
           </div>
@@ -589,7 +641,8 @@ export function LandingView({
               <button
                 type="button"
                 onClick={() => {
-                  setMode('home');
+                  setError(null);
+                  updateMode('home');
                 }}
                 className="zine-btn bg-[#EFE7D4] font-pixel text-[11px] min-h-[48px] px-4 shrink-0"
               >
@@ -635,7 +688,7 @@ export function LandingView({
                 type="button"
                 onClick={() => {
                   setError(null);
-                  setMode('home');
+                  updateMode('home');
                 }}
                 className="zine-btn bg-[#EFE7D4] font-pixel text-[11px] min-h-[48px] px-4 shrink-0"
               >

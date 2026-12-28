@@ -1,8 +1,25 @@
-import { useEffect, useState } from 'react';
-import { X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt, Stamp } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt, Stamp } from 'lucide-react';
 import { formatAtmosphereBadge, type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
 import { DEFAULT_TOWER_NOTICE, sanitizeDisplayName } from '../lib/towerService';
 import { GIFT_BY_ID, GIFT_CATALOG, type GiftId } from '../lib/gifts';
+import {
+  addTodo,
+  clearArchivedTodos,
+  deleteArchivedTodo,
+  deleteTodo,
+  emptyTodoState,
+  formatArchiveCountdown,
+  formatShortArchiveDate,
+  MAX_ACTIVE_TODOS,
+  MAX_TODO_TEXT,
+  moveTodo,
+  NOW_WATCHING_MAX_LENGTH,
+  restoreArchivedTodo,
+  toggleTodo,
+  updateTodoText,
+  type TodoState,
+} from '../lib/todos';
 import {
   filterActiveStamps,
   formatMessageTimestamp,
@@ -17,7 +34,6 @@ import {
   STAMP_META,
   STATUS_PRESETS,
   type AtmosphereMode,
-  type GameItem,
   type HotspotId,
   type PetType,
   type PrivateNote,
@@ -498,6 +514,13 @@ export function HotspotModal({
   unit,
   units,
   isOwner,
+  nowWatching = '',
+  onSaveNowWatching,
+  todoState: syncedTodoState,
+  todoSyncError = null,
+  todoSaving = false,
+  onCommitTodoState,
+  onCheckTodoArchive,
   atmosphere,
   timeOfDay = 'morning',
   weather = 'clear',
@@ -516,7 +539,6 @@ export function HotspotModal({
   onMarkRead,
   onDeleteNote,
   onVisitSender,
-  onSaveGames,
   onSaveShelf,
   onSaveShelfDecor,
   initialShelfTab = 'books',
@@ -528,6 +550,13 @@ export function HotspotModal({
   unit: Unit;
   units?: Unit[];
   isOwner: boolean;
+  nowWatching?: string;
+  onSaveNowWatching: (value: string) => Promise<boolean>;
+  todoState?: TodoState;
+  todoSyncError?: string | null;
+  todoSaving?: boolean;
+  onCommitTodoState?: (next: TodoState) => Promise<boolean>;
+  onCheckTodoArchive?: () => void;
   atmosphere: AtmosphereMode;
   timeOfDay?: TimeOfDay;
   weather?: WeatherKind;
@@ -546,7 +575,6 @@ export function HotspotModal({
   onMarkRead: (note: PrivateNote) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onVisitSender?: (unit: Unit) => void;
-  onSaveGames: (games: GameItem[]) => Promise<void>;
   onSaveShelf: (shelf: ShelfItem[]) => Promise<void>;
   onSaveShelfDecor?: (decor: string[]) => Promise<void>;
   initialShelfTab?: 'books' | 'decor';
@@ -569,15 +597,24 @@ export function HotspotModal({
   const [rentPayingId, setRentPayingId] = useState<string | null>(null);
   const [rentPayError, setRentPayError] = useState<Record<string, string>>({});
 
-  // Inline CRUD state (shared across desk/shelf)
+  // Inline CRUD state (shelf)
   const [editingIndex, setEditingIndex] = useState<number | 'new' | null>(null);
   const [crudBusy, setCrudBusy] = useState(false);
   const [crudError, setCrudError] = useState<string | null>(null);
 
-  // Games draft
-  const [gameTitle, setGameTitle] = useState('');
-  const [gameNote, setGameNote] = useState('');
-  const [gamePlaying, setGamePlaying] = useState(false);
+  // DESK & PC state: single Firestore-synced NOW WATCHING + owner-only synced TO-DO & Archive
+  const todoState = syncedTodoState ?? emptyTodoState();
+  const [watchingDraft, setWatchingDraft] = useState(nowWatching);
+  const [watchingSaving, setWatchingSaving] = useState(false);
+  const [watchingSavedFlash, setWatchingSavedFlash] = useState(false);
+  const [watchingError, setWatchingError] = useState<string | null>(null);
+  const [deskView, setDeskView] = useState<'main' | 'archive'>('main');
+  const [todoInput, setTodoInput] = useState('');
+  const [todoLocalError, setTodoLocalError] = useState<string | null>(null);
+  const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
+  const [editingTodoText, setEditingTodoText] = useState('');
+  const [confirmClearArchive, setConfirmClearArchive] = useState(false);
+  const todoEditCancelRef = useRef(false);
 
   // Shelf draft
   const [shelfTab, setShelfTab] = useState<'books' | 'decor'>(initialShelfTab);
@@ -595,15 +632,26 @@ export function HotspotModal({
     setCrudBusy(false);
     setDecorBusy(false);
     setShelfTab(initialShelfTab);
-    setGameTitle('');
-    setGameNote('');
-    setGamePlaying(false);
+    setDeskView('main');
+    setWatchingDraft(nowWatching);
+    setWatchingSaving(false);
+    setWatchingSavedFlash(false);
+    setWatchingError(null);
+    setTodoInput('');
+    setTodoLocalError(null);
+    setEditingTodoId(null);
+    setEditingTodoText('');
+    setConfirmClearArchive(false);
     setShelfTitle('');
     setShelfKind('BOOK');
     setShelfRating(4);
     setStatusInput(unit.status);
     setNoteError(null);
-  }, [hotspot, unit.unitId, initialShelfTab]);
+  }, [hotspot, unit.unitId, isOwner, initialShelfTab]);
+
+  useEffect(() => {
+    setWatchingDraft(nowWatching);
+  }, [nowWatching]);
 
   useEffect(() => {
     setStatusInput(unit.status);
@@ -618,91 +666,91 @@ export function HotspotModal({
     setCrudError(null);
   }
 
-  /* ----- Games CRUD ----- */
-  function startAddGame() {
-    setCrudError(null);
-    setGameTitle('');
-    setGameNote('');
-    setGamePlaying(unit.games.length === 0);
-    setEditingIndex('new');
+  /* ----- DESK & PC: NOW WATCHING + Owner TO-DO ----- */
+  const trimmedWatchingDraft = watchingDraft.trim().slice(0, NOW_WATCHING_MAX_LENGTH);
+  const watchingDirty = trimmedWatchingDraft !== nowWatching;
+  const activeFull = todoState.active.length >= MAX_ACTIVE_TODOS;
+
+  async function commitNowWatching(nextRaw: string) {
+    if (watchingSaving) return;
+    const clean = nextRaw.trim().slice(0, NOW_WATCHING_MAX_LENGTH);
+    setWatchingError(null);
+    setWatchingSaving(true);
+    setWatchingDraft(clean);
+    try {
+      const ok = await onSaveNowWatching(clean);
+      if (ok) {
+        setWatchingSavedFlash(true);
+        window.setTimeout(() => setWatchingSavedFlash(false), 1200);
+      } else {
+        setWatchingDraft(nowWatching);
+        setWatchingError('Could not save. Check connection.');
+      }
+    } finally {
+      setWatchingSaving(false);
+    }
   }
 
-  function startEditGame(idx: number) {
-    const g = unit.games[idx];
-    if (!g) return;
-    setCrudError(null);
-    setGameTitle(g.title);
-    setGameNote(g.note);
-    setGamePlaying(g.playing);
-    setEditingIndex(idx);
+  function applyTodoUpdate(updater: (prev: TodoState) => TodoState) {
+    if (!onCommitTodoState) return;
+    setTodoLocalError(null);
+    const next = updater(todoState);
+    if (next === todoState) return;
+    void onCommitTodoState(next);
   }
 
-  async function submitGame(e: React.FormEvent) {
+  function handleAddTodo(e: React.FormEvent) {
     e.preventDefault();
-    const title = gameTitle.trim().slice(0, 40);
-    if (!title) {
-      setCrudError('Enter a game title.');
+    if (activeFull) {
+      setTodoLocalError(`Active list is full (${MAX_ACTIVE_TODOS} / ${MAX_ACTIVE_TODOS}).`);
       return;
     }
-    setCrudError(null);
-    setCrudBusy(true);
-    try {
-      const entry: GameItem = {
-        title,
-        note: gameNote.trim().slice(0, 60),
-        playing: gamePlaying,
-      };
-      let next: GameItem[];
-      if (editingIndex === 'new') {
-        next = entry.playing
-          ? [...unit.games.map((g) => ({ ...g, playing: false })), entry]
-          : [...unit.games, entry];
-      } else if (typeof editingIndex === 'number') {
-        next = unit.games.map((g, i) => {
-          if (i === editingIndex) return entry;
-          return entry.playing ? { ...g, playing: false } : g;
-        });
-      } else {
-        return;
-      }
-      await onSaveGames(next.slice(0, 4));
-      setEditingIndex(null);
-    } catch (err) {
-      setCrudError(err instanceof Error ? err.message : 'Could not save game.');
-    } finally {
-      setCrudBusy(false);
+    const clean = todoInput.trim().slice(0, MAX_TODO_TEXT);
+    if (!clean) return;
+    setTodoLocalError(null);
+    applyTodoUpdate((prev) => addTodo(prev, clean));
+    setTodoInput('');
+  }
+
+  function startEditTodo(id: string, text: string) {
+    todoEditCancelRef.current = false;
+    setEditingTodoId(id);
+    setEditingTodoText(text);
+  }
+
+  function commitEditTodo(id: string) {
+    if (todoEditCancelRef.current) {
+      todoEditCancelRef.current = false;
+      setEditingTodoId(null);
+      setEditingTodoText('');
+      return;
+    }
+    const clean = editingTodoText.trim().slice(0, MAX_TODO_TEXT);
+    if (clean) {
+      applyTodoUpdate((prev) => updateTodoText(prev, id, clean));
+    }
+    setEditingTodoId(null);
+    setEditingTodoText('');
+  }
+
+  function handleRestoreArchived(id: string) {
+    const res = restoreArchivedTodo(todoState, id);
+    if (!res.restored) {
+      if (res.error) setTodoLocalError(res.error);
+      return;
+    }
+    setTodoLocalError(null);
+    if (onCommitTodoState) {
+      void onCommitTodoState(res.state);
     }
   }
 
-  async function toggleGamePlaying(idx: number) {
-    setCrudError(null);
-    setCrudBusy(true);
-    try {
-      const currentlyPlaying = unit.games[idx]?.playing;
-      const next = unit.games.map((g, i) => ({
-        ...g,
-        playing: i === idx ? !currentlyPlaying : false,
-      }));
-      await onSaveGames(next);
-    } catch (err) {
-      setCrudError(err instanceof Error ? err.message : 'Could not update game.');
-    } finally {
-      setCrudBusy(false);
-    }
-  }
-
-  async function deleteGame(idx: number) {
-    setCrudError(null);
-    setCrudBusy(true);
-    try {
-      const next = unit.games.filter((_, i) => i !== idx);
-      await onSaveGames(next);
-      if (editingIndex === idx) setEditingIndex(null);
-    } catch (err) {
-      setCrudError(err instanceof Error ? err.message : 'Could not remove game.');
-    } finally {
-      setCrudBusy(false);
-    }
+  function handleOpenArchive() {
+    setEditingTodoId(null);
+    setTodoLocalError(null);
+    setConfirmClearArchive(false);
+    onCheckTodoArchive?.();
+    setDeskView('archive');
   }
 
   /* ----- Shelf CRUD ----- */
@@ -888,152 +936,381 @@ export function HotspotModal({
           )}
 
           {hotspot === 'desk' && (
-            <div className="flex flex-col gap-3">
-              {/* Count + Add bar */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-pixel text-[10px] text-[#5C554F] tabular-nums">
-                  {unit.games.length >= 4 && isOwner
-                    ? '4 / 4 full — remove one to add'
-                    : `${unit.games.length} / 4 GAMES`}
-                </span>
-                {isOwner && editingIndex === null && unit.games.length < 4 && (
+            deskView === 'archive' && isOwner ? (
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    disabled={crudBusy}
-                    onClick={startAddGame}
-                    className="zine-btn-sm bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-2.5 min-h-[38px] inline-flex items-center gap-1 shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> ADD GAME
-                  </button>
-                )}
-              </div>
-
-              {/* Inline Add / Edit Form anchored at top */}
-              {isOwner && editingIndex !== null && (
-                <form
-                  onSubmit={submitGame}
-                  className="bg-[#EFE7D4] zine-card-sm p-3 flex flex-col gap-2.5"
-                >
-                  <p className="font-pixel text-[9px] text-[#5C554F]">
-                    {editingIndex === 'new' ? 'NEW GAME' : 'EDIT GAME'}
-                  </p>
-                  <input
-                    type="text"
-                    maxLength={40}
-                    autoFocus
-                    value={gameTitle}
-                    onChange={(e) => {
-                      setGameTitle(e.target.value);
-                      setCrudError(null);
+                    onClick={() => {
+                      setConfirmClearArchive(false);
+                      setTodoLocalError(null);
+                      setDeskView('main');
                     }}
-                    placeholder="Game title"
-                    className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[15px] min-h-[42px]"
-                  />
-                  <input
-                    type="text"
-                    maxLength={60}
-                    value={gameNote}
-                    onChange={(e) => setGameNote(e.target.value)}
-                    placeholder="Short 1-line note (optional)"
-                    className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[14px] min-h-[42px]"
-                  />
-                  <label className="inline-flex items-center gap-2 text-[14px] cursor-pointer select-none min-h-[36px]">
-                    <input
-                      type="checkbox"
-                      checked={gamePlaying}
-                      onChange={(e) => setGamePlaying(e.target.checked)}
-                      className="w-4 h-4 accent-[#5A7D5B]"
-                    />
-                    <span>Currently playing</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={crudBusy}
-                      onClick={cancelInlineEdit}
-                      className="zine-btn-sm bg-[#F6F1E3] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
-                    >
-                      CANCEL
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={crudBusy}
-                      className="zine-btn-sm bg-[#5A7D5B] text-[#FFFDF7] font-pixel text-[10px] min-h-[42px] px-3 flex-1"
-                    >
-                      {crudBusy ? 'SAVING...' : 'SAVE'}
-                    </button>
-                  </div>
-                </form>
-              )}
+                    className="zine-btn-sm bg-[#EFE7D4] text-[#1C1917] font-pixel text-[9px] px-2.5 min-h-[36px] inline-flex items-center gap-1 shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> BACK
+                  </button>
+                  <span className="font-mono text-[11px] text-[#5C554F] tabular-nums text-right">
+                    {todoState.allTimeCompleted > todoState.archived.length
+                      ? `${todoState.archived.length} saved · ${todoState.allTimeCompleted} all-time`
+                      : `${todoState.archived.length} completed`}
+                  </span>
+                </div>
 
-              {unit.games.length === 0 ? (
-                editingIndex === null && (
+                {(todoLocalError || todoSyncError) && (
+                  <p
+                    className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] px-2.5 py-1.5"
+                    role="alert"
+                  >
+                    {todoLocalError || todoSyncError}
+                  </p>
+                )}
+
+                {todoState.archived.length === 0 ? (
                   <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
-                    <p className="text-[15px] text-[#4E4944]">
-                      {isOwner ? 'No favorite games added yet.' : `${unit.ownerName} hasn't listed games yet.`}
+                    <p className="text-[13.5px] text-[#5C554F]">
+                      No archived tasks yet. Done items move here after 12h.
                     </p>
                   </div>
-                )
-              ) : (
-                unit.games.map((g, idx) => (
-                  <div
-                    key={`${g.title}-${idx}`}
-                    className={`zine-card-sm p-3 ${editingIndex === idx ? 'bg-[#FAF0CA]' : 'bg-[#FFFDF7]'}`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-[16px] leading-snug break-words">{g.title}</p>
-                        {g.note && (
-                          <p className="text-[14px] text-[#4E4944] mt-0.5 leading-snug break-words">
-                            {g.note}
+                ) : (
+                  <ul className="flex flex-col gap-1.5">
+                    {todoState.archived.map((item) => (
+                      <li
+                        key={item.id}
+                        className="bg-[#FFFDF7] border-2 border-[#1C1917] px-2.5 py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13.5px] text-[#4E4944] line-through decoration-[#6B625A]/70 leading-snug break-words">
+                            {item.text}
                           </p>
-                        )}
-                      </div>
-                      {!isOwner && g.playing && (
-                        <span className="font-pixel text-[9px] bg-[#DCE5CE] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
-                          PLAYING
-                        </span>
-                      )}
-                    </div>
-
-                    {isOwner && (
-                      <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-[#1C1917]/15">
-                        <button
-                          type="button"
-                          disabled={crudBusy}
-                          onClick={() => toggleGamePlaying(idx)}
-                          className={`font-pixel text-[9px] px-2 min-h-[36px] border border-[#1C1917] whitespace-nowrap ${
-                            g.playing ? 'bg-[#DCE5CE] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#5C554F]'
-                          }`}
-                        >
-                          {g.playing ? 'PLAYING ✓' : 'SET PLAYING'}
-                        </button>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                          <p className="font-mono text-[10px] text-[#6B625A] mt-0.5 tabular-nums">
+                            {formatShortArchiveDate(item.completedAt)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            disabled={crudBusy}
-                            aria-label={`Edit ${g.title}`}
-                            onClick={() => startEditGame(idx)}
-                            className="zine-btn-sm bg-[#EFE7D4] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                            disabled={activeFull}
+                            onClick={() => handleRestoreArchived(item.id)}
+                            title={activeFull ? `Active list is full (${MAX_ACTIVE_TODOS}/${MAX_ACTIVE_TODOS})` : undefined}
+                            className="zine-btn-sm bg-[#EFE7D4] text-[#1C1917] font-pixel text-[8px] px-2 min-h-[36px] whitespace-nowrap disabled:opacity-45"
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            Restore
                           </button>
                           <button
                             type="button"
-                            disabled={crudBusy}
-                            aria-label={`Delete ${g.title}`}
-                            onClick={() => deleteGame(idx)}
+                            aria-label={`Delete archived task ${item.text}`}
+                            onClick={() =>
+                              applyTodoUpdate((prev) => deleteArchivedTodo(prev, item.id))
+                            }
                             className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[36px] min-h-[36px] flex items-center justify-center"
                           >
-                            <X className="w-4 h-4" />
+                            <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {todoState.archived.length > 0 && (
+                  <div className="pt-1 flex items-center justify-end gap-2">
+                    {confirmClearArchive ? (
+                      <>
+                        <span className="text-[11px] text-[#7D1F1C] font-bold">Clear all?</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applyTodoUpdate((prev) => clearArchivedTodos(prev));
+                            setConfirmClearArchive(false);
+                          }}
+                          className="font-mono text-[11px] font-bold text-[#7D1F1C] underline min-h-[36px] px-1 cursor-pointer"
+                        >
+                          Yes, clear
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearArchive(false)}
+                          className="font-mono text-[11px] text-[#5C554F] underline min-h-[36px] px-1 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearArchive(true)}
+                        className="font-mono text-[11px] text-[#6B625A] hover:text-[#7D1F1C] underline min-h-[36px] px-1 cursor-pointer"
+                      >
+                        Clear archive
+                      </button>
                     )}
                   </div>
-                ))
-              )}
-            </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {/* Section 1: Single NOW WATCHING slot */}
+                <section className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-pixel text-[9px] text-[#5C554F] tracking-wider">
+                      NOW WATCHING
+                    </span>
+                    {isOwner && watchingSavedFlash && (
+                      <span className="font-mono text-[10px] text-[#2D5940] font-bold">
+                        Saved
+                      </span>
+                    )}
+                  </div>
+
+                  {isOwner ? (
+                    <>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void commitNowWatching(watchingDraft);
+                        }}
+                        className="flex items-center gap-1.5"
+                      >
+                        <input
+                          type="text"
+                          maxLength={NOW_WATCHING_MAX_LENGTH}
+                          value={watchingDraft}
+                          disabled={watchingSaving}
+                          onChange={(e) => {
+                            setWatchingDraft(e.target.value);
+                            setWatchingSavedFlash(false);
+                            setWatchingError(null);
+                          }}
+                          placeholder="What are you watching or playing?"
+                          aria-label="Now watching or playing"
+                          className="zine-input flex-1 min-w-0 px-2.5 py-1.5 text-[16px] sm:text-[14px] min-h-[38px]"
+                        />
+                        {watchingDirty && (
+                          <button
+                            type="submit"
+                            disabled={watchingSaving}
+                            className="zine-btn-sm bg-[#5A7D5B] text-[#FFFDF7] font-pixel text-[9px] px-2.5 min-h-[38px] shrink-0 whitespace-nowrap"
+                          >
+                            {watchingSaving ? '...' : 'SAVE'}
+                          </button>
+                        )}
+                        {(watchingDraft.length > 0 || nowWatching.length > 0) && (
+                          <button
+                            type="button"
+                            disabled={watchingSaving}
+                            aria-label="Clear now watching"
+                            onClick={() => void commitNowWatching('')}
+                            className="zine-btn-sm bg-[#EFE7D4] text-[#5C554F] min-w-[36px] min-h-[38px] flex items-center justify-center shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </form>
+                      {watchingError && (
+                        <p className="text-[11.5px] font-bold text-[#99332E]" role="alert">
+                          {watchingError}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <div className="bg-[#FFFDF7] border-2 border-[#1C1917] px-3 py-2.5">
+                      {nowWatching ? (
+                        <p className="text-[14.5px] font-bold text-[#1C1917] leading-snug break-words">
+                          {nowWatching}
+                        </p>
+                      ) : (
+                        <p className="text-[13.5px] text-[#6B625A] italic">
+                          Nothing set right now.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                {/* Section 2: Owner-only private TO-DO list (completely hidden from visitors) */}
+                {isOwner && (
+                  <section className="flex flex-col gap-2 pt-3 border-t-2 border-[#1C1917]/15">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-pixel text-[9px] text-[#5C554F] tracking-wider">
+                        TO-DO
+                      </span>
+                      <span className="font-mono text-[10px] text-[#6B625A] tabular-nums">
+                        {activeFull
+                          ? `${MAX_ACTIVE_TODOS}/${MAX_ACTIVE_TODOS} full`
+                          : todoSaving
+                            ? 'Syncing…'
+                            : todoState.active.length >= 40
+                              ? `${todoState.active.length}/${MAX_ACTIVE_TODOS} · Synced`
+                              : 'Private · Synced'}
+                      </span>
+                    </div>
+
+                    {(todoLocalError || todoSyncError) && (
+                      <p
+                        className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] px-2.5 py-1.5"
+                        role="alert"
+                      >
+                        {todoLocalError || todoSyncError}
+                      </p>
+                    )}
+
+                    {/* Quick Add row */}
+                    <form onSubmit={handleAddTodo} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={MAX_TODO_TEXT}
+                        disabled={activeFull}
+                        value={todoInput}
+                        onChange={(e) => {
+                          setTodoInput(e.target.value);
+                          setTodoLocalError(null);
+                        }}
+                        placeholder={
+                          activeFull
+                            ? `List full (${MAX_ACTIVE_TODOS}/${MAX_ACTIVE_TODOS}) — finish a task`
+                            : 'Add a task...'
+                        }
+                        aria-label="Add a task"
+                        className="zine-input flex-1 min-w-0 px-2.5 py-1.5 text-[16px] sm:text-[14px] min-h-[38px] disabled:opacity-60"
+                      />
+                      <button
+                        type="submit"
+                        disabled={activeFull || todoInput.trim().length === 0}
+                        aria-label="Add task"
+                        className="zine-btn-sm bg-[#E8A849] text-[#1C1917] min-w-[38px] min-h-[38px] flex items-center justify-center shrink-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </form>
+
+                    {todoState.active.length === 0 ? (
+                      <p className="text-[12.5px] text-[#6B625A] py-2 text-center bg-[#EFE7D4]/60 border border-dashed border-[#1C1917]/25">
+                        Clear list for now.
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-1.5">
+                        {todoState.active.map((item, idx) => {
+                          const isEditing = editingTodoId === item.id;
+                          return (
+                            <li
+                              key={item.id}
+                              className={`border-2 border-[#1C1917] px-1.5 py-1 flex items-center gap-1 ${
+                                item.done ? 'bg-[#EFE7D4]/80' : 'bg-[#FFFDF7]'
+                              }`}
+                            >
+                              {/* Crisp pixel checkbox */}
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={item.done}
+                                aria-label={item.done ? `Mark "${item.text}" incomplete` : `Complete "${item.text}"`}
+                                onClick={() =>
+                                  applyTodoUpdate((prev) => toggleTodo(prev, item.id))
+                                }
+                                className="min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0 cursor-pointer focus-ring"
+                              >
+                                <span
+                                  className={`w-4 h-4 border-2 border-[#1C1917] flex items-center justify-center ${
+                                    item.done ? 'bg-[#5A7D5B] text-[#FFFDF7]' : 'bg-[#FFFDF7]'
+                                  }`}
+                                >
+                                  {item.done && <Check className="w-3 h-3 stroke-[3]" />}
+                                </span>
+                              </button>
+
+                              {/* Task text / inline edit */}
+                              <div className="min-w-0 flex-1 py-0.5">
+                                {isEditing ? (
+                                  <input
+                                    type="text"
+                                    maxLength={MAX_TODO_TEXT}
+                                    autoFocus
+                                    value={editingTodoText}
+                                    onChange={(e) => setEditingTodoText(e.target.value)}
+                                    onBlur={() => commitEditTodo(item.id)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        commitEditTodo(item.id);
+                                      } else if (e.key === 'Escape') {
+                                        e.preventDefault();
+                                        todoEditCancelRef.current = true;
+                                        setEditingTodoId(null);
+                                        setEditingTodoText('');
+                                      }
+                                    }}
+                                    aria-label="Edit task"
+                                    className="zine-input w-full px-1.5 py-1 text-[16px] sm:text-[13.5px] min-h-[34px]"
+                                  />
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditTodo(item.id, item.text)}
+                                    className="w-full text-left min-h-[34px] flex flex-col justify-center cursor-pointer focus-ring rounded-sm px-0.5"
+                                  >
+                                    <span
+                                      className={`text-[13.5px] leading-snug break-words ${
+                                        item.done
+                                          ? 'line-through text-[#6B625A] decoration-[#6B625A]/80'
+                                          : 'text-[#1C1917]'
+                                      }`}
+                                    >
+                                      {item.text}
+                                    </span>
+                                    {item.done && item.completedAt !== null && (
+                                      <span className="font-mono text-[9.5px] text-[#6B625A]/90 leading-tight mt-0.5">
+                                        {formatArchiveCountdown(item.completedAt)}
+                                      </span>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Minimal reorder + delete controls */}
+                              <div className="flex items-center shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  aria-label={`Move "${item.text}" up`}
+                                  onClick={() =>
+                                    applyTodoUpdate((prev) => moveTodo(prev, idx, -1))
+                                  }
+                                  className="min-w-[28px] min-h-[36px] flex items-center justify-center text-[#5C554F] disabled:opacity-25 cursor-pointer disabled:cursor-default focus-ring"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === todoState.active.length - 1}
+                                  aria-label={`Move "${item.text}" down`}
+                                  onClick={() =>
+                                    applyTodoUpdate((prev) => moveTodo(prev, idx, 1))
+                                  }
+                                  className="min-w-[28px] min-h-[36px] flex items-center justify-center text-[#5C554F] disabled:opacity-25 cursor-pointer disabled:cursor-default focus-ring"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete "${item.text}"`}
+                                  onClick={() =>
+                                    applyTodoUpdate((prev) => deleteTodo(prev, item.id))
+                                  }
+                                  className="min-w-[32px] min-h-[36px] flex items-center justify-center text-[#7D1F1C]/80 hover:text-[#7D1F1C] cursor-pointer focus-ring"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </div>
+            )
           )}
 
           {hotspot === 'music' && (
@@ -2051,6 +2328,18 @@ export function HotspotModal({
             </div>
           )}
         </div>
+
+        {hotspot === 'desk' && isOwner && deskView === 'main' && (
+          <div className="px-4 py-2 bg-[#F6F1E3] border-t border-[#1C1917]/15 flex items-center justify-end shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenArchive}
+              className="font-mono text-[11px] text-[#6B625A] hover:text-[#1C1917] underline decoration-[#6B625A]/50 underline-offset-2 tabular-nums cursor-pointer min-h-[28px] px-1 focus-ring"
+            >
+              Archive · {todoState.allTimeCompleted} done
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -499,6 +499,13 @@ export function CreditsModal({
             </form>
           )}
         </div>
+
+        {/* Quiet version footer */}
+        <div className="px-3 py-1.5 bg-[#F6F1E3] border-t border-[#1C1917]/15 flex items-center justify-end shrink-0">
+          <span className="font-mono text-[10px] text-[#6B625A]/80 tabular-nums select-none">
+            v{__APP_VERSION__}
+          </span>
+        </div>
       </div>
     </div>
   );

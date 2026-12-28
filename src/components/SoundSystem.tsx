@@ -248,7 +248,11 @@ function DeckPlayerSprite({ playing }: { playing: boolean }) {
  *   [Retro Recessed Display] [Play/Pause] [Next] [Mixer]
  * Fits comfortably on 360–412px mobile screens with zero horizontal overflow.
  */
-export function SoundSystemPill() {
+export function SoundSystemPill({
+  onDrawerOpenChange,
+}: {
+  onDrawerOpenChange?: (open: boolean) => void;
+} = {}) {
   const {
     tracks,
     activeTrack,
@@ -260,6 +264,7 @@ export function SoundSystemPill() {
     togglePlay,
     nextTrack,
   } = useAudio();
+  const updateDrawerOpen = onDrawerOpenChange ?? setDrawerOpen;
 
   const hasTracks = tracks.length > 0;
   const displayTitle = activeTrack ? activeTrack.title : 'RADIO';
@@ -273,7 +278,7 @@ export function SoundSystemPill() {
       {/* Left: Retro recessed espresso display */}
       <button
         type="button"
-        onClick={() => setDrawerOpen(!drawerOpen)}
+        onClick={() => updateDrawerOpen(!drawerOpen)}
         aria-label="Open Sound System mixer"
         className="min-w-0 flex-1 bg-[#2A241E] border-2 border-[#1C1917] shadow-[inset_0_2px_0_rgba(0,0,0,0.45)] px-1.5 py-0.5 min-h-[40px] flex items-center justify-between gap-1.5 text-left cursor-pointer active:translate-y-[1px] transition-transform"
       >
@@ -344,7 +349,7 @@ export function SoundSystemPill() {
 
         <button
           type="button"
-          onClick={() => setDrawerOpen(!drawerOpen)}
+          onClick={() => updateDrawerOpen(!drawerOpen)}
           aria-label="Open mixer"
           title="Open mixer"
           className={`zine-btn-sm font-pixel text-[8px] px-2 min-h-[40px] inline-flex items-center justify-center gap-1 whitespace-nowrap ${
@@ -364,7 +369,13 @@ export function SoundSystemPill() {
  * Expanded pixel-styled Sound System drawer/modal (RADIO + ROOM SOUNDS).
  * Closes on backdrop click or Esc key; fits cleanly at 360–412px with zero horizontal scroll.
  */
-export function SoundSystemDrawer({ currentWeather }: { currentWeather: AtmosphereMode }) {
+export function SoundSystemDrawer({
+  currentWeather,
+  onDrawerOpenChange,
+}: {
+  currentWeather: AtmosphereMode;
+  onDrawerOpenChange?: (open: boolean) => void;
+}) {
   const {
     tracks,
     activeTrack,
@@ -388,6 +399,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
     setAmbienceVolume,
     setWeatherSync,
   } = useAudio();
+  const updateDrawerOpen = onDrawerOpenChange ?? setDrawerOpen;
 
   const knobOk = useAudioSpriteOk('slider_knob');
   const sliderClass = knobOk ? 'pixel-slider' : 'pixel-slider pixel-slider-fallback';
@@ -395,11 +407,11 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
   useEffect(() => {
     if (!drawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false);
+      if (e.key === 'Escape') updateDrawerOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerOpen, setDrawerOpen]);
+  }, [drawerOpen, updateDrawerOpen]);
 
   if (!drawerOpen) return null;
 
@@ -412,7 +424,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
       role="dialog"
       aria-modal="true"
       aria-labelledby="sound-system-title"
-      onClick={() => setDrawerOpen(false)}
+      onClick={() => updateDrawerOpen(false)}
     >
       <div
         className="w-full max-w-[392px] max-h-[86dvh] bg-[#F6F1E3] zine-card flex flex-col overflow-hidden animate-sheet-in"
@@ -448,7 +460,7 @@ export function SoundSystemDrawer({ currentWeather }: { currentWeather: Atmosphe
             </button>
             <button
               type="button"
-              onClick={() => setDrawerOpen(false)}
+              onClick={() => updateDrawerOpen(false)}
               aria-label="Close sound system"
               className="zine-btn-sm bg-[#FFFDF7] text-[#1C1917] min-w-[36px] min-h-[36px] flex items-center justify-center"
             >

@@ -4,7 +4,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInAnonymously,
+  type OAuthCredential,
+  type User,
+} from 'firebase/auth';
 import {
   collection,
   doc,
@@ -14,11 +19,22 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType, testConnection } from './lib/firebase';
+import {
+  completeAccountSwitch,
+  extractCredentialFromLinkError,
+  extractEmailFromLinkError,
+  mapAuthErrorMessage,
+  mergeJoinedTowers,
+  signOutToAnonymous,
+  startGoogleLink,
+} from './lib/auth';
 import { usePWAInstall } from './lib/usePWAInstall';
 import {
+  clearSavedTowers,
   clearSavedTowerUnit,
   loadSavedTowers,
   removeSavedTower,
+  replaceSavedTowers,
   upsertSavedTower,
 } from './lib/savedTowers';
 import {
@@ -50,18 +66,36 @@ import {
   normalizeTowerCode,
   payRentNote,
   postRooftopNote,
+  savePrivateProfile,
+  savePrivateTodos,
   slipPrivateNote,
+  subscribePrivateProfile,
+  subscribePrivateTodos,
   subscribeToUnitStamps,
   subscribeUnitGifts,
   toggleRooftopReaction,
   updateTowerSubtitle,
-  updateUnitGames,
+  updateUnitNowWatching,
   updateUnitPet,
   updateUnitRoom,
   updateUnitShelf,
   updateUnitShelfDecor,
   updateUnitStatus,
 } from './lib/towerService';
+import {
+  archiveExpiredTodos,
+  emptyTodoState,
+  getNowWatchingLegacyKey,
+  getNowWatchingMigratedKey,
+  getTodoMigratedKey,
+  NOW_WATCHING_MAX_LENGTH,
+  readLegacyUnitTodos,
+  readTodoCache,
+  resolveUnitNowWatching,
+  sanitizeTodoState,
+  writeTodoCache,
+  type TodoState,
+} from './lib/todos';
 import { filterActiveGifts, GIFT_BY_ID, type GiftId } from './lib/gifts';
 import {
   filterActiveStamps,
@@ -98,6 +132,7 @@ import { LandingView } from './components/LandingView';
 import { TowerExteriorView } from './components/TowerExteriorView';
 import { RoomInteriorView } from './components/RoomInteriorView';
 import { RooftopView } from './components/RooftopView';
+import { SignOutModal, SwitchAccountModal } from './components/AccountModals';
 import { CustomizeSheet, type RoomDraft } from './components/CustomizeSheet';
 import {
   DisplayNameSheet,
@@ -186,12 +221,27 @@ function isSpriteSheetMode(): boolean {
 // Decoupled Time of Day × Weather state helpers live in src/lib/atmosphere.ts.
 
 function TinyWalkUpApp() {
-  const { applyWeatherPreset } = useAudio();
+  const { applyWeatherPreset, setDrawerOpen } = useAudio();
   const [user, setUser] = useState<User | null>(null);
+  const [authMeta, setAuthMeta] = useState<{ isAnonymous: boolean; email: string | null }>({
+    isAnonymous: true,
+    email: null,
+  });
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [switchModalOpen, setSwitchModalOpen] = useState(false);
+  const [signOutModalOpen, setSignOutModalOpen] = useState(false);
+  const [pendingSwitchEmail, setPendingSwitchEmail] = useState<string | null>(null);
+  const pendingSwitchRef = useRef<{ credential: OAuthCredential; email: string } | null>(null);
+  const pendingProfileMergeRef = useRef(false);
+  const prevUidRef = useRef<string | null>(null);
+  const profileUnsubRef = useRef<(() => void) | null>(null);
+  const [profileSyncTick, setProfileSyncTick] = useState(0);
 
   const [view, setView] = useState<ViewMode>('loading');
+  const [landingMode, setLandingMode] = useState<'home' | 'create' | 'join'>('home');
   const [tower, setTower] = useState<Tower | null>(null);
   const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -209,6 +259,18 @@ function TinyWalkUpApp() {
   const [activeHotspot, setActiveHotspot] = useState<HotspotId | null>(null);
   const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>('inbox');
   const [shelfTab, setShelfTab] = useState<'books' | 'decor'>('books');
+  const [nowWatchingOptimistic, setNowWatchingOptimistic] = useState<{
+    key: string;
+    value: string;
+  } | null>(null);
+  const [todoState, setTodoState] = useState<TodoState>(() => emptyTodoState());
+  const [todoSyncError, setTodoSyncError] = useState<string | null>(null);
+  const [todoSaving, setTodoSaving] = useState(false);
+  const todoConfirmedRef = useRef<TodoState>(emptyTodoState());
+  const todoFromCacheRef = useRef<boolean>(true);
+  const todoMigrationInFlightRef = useRef<boolean>(false);
+  const todoAutoArchiveWriteRef = useRef<boolean>(false);
+  const nowWatchingMigAttemptRef = useRef<Record<string, boolean>>({});
   const [customizeTab, setCustomizeTab] = useState<'style' | 'room' | null>(null);
   const [roomDraft, setRoomDraft] = useState<RoomDraft | null>(null);
   const [confirmMoveOut, setConfirmMoveOut] = useState(false);
@@ -416,14 +478,18 @@ function TinyWalkUpApp() {
     setShowInstallModal(false);
     setShowWaitlistModal(false);
     setWeatherMenuOpen(false);
+    setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
     setNotFoundCode(null);
     setMissingSavedTower(null);
+    setSwitchModalOpen(false);
+    setSignOutModalOpen(false);
+    setLandingMode('home');
     setSavedTowers(loadSavedTowers());
     setView('landing');
-  }, []);
+  }, [setDrawerOpen]);
 
   const resetToTowerState = useCallback(() => {
     openFrontDoorOnEnterRef.current = false;
@@ -437,11 +503,12 @@ function TinyWalkUpApp() {
     setShowInstallModal(false);
     setShowWaitlistModal(false);
     setWeatherMenuOpen(false);
+    setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
     setView('tower');
-  }, []);
+  }, [setDrawerOpen]);
 
   const resetToRooftopState = useCallback(() => {
     openFrontDoorOnEnterRef.current = false;
@@ -455,11 +522,12 @@ function TinyWalkUpApp() {
     setShowInstallModal(false);
     setShowWaitlistModal(false);
     setWeatherMenuOpen(false);
+    setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
     setSlideDir(null);
     setView('rooftop');
-  }, []);
+  }, [setDrawerOpen]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -479,6 +547,10 @@ function TinyWalkUpApp() {
     setAuthError(null);
     if (auth.currentUser) {
       setUser(auth.currentUser);
+      setAuthMeta({
+        isAnonymous: auth.currentUser.isAnonymous,
+        email: auth.currentUser.email ?? null,
+      });
       setAuthReady(true);
       return;
     }
@@ -505,6 +577,10 @@ function TinyWalkUpApp() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       setUser(fbUser);
+      setAuthMeta({
+        isAnonymous: fbUser ? fbUser.isAnonymous : true,
+        email: fbUser?.email ?? null,
+      });
       if (fbUser) {
         setAuthError(null);
         setAuthReady(true);
@@ -624,6 +700,7 @@ function TinyWalkUpApp() {
           setView('tower');
         } else {
           setNotFoundCode(code);
+          setLandingMode('join');
           replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
           setView('landing');
         }
@@ -631,6 +708,7 @@ function TinyWalkUpApp() {
         if (!cancelled) {
           initialHistorySeededRef.current = true;
           setNotFoundCode(code);
+          setLandingMode('join');
           replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
           setView('landing');
         }
@@ -662,6 +740,8 @@ function TinyWalkUpApp() {
           setShowWaitlistModal(true);
         } else if (navState.modal === 'atmosphere') {
           setWeatherMenuOpen(true);
+        } else if (navState.modal === 'sound') {
+          setDrawerOpen(true);
         } else if (navState.modal === 'host') {
           setShowHostMenu(true);
           setShowCollectRent(navState.confirm === 'collectRent');
@@ -683,7 +763,9 @@ function TinyWalkUpApp() {
 
       if (navState.view === 'rooftop') {
         resetToRooftopState();
-        if (navState.modal === 'name' && !pendingActionRef.current) {
+        if (navState.modal === 'sound') {
+          setDrawerOpen(true);
+        } else if (navState.modal === 'name' && !pendingActionRef.current) {
           replaceNav(
             { view: 'rooftop', towerCode: navState.towerCode, unitId: null, modal: null, confirm: null },
             navState.depth
@@ -720,6 +802,7 @@ function TinyWalkUpApp() {
         setRoomDraft(null);
         setConfirmMoveOut(false);
         setPendingAction(null);
+        setDrawerOpen(false);
         setDropGiftModalOpen(false);
         setOwnerGiftModalOpen(false);
         setPeekGiftModalOpen(false);
@@ -742,6 +825,7 @@ function TinyWalkUpApp() {
           setRoomDraft(null);
           setConfirmMoveOut(false);
           setPendingAction(null);
+          setDrawerOpen(false);
           setDropGiftModalOpen(false);
           setOwnerGiftModalOpen(false);
           setPeekGiftModalOpen(false);
@@ -749,6 +833,7 @@ function TinyWalkUpApp() {
         }
         setActiveHotspot(null);
         setPendingAction(null);
+        setDrawerOpen(false);
         setDropGiftModalOpen(false);
         setOwnerGiftModalOpen(false);
         setPeekGiftModalOpen(false);
@@ -761,22 +846,35 @@ function TinyWalkUpApp() {
                   ownerName: targetUnit.ownerName,
                   themeId: targetUnit.themeId,
                   palette: { ...targetUnit.palette },
-                  status: targetUnit.status || '',
                   wallTile: normalizeWallTileId(targetUnit.wallTile) ?? undefined,
                 }
               : null)
         );
         setConfirmMoveOut(navState.confirm === 'moveOut');
+        setSwitchModalOpen(navState.confirm === 'switchAccount');
+        setSignOutModalOpen(navState.confirm === 'signOut');
       } else if (navState.modal === 'atmosphere') {
         setActiveHotspot(null);
         setCustomizeTab(null);
         setRoomDraft(null);
         setConfirmMoveOut(false);
         setPendingAction(null);
+        setDrawerOpen(false);
         setDropGiftModalOpen(false);
         setOwnerGiftModalOpen(false);
         setPeekGiftModalOpen(false);
         setWeatherMenuOpen(true);
+      } else if (navState.modal === 'sound') {
+        setActiveHotspot(null);
+        setCustomizeTab(null);
+        setRoomDraft(null);
+        setConfirmMoveOut(false);
+        setPendingAction(null);
+        setWeatherMenuOpen(false);
+        setDropGiftModalOpen(false);
+        setOwnerGiftModalOpen(false);
+        setPeekGiftModalOpen(false);
+        setDrawerOpen(true);
       } else if (
         navState.modal === 'gift:drop' ||
         navState.modal === 'gift:owner' ||
@@ -788,11 +886,13 @@ function TinyWalkUpApp() {
         setConfirmMoveOut(false);
         setPendingAction(null);
         setWeatherMenuOpen(false);
+        setDrawerOpen(false);
         setDropGiftModalOpen(navState.modal === 'gift:drop');
         setOwnerGiftModalOpen(navState.modal === 'gift:owner');
         setPeekGiftModalOpen(navState.modal === 'gift:peek');
       } else if (navState.modal === 'name') {
         setWeatherMenuOpen(false);
+        setDrawerOpen(false);
         setDropGiftModalOpen(false);
         setOwnerGiftModalOpen(false);
         setPeekGiftModalOpen(false);
@@ -819,6 +919,7 @@ function TinyWalkUpApp() {
         setConfirmMoveOut(false);
         setPendingAction(null);
         setWeatherMenuOpen(false);
+        setDrawerOpen(false);
         setDropGiftModalOpen(false);
         setOwnerGiftModalOpen(false);
         setPeekGiftModalOpen(false);
@@ -838,6 +939,19 @@ function TinyWalkUpApp() {
           resetToHomeState();
           if (next.modal === 'install') {
             setShowInstallModal(true);
+          } else if (next.modal === 'sound') {
+            setDrawerOpen(true);
+          } else if (next.modal === 'create' || next.modal === 'join') {
+            setLandingMode(next.modal);
+          }
+          if (next.confirm === 'switchAccount') {
+            if (pendingSwitchRef.current) {
+              setSwitchModalOpen(true);
+            } else {
+              replaceNav({ view: 'home', towerCode: null, unitId: null, modal: next.modal, confirm: null }, next.depth);
+            }
+          } else if (next.confirm === 'signOut') {
+            setSignOutModalOpen(true);
           }
           return;
         }
@@ -899,11 +1013,132 @@ function TinyWalkUpApp() {
     return () => {
       window.removeEventListener('popstate', onPopState);
     };
-  }, [resetToHomeState, resetToTowerState, resetToRooftopState, showToast]);
+  }, [resetToHomeState, resetToTowerState, resetToRooftopState, setDrawerOpen, showToast]);
 
   // Live Firestore listeners scoped to active tower
   const towerCode = tower?.code ?? null;
   const uid = user?.uid ?? null;
+  const isGoogleLinked = Boolean(uid && !authMeta.isAnonymous);
+
+  const syncProfileIfLinked = useCallback(
+    (nextList: SavedTower[]) => {
+      if (!uid || authMeta.isAnonymous) return;
+      savePrivateProfile(uid, nextList).catch(() => {
+        showToast('Could not sync apartments right now.');
+      });
+    },
+    [uid, authMeta.isAnonymous, showToast]
+  );
+
+  // Clean teardown whenever Firebase Auth uid genuinely changes (account switch or sign out).
+  // Note: linking anonymous -> Google in place keeps the SAME uid and does NOT trigger this.
+  useEffect(() => {
+    const prevUid = prevUidRef.current;
+    prevUidRef.current = uid;
+    if (prevUid === null || prevUid === uid) return;
+
+    profileUnsubRef.current?.();
+    profileUnsubRef.current = null;
+    stampsUnsubRef.current?.();
+    stampsUnsubRef.current = null;
+    giftsUnsubRef.current?.();
+    giftsUnsubRef.current = null;
+
+    pendingProfileMergeRef.current = false;
+    pendingSwitchRef.current = null;
+    setPendingSwitchEmail(null);
+    setSwitchModalOpen(false);
+    setSignOutModalOpen(false);
+    setAccountError(null);
+    setPendingAction(null);
+    setInboxNotes([]);
+    setSentNotes([]);
+    setMyStamps([]);
+    setActiveUnitGifts([]);
+    setRooftopNotes([]);
+    setUnits([]);
+    setUnitsTowerCode(null);
+    setMyUnitId(null);
+    setTenantTowerCode(null);
+    setTodoState(emptyTodoState());
+    todoConfirmedRef.current = emptyTodoState();
+    todoFromCacheRef.current = true;
+    todoMigrationInFlightRef.current = false;
+    todoAutoArchiveWriteRef.current = false;
+    setTodoSyncError(null);
+    setTodoSaving(false);
+
+    // Clear outgoing user's local display tower cache so anonymous/other-account towers never leak.
+    clearSavedTowers();
+    setSavedTowers([]);
+
+    replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
+    setTower(null);
+    setActiveUnitId(null);
+    setActiveHotspot(null);
+    setCustomizeTab(null);
+    setRoomDraft(null);
+    setConfirmMoveOut(false);
+    setShowHostMenu(false);
+    setShowCollectRent(false);
+    setShowInstallModal(false);
+    setShowWaitlistModal(false);
+    setWeatherMenuOpen(false);
+    setDrawerOpen(false);
+    setConfirmEvictUnitId(null);
+    setSlideDir(null);
+    setNotFoundCode(null);
+    setMissingSavedTower(null);
+    setLandingMode('home');
+    if (uid) {
+      setView('landing');
+    }
+  }, [uid, setDrawerOpen]);
+
+  // Sync YOUR APARTMENTS with /users/{userId}/private/profile when signed in with Google
+  useEffect(() => {
+    profileUnsubRef.current?.();
+    profileUnsubRef.current = null;
+    const shouldSync =
+      authReady &&
+      Boolean(uid) &&
+      !authMeta.isAnonymous &&
+      (view === 'landing' || pendingProfileMergeRef.current);
+
+    if (!shouldSync || !uid) return;
+
+    const unsub = subscribePrivateProfile(
+      uid,
+      (snap) => {
+        if (pendingProfileMergeRef.current) {
+          // Wait for authoritative server snapshot before merging local anonymous towers once.
+          if (snap.fromCache) return;
+          pendingProfileMergeRef.current = false;
+          const localNow = loadSavedTowers();
+          const merged = mergeJoinedTowers(snap.joinedTowers, localNow);
+          const persisted = replaceSavedTowers(merged);
+          setSavedTowers(persisted);
+          savePrivateProfile(uid, persisted).catch(() => {
+            showToast('Could not finish syncing apartments.');
+          });
+          return;
+        }
+        if (snap.fromCache && !snap.exists) return;
+        const authoritative = replaceSavedTowers(snap.joinedTowers);
+        setSavedTowers(authoritative);
+      },
+      () => {
+        // Keep local cache usable if offline or rules not yet published.
+      }
+    );
+    profileUnsubRef.current = unsub;
+    return () => {
+      unsub();
+      if (profileUnsubRef.current === unsub) {
+        profileUnsubRef.current = null;
+      }
+    };
+  }, [authReady, uid, authMeta.isAnonymous, view, profileSyncTick, showToast]);
 
   useEffect(() => {
     inboxLoadedRef.current = false;
@@ -1065,18 +1300,6 @@ function TinyWalkUpApp() {
       );
     });
   }, [tower, uid, units, myUnitId]);
-
-  const occupiedSortedBottomUp = useMemo(
-    () =>
-      UNIT_ORDER_BOTTOM_UP.map((id) => units.find((u) => u.unitId === id)).filter(
-        (u): u is Unit => Boolean(u && u.occupied)
-      ),
-    [units]
-  );
-
-  const activeOccIndex = occupiedSortedBottomUp.findIndex((u) => u.unitId === activeUnitId);
-  const canGoUp = activeOccIndex >= 0 && occupiedSortedBottomUp.length > 1;
-  const canGoDown = activeOccIndex >= 0 && occupiedSortedBottomUp.length > 1;
 
   const unreadCount = useMemo(
     () => inboxNotes.filter((n) => !n.isRead && (!myUnitId || n.unitId === myUnitId)).length,
@@ -1256,6 +1479,237 @@ function TinyWalkUpApp() {
 
   const isHost = Boolean(tower && uid && tower.hostUid === uid);
   const isOwnerOfActive = Boolean(activeUnit && uid && activeUnit.ownerUid === uid);
+  const pcModalOpen = Boolean(
+    view === 'room' && tower && activeUnit && isOwnerOfActive && activeHotspot === 'desk' && uid
+  );
+  const activeWatchingKey = tower && activeUnit ? `${tower.code}_${activeUnit.unitId}` : '';
+  const activeNowWatching =
+    tower && activeUnit
+      ? nowWatchingOptimistic?.key === activeWatchingKey
+        ? nowWatchingOptimistic.value
+        : resolveUnitNowWatching(activeUnit)
+      : '';
+
+  // One-time safe migration for legacy localStorage nowWatching -> unit.nowWatching
+  useEffect(() => {
+    if (!pcModalOpen || !tower || !activeUnit) return;
+    if (activeUnit.nowWatching !== undefined) return;
+    const tCode = tower.code;
+    const uId = activeUnit.unitId;
+    const migKey = getNowWatchingMigratedKey(tCode, uId);
+    if (nowWatchingMigAttemptRef.current[migKey]) return;
+    try {
+      if (window.localStorage.getItem(migKey)) return;
+      const legacyKey = getNowWatchingLegacyKey(tCode, uId);
+      const rawLegacy = window.localStorage.getItem(legacyKey);
+      const cleanLegacy = (rawLegacy ?? '').trim().slice(0, NOW_WATCHING_MAX_LENGTH);
+      if (!cleanLegacy) {
+        window.localStorage.setItem(migKey, '1');
+        if (rawLegacy !== null) window.localStorage.removeItem(legacyKey);
+        return;
+      }
+      nowWatchingMigAttemptRef.current[migKey] = true;
+      void updateUnitNowWatching(tCode, uId, cleanLegacy)
+        .then(() => {
+          try {
+            window.localStorage.setItem(migKey, '1');
+            window.localStorage.removeItem(legacyKey);
+          } catch {
+            // ignore storage errors
+          }
+        })
+        .catch(() => {
+          delete nowWatchingMigAttemptRef.current[migKey];
+        });
+    } catch {
+      // ignore storage errors
+    }
+  }, [pcModalOpen, tower?.code, activeUnit?.unitId, activeUnit?.nowWatching]);
+
+  // Modal-scoped listener for /users/{userId}/private/todos (strictly zero idle listeners)
+  useEffect(() => {
+    if (!pcModalOpen || !uid || !tower || !activeUnit) {
+      setTodoSyncError(null);
+      todoFromCacheRef.current = true;
+      todoMigrationInFlightRef.current = false;
+      todoAutoArchiveWriteRef.current = false;
+      return;
+    }
+
+    const tCode = tower.code;
+    const uId = activeUnit.unitId;
+
+    // Instant paint from user-keyed display cache (never overwrites newer server snapshots)
+    const cached = readTodoCache(uid);
+    if (cached) {
+      setTodoState(cached);
+      todoConfirmedRef.current = cached;
+    } else {
+      const empty = emptyTodoState();
+      setTodoState(empty);
+      todoConfirmedRef.current = empty;
+    }
+    setTodoSyncError(null);
+    todoFromCacheRef.current = true;
+
+    let cancelled = false;
+    const unsub = subscribePrivateTodos(
+      uid,
+      (snap) => {
+        if (cancelled) return;
+        todoFromCacheRef.current = snap.fromCache;
+        setTodoSyncError(null);
+
+        if (!snap.exists) {
+          if (!snap.fromCache && !todoMigrationInFlightRef.current) {
+            const migKey = getTodoMigratedKey(uid);
+            let alreadyMigrated = false;
+            try {
+              alreadyMigrated = Boolean(window.localStorage.getItem(migKey));
+            } catch {
+              alreadyMigrated = false;
+            }
+            if (!alreadyMigrated) {
+              const legacy = readLegacyUnitTodos(tCode, uId);
+              if (legacy && (legacy.active.length > 0 || legacy.archived.length > 0)) {
+                todoMigrationInFlightRef.current = true;
+                setTodoSaving(true);
+                void savePrivateTodos(uid, legacy)
+                  .then(() => {
+                    try {
+                      window.localStorage.setItem(migKey, '1');
+                    } catch {
+                      // ignore storage errors
+                    }
+                    if (!cancelled) {
+                      todoConfirmedRef.current = legacy;
+                      setTodoState(legacy);
+                      writeTodoCache(uid, legacy);
+                    }
+                  })
+                  .catch(() => {
+                    if (!cancelled) {
+                      setTodoSyncError('Could not migrate local tasks. Check connection or rules.');
+                      showToast('Could not migrate local tasks.');
+                    }
+                  })
+                  .finally(() => {
+                    todoMigrationInFlightRef.current = false;
+                    if (!cancelled) setTodoSaving(false);
+                  });
+              } else {
+                try {
+                  window.localStorage.setItem(migKey, '1');
+                } catch {
+                  // ignore storage errors
+                }
+              }
+            }
+          }
+          return;
+        }
+
+        const sanitized = sanitizeTodoState(snap.data);
+        const { state: archived, changed } = archiveExpiredTodos(sanitized);
+        todoConfirmedRef.current = archived;
+        setTodoState(archived);
+        writeTodoCache(uid, archived);
+
+        // Guard auto-archive write strictly with !fromCache && changed === true
+        if (!snap.fromCache && changed && !todoAutoArchiveWriteRef.current) {
+          todoAutoArchiveWriteRef.current = true;
+          void savePrivateTodos(uid, archived)
+            .catch(() => {
+              if (!cancelled) {
+                setTodoSyncError('Could not sync auto-archive. Check connection.');
+              }
+            })
+            .finally(() => {
+              todoAutoArchiveWriteRef.current = false;
+            });
+        }
+      },
+      () => {
+        if (cancelled) return;
+        setTodoSyncError('Could not sync tasks. Check connection or Firestore rules.');
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [pcModalOpen, uid, tower?.code, activeUnit?.unitId, showToast]);
+
+  const handleSaveNowWatching = useCallback(
+    async (rawValue: string): Promise<boolean> => {
+      if (!tower || !activeUnit) return false;
+      const tCode = tower.code;
+      const uId = activeUnit.unitId;
+      const clean = rawValue.trim().slice(0, NOW_WATCHING_MAX_LENGTH);
+      const key = `${tCode}_${uId}`;
+      setNowWatchingOptimistic({ key, value: clean });
+      try {
+        await updateUnitNowWatching(tCode, uId, clean);
+        setNowWatchingOptimistic((cur) => (cur?.key === key && cur.value === clean ? null : cur));
+        showToast(clean ? 'Saved!' : 'Cleared.');
+        return true;
+      } catch {
+        setNowWatchingOptimistic((cur) => (cur?.key === key ? null : cur));
+        showToast('Could not save now watching.');
+        return false;
+      }
+    },
+    [tower, activeUnit, showToast]
+  );
+
+  const handleCommitTodoState = useCallback(
+    async (nextRaw: TodoState): Promise<boolean> => {
+      if (!uid) return false;
+      const sanitized = sanitizeTodoState(nextRaw);
+      const { state: next } = archiveExpiredTodos(sanitized);
+      const rollback = todoConfirmedRef.current;
+      setTodoState(next);
+      writeTodoCache(uid, next);
+      setTodoSyncError(null);
+      setTodoSaving(true);
+      try {
+        await savePrivateTodos(uid, next);
+        todoConfirmedRef.current = next;
+        return true;
+      } catch {
+        setTodoState(rollback);
+        writeTodoCache(uid, rollback);
+        setTodoSyncError('Could not sync tasks. Reverted to last saved list.');
+        showToast('Could not save tasks.');
+        return false;
+      } finally {
+        setTodoSaving(false);
+      }
+    },
+    [uid, showToast]
+  );
+
+  const handleCheckTodoArchive = useCallback(() => {
+    if (!uid) return;
+    const { state: archived, changed } = archiveExpiredTodos(todoState);
+    if (!changed) return;
+    setTodoState(archived);
+    writeTodoCache(uid, archived);
+    if (!todoFromCacheRef.current && !todoAutoArchiveWriteRef.current) {
+      todoAutoArchiveWriteRef.current = true;
+      void savePrivateTodos(uid, archived)
+        .then(() => {
+          todoConfirmedRef.current = archived;
+        })
+        .catch(() => {
+          setTodoSyncError('Could not sync auto-archive. Check connection.');
+        })
+        .finally(() => {
+          todoAutoArchiveWriteRef.current = false;
+        });
+    }
+  }, [uid, todoState]);
 
   function saveDisplayName(name: string) {
     setDisplayName(name);
@@ -1272,8 +1726,8 @@ function TinyWalkUpApp() {
       try {
         await claimUnit(tower.code, action.unitId, uid, nameToUse);
         writeLastSeenStampsAt(tower.code, action.unitId, 0);
-        setSavedTowers((prev) =>
-          upsertSavedTower(
+        setSavedTowers((prev) => {
+          const next = upsertSavedTower(
             {
               towerId: tower.code,
               code: tower.code,
@@ -1284,8 +1738,10 @@ function TinyWalkUpApp() {
               lastVisitedAt: Date.now(),
             },
             prev
-          )
-        );
+          );
+          syncProfileIfLinked(next);
+          return next;
+        });
         showToast(`Moved into ${action.unitId}!`);
         setActiveUnitId(action.unitId);
         setActiveHotspot(null);
@@ -1405,8 +1861,8 @@ function TinyWalkUpApp() {
       setTower(created);
       setNotFoundCode(null);
       setMissingSavedTower(null);
-      setSavedTowers((prev) =>
-        upsertSavedTower(
+      setSavedTowers((prev) => {
+        const next = upsertSavedTower(
           {
             towerId: created.code,
             code: created.code,
@@ -1417,15 +1873,24 @@ function TinyWalkUpApp() {
             lastVisitedAt: Date.now(),
           },
           prev
-        )
-      );
-      pushNav({
-        view: 'tower',
+        );
+        syncProfileIfLinked(next);
+        return next;
+      });
+      const cur = readCurrentNavState();
+      const towerPayload = {
+        view: 'tower' as const,
         towerCode: created.code,
         unitId: null,
         modal: null,
         confirm: null,
-      });
+      };
+      if (cur?.view === 'home' && (cur.modal === 'create' || cur.modal === 'join')) {
+        replaceNav(towerPayload, cur.depth);
+      } else {
+        pushNav(towerPayload);
+      }
+      setLandingMode('home');
       setView('tower');
       showToast(`Tower ${created.code} built!`);
     } finally {
@@ -1443,8 +1908,8 @@ function TinyWalkUpApp() {
       setTower(found);
       setNotFoundCode(null);
       setMissingSavedTower(null);
-      setSavedTowers((prev) =>
-        upsertSavedTower(
+      setSavedTowers((prev) => {
+        const next = upsertSavedTower(
           {
             towerId: found.code,
             code: found.code,
@@ -1453,15 +1918,24 @@ function TinyWalkUpApp() {
             lastVisitedAt: Date.now(),
           },
           prev
-        )
-      );
-      pushNav({
-        view: 'tower',
+        );
+        syncProfileIfLinked(next);
+        return next;
+      });
+      const cur = readCurrentNavState();
+      const towerPayload = {
+        view: 'tower' as const,
         towerCode: found.code,
         unitId: null,
         modal: null,
         confirm: null,
-      });
+      };
+      if (cur?.view === 'home' && (cur.modal === 'create' || cur.modal === 'join')) {
+        replaceNav(towerPayload, cur.depth);
+      } else {
+        pushNav(towerPayload);
+      }
+      setLandingMode('home');
       setView('tower');
       showToast(`Welcome to ${found.name}!`);
     } finally {
@@ -1493,8 +1967,8 @@ function TinyWalkUpApp() {
           setRoomDraft(null);
           setConfirmMoveOut(false);
           setSlideDir(null);
-          setSavedTowers((prev) =>
-            upsertSavedTower(
+          setSavedTowers((prev) => {
+            const next = upsertSavedTower(
               {
                 towerId: found.code,
                 code: found.code,
@@ -1505,8 +1979,10 @@ function TinyWalkUpApp() {
                 lastVisitedAt: Date.now(),
               },
               prev
-            )
-          );
+            );
+            syncProfileIfLinked(next);
+            return next;
+          });
           // Seed tower underneath so Back from unit lands on Tower Exterior first, then Home
           const towerEntry = pushNav({
             view: 'tower',
@@ -1529,7 +2005,11 @@ function TinyWalkUpApp() {
           return;
         }
         // Unit is no longer owned by this session
-        setSavedTowers((prev) => clearSavedTowerUnit(saved.towerId, prev));
+        setSavedTowers((prev) => {
+          const next = clearSavedTowerUnit(saved.towerId, prev);
+          syncProfileIfLinked(next);
+          return next;
+        });
         setTower(found);
         setActiveUnitId(null);
         pushNav({
@@ -1546,8 +2026,8 @@ function TinyWalkUpApp() {
 
       setTower(found);
       setActiveUnitId(null);
-      setSavedTowers((prev) =>
-        upsertSavedTower(
+      setSavedTowers((prev) => {
+        const next = upsertSavedTower(
           {
             towerId: found.code,
             code: found.code,
@@ -1556,8 +2036,10 @@ function TinyWalkUpApp() {
             lastVisitedAt: Date.now(),
           },
           prev
-        )
-      );
+        );
+        syncProfileIfLinked(next);
+        return next;
+      });
       pushNav({
         view: 'tower',
         towerCode: found.code,
@@ -1574,8 +2056,151 @@ function TinyWalkUpApp() {
   }
 
   function handleRemoveSavedTower(towerId: string) {
-    setSavedTowers((prev) => removeSavedTower(towerId, prev));
+    setSavedTowers((prev) => {
+      const next = removeSavedTower(towerId, prev);
+      syncProfileIfLinked(next);
+      return next;
+    });
     setMissingSavedTower((curr) => (curr && curr.towerId === towerId ? null : curr));
+  }
+
+  function openAccountConfirmModal(kind: 'switchAccount' | 'signOut') {
+    if (kind === 'switchAccount') {
+      setSwitchModalOpen(true);
+    } else {
+      setSignOutModalOpen(true);
+    }
+    const cur = readCurrentNavState();
+    if (cur) {
+      if (cur.confirm !== kind) {
+        pushNav({
+          view: cur.view,
+          towerCode: cur.towerCode,
+          unitId: cur.unitId,
+          modal: cur.modal,
+          confirm: kind,
+        });
+      }
+      return;
+    }
+    const fallbackView = view === 'landing' || view === 'loading' ? 'home' : view;
+    pushNav({
+      view: fallbackView,
+      towerCode: fallbackView === 'home' ? null : tower?.code ?? null,
+      unitId: fallbackView === 'room' ? activeUnitId : null,
+      modal: customizeTab ? 'customize' : null,
+      confirm: kind,
+    });
+  }
+
+  function closeAccountConfirmModal(kind: 'switchAccount' | 'signOut') {
+    const clearState = () => {
+      if (kind === 'switchAccount') {
+        pendingSwitchRef.current = null;
+        setPendingSwitchEmail(null);
+        setSwitchModalOpen(false);
+      } else {
+        setSignOutModalOpen(false);
+      }
+    };
+    const cur = readCurrentNavState();
+    if (cur?.confirm === kind) {
+      popNavSteps(1, () => {
+        replaceNav({
+          view: cur.view,
+          towerCode: cur.towerCode,
+          unitId: cur.unitId,
+          modal: cur.modal,
+          confirm: null,
+        });
+        clearState();
+      });
+    } else {
+      clearState();
+    }
+  }
+
+  function handleConnectGoogle() {
+    const currentUser = auth.currentUser;
+    if (!currentUser || !authReady || !currentUser.isAnonymous || accountBusy) return;
+    setAccountError(null);
+    setAccountBusy(true);
+    // IMPORTANT: linkWithPopup MUST run synchronously inside the click handler (zero prior awaits)
+    // so iOS Safari and mobile browsers do not block the Google sign-in popup.
+    startGoogleLink(currentUser)
+      .then((result) => {
+        pendingProfileMergeRef.current = true;
+        setUser(result.user);
+        setAuthMeta({
+          isAnonymous: result.user.isAnonymous,
+          email: result.user.email ?? null,
+        });
+        setProfileSyncTick((t) => t + 1);
+        setAccountError(null);
+        setAccountBusy(false);
+        showToast('Google account connected!');
+      })
+      .catch((err) => {
+        setAccountBusy(false);
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/credential-already-in-use') {
+          const cred = extractCredentialFromLinkError(err);
+          if (!cred) {
+            setAccountError('Could not read Google sign-in details. Please try again.');
+            return;
+          }
+          const email = extractEmailFromLinkError(err) || 'that Google account';
+          pendingSwitchRef.current = { credential: cred, email };
+          setPendingSwitchEmail(email);
+          openAccountConfirmModal('switchAccount');
+          return;
+        }
+        const friendly = mapAuthErrorMessage(err);
+        if (friendly) {
+          setAccountError(friendly);
+        }
+      });
+  }
+
+  async function handleConfirmSwitchAccount() {
+    const pending = pendingSwitchRef.current;
+    if (!pending || accountBusy) {
+      closeAccountConfirmModal('switchAccount');
+      return;
+    }
+    setAccountBusy(true);
+    setAccountError(null);
+    try {
+      // Never delete the anonymous user — switch directly to the existing Google account.
+      await completeAccountSwitch(pending.credential);
+      pendingSwitchRef.current = null;
+      setPendingSwitchEmail(null);
+      setSwitchModalOpen(false);
+      showToast(`Signed in as ${pending.email}`);
+    } catch (err) {
+      const friendly = mapAuthErrorMessage(err);
+      setAccountError(friendly || 'Could not switch accounts. Please try again.');
+      closeAccountConfirmModal('switchAccount');
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
+  async function handleConfirmSignOut() {
+    if (accountBusy) return;
+    setAccountBusy(true);
+    setAccountError(null);
+    try {
+      // Returns cleanly to a fresh anonymous session; linked Google data remains intact.
+      await signOutToAnonymous();
+      setSignOutModalOpen(false);
+      showToast('Signed out. Back to guest mode.');
+    } catch {
+      setAccountError('Could not sign out right now. Please try again.');
+      closeAccountConfirmModal('signOut');
+    } finally {
+      setAccountBusy(false);
+    }
   }
 
   async function handleCopyInvite() {
@@ -1629,6 +2254,50 @@ function TinyWalkUpApp() {
       }
       setWeatherMenuOpen(false);
     });
+  }
+
+  function handleSoundDrawerOpenChange(nextOpen: boolean) {
+    if (nextOpen) {
+      setDrawerOpen(true);
+      const cur = readCurrentNavState();
+      if (cur) {
+        if (cur.modal !== 'sound') {
+          pushNav({
+            view: cur.view,
+            towerCode: cur.towerCode,
+            unitId: cur.unitId,
+            modal: 'sound',
+            confirm: null,
+          });
+        }
+      } else {
+        const fallbackView = view === 'landing' || view === 'loading' ? 'home' : view;
+        pushNav({
+          view: fallbackView,
+          towerCode: fallbackView === 'home' ? null : tower?.code ?? null,
+          unitId: fallbackView === 'room' ? activeUnitId : null,
+          modal: 'sound',
+          confirm: null,
+        });
+      }
+      return;
+    }
+
+    const cur = readCurrentNavState();
+    if (cur?.modal === 'sound') {
+      popNavSteps(1, () => {
+        replaceNav({
+          view: cur.view,
+          towerCode: cur.towerCode,
+          unitId: cur.unitId,
+          modal: null,
+          confirm: null,
+        });
+        setDrawerOpen(false);
+      });
+    } else {
+      setDrawerOpen(false);
+    }
   }
 
   function openGiftModal(kind: 'gift:drop' | 'gift:owner' | 'gift:peek', replace = false) {
@@ -1835,37 +2504,12 @@ function TinyWalkUpApp() {
     setView('room');
   }
 
-  function handleElevator(dir: 'up' | 'down') {
-    if (occupiedSortedBottomUp.length < 2 || activeOccIndex < 0) return;
-    const len = occupiedSortedBottomUp.length;
-    const nextIdx =
-      dir === 'up' ? (activeOccIndex + 1) % len : (activeOccIndex - 1 + len) % len;
-    const nextUnitId = occupiedSortedBottomUp[nextIdx].unitId;
-    setSlideDir(dir);
-    setActiveUnitId(nextUnitId);
-    setActiveHotspot(null);
-    setCustomizeTab(null);
-    setRoomDraft(null);
-    setConfirmMoveOut(false);
-    if (tower) {
-      // replaceState keeps the same depth so hopping floors never stacks extra Back steps
-      replaceNav({
-        view: 'room',
-        towerCode: tower.code,
-        unitId: nextUnitId,
-        modal: null,
-        confirm: null,
-      });
-    }
-  }
-
   function handleOpenEdit(tab: 'style' | 'room' = 'style') {
     if (!activeUnit) return;
     setRoomDraft({
       ownerName: activeUnit.ownerName,
       themeId: activeUnit.themeId,
       palette: { ...activeUnit.palette },
-      status: activeUnit.status || '',
       wallTile: normalizeWallTileId(activeUnit.wallTile) ?? undefined,
     });
     setConfirmMoveOut(false);
@@ -2085,6 +2729,35 @@ function TinyWalkUpApp() {
     }
   }
 
+  function handleLandingModeChange(nextMode: 'home' | 'create' | 'join') {
+    if (nextMode === 'create' || nextMode === 'join') {
+      setLandingMode(nextMode);
+      const cur = readCurrentNavState();
+      if (cur?.view === 'home' && cur.modal === nextMode) {
+        return;
+      }
+      if (cur?.view === 'home' && (cur.modal === 'create' || cur.modal === 'join')) {
+        replaceNav(
+          { view: 'home', towerCode: null, unitId: null, modal: nextMode, confirm: null },
+          cur.depth
+        );
+      } else {
+        pushNav({ view: 'home', towerCode: null, unitId: null, modal: nextMode, confirm: null });
+      }
+      return;
+    }
+
+    const cur = readCurrentNavState();
+    if (cur?.view === 'home' && (cur.modal === 'create' || cur.modal === 'join')) {
+      popNavSteps(1, () => {
+        replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
+        setLandingMode('home');
+      });
+    } else {
+      setLandingMode('home');
+    }
+  }
+
   function handleGoHome() {
     popNavSteps(1, () => {
       replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
@@ -2108,10 +2781,22 @@ function TinyWalkUpApp() {
   async function handleSaveRoom() {
     if (!tower || !activeUnit || !uid || !roomDraft) return;
     const cleanName = roomDraft.ownerName.trim().slice(0, 14);
-    await updateUnitRoom(tower.code, activeUnit.unitId, uid, roomDraft, activeUnit.ownerName);
+    // Explicitly omit `status` so SAVE ROOM never overwrites or wipes edits made via the Window hotspot.
+    await updateUnitRoom(
+      tower.code,
+      activeUnit.unitId,
+      uid,
+      {
+        ownerName: roomDraft.ownerName,
+        themeId: roomDraft.themeId,
+        palette: roomDraft.palette,
+        wallTile: roomDraft.wallTile,
+      },
+      activeUnit.ownerName
+    );
     saveDisplayName(cleanName);
-    setSavedTowers((prev) =>
-      upsertSavedTower(
+    setSavedTowers((prev) => {
+      const next = upsertSavedTower(
         {
           towerId: tower.code,
           code: tower.code,
@@ -2122,8 +2807,10 @@ function TinyWalkUpApp() {
           lastVisitedAt: prev.find((t) => t.towerId === tower.code)?.lastVisitedAt ?? Date.now(),
         },
         prev
-      )
-    );
+      );
+      syncProfileIfLinked(next);
+      return next;
+    });
     handleCloseCustomize();
     showToast(`Saved ${activeUnit.unitId}!`);
   }
@@ -2144,7 +2831,11 @@ function TinyWalkUpApp() {
     try {
       await moveOutUnit(tower.code, movedUnitId, activeUnit.floor, activeUnit.side, uid);
       setMyUnitId(null);
-      setSavedTowers((prev) => clearSavedTowerUnit(tower.code, prev));
+      setSavedTowers((prev) => {
+        const next = clearSavedTowerUnit(tower.code, prev);
+        syncProfileIfLinked(next);
+        return next;
+      });
       const cur = readCurrentNavState();
       const steps = cur?.view === 'room' ? stepsAboveTower(cur) : 0;
       const popped = await popNavStepsAsync(steps);
@@ -2177,7 +2868,11 @@ function TinyWalkUpApp() {
       await hostEvictUnit(tower.code, target.unitId, target.ownerUid);
       if (uid && target.ownerUid === uid) {
         setMyUnitId(null);
-        setSavedTowers((prev) => clearSavedTowerUnit(tower.code, prev));
+        setSavedTowers((prev) => {
+          const next = clearSavedTowerUnit(tower.code, prev);
+          syncProfileIfLinked(next);
+          return next;
+        });
       }
       handleCancelEvict();
       showToast(`Reset ${target.unitId} to FOR RENT.`);
@@ -2253,6 +2948,15 @@ function TinyWalkUpApp() {
             onCreateTower={handleCreateTower}
             onJoinTower={handleJoinTower}
             onRetryAuth={initAuth}
+            mode={landingMode}
+            onModeChange={handleLandingModeChange}
+            authReady={authReady}
+            isGoogleLinked={isGoogleLinked}
+            accountEmail={authMeta.email}
+            accountBusy={accountBusy}
+            accountError={accountError}
+            onConnectGoogle={handleConnectGoogle}
+            onRequestSignOut={() => openAccountConfirmModal('signOut')}
           />
         )}
 
@@ -2305,16 +3009,14 @@ function TinyWalkUpApp() {
             stampBusy={stampBusy}
             floatingStamp={floatingStamp}
             slideDir={slideDir}
-            canGoUp={canGoUp}
-            canGoDown={canGoDown}
             onBack={handleBackToTower}
-            onElevator={handleElevator}
             onOpenWeatherMenu={handleOpenWeatherMenu}
             onOpenEdit={handleOpenEdit}
             onSelectHotspot={handleOpenHotspot}
             onLeaveStamp={() => {
               runOrAskName({ type: 'stamp', unitId: activeUnit.unitId });
             }}
+            nowWatching={activeNowWatching}
             gifts={visibleUnitGifts}
             onOpenOwnerGift={() => {
               if (visibleUnitGifts.length > 0) openGiftModal('gift:owner');
@@ -2377,6 +3079,13 @@ function TinyWalkUpApp() {
             unit={activeUnit}
             units={units}
             isOwner={isOwnerOfActive}
+            nowWatching={activeNowWatching}
+            onSaveNowWatching={handleSaveNowWatching}
+            todoState={isOwnerOfActive ? todoState : undefined}
+            todoSyncError={isOwnerOfActive ? todoSyncError : null}
+            todoSaving={isOwnerOfActive ? todoSaving : false}
+            onCommitTodoState={isOwnerOfActive ? handleCommitTodoState : undefined}
+            onCheckTodoArchive={isOwnerOfActive ? handleCheckTodoArchive : undefined}
             atmosphere={atmosphere}
             timeOfDay={resolvedTimeOfDay}
             weather={weather}
@@ -2415,10 +3124,6 @@ function TinyWalkUpApp() {
             onDeleteNote={async (noteId) => {
               await deletePrivateNote(tower.code, noteId);
               showToast('Note deleted.');
-            }}
-            onSaveGames={async (games) => {
-              await updateUnitGames(tower.code, activeUnit.unitId, games);
-              showToast('Saved!');
             }}
             initialShelfTab={shelfTab}
             onSaveShelf={async (shelf) => {
@@ -2517,6 +3222,14 @@ function TinyWalkUpApp() {
             onSave={handleSaveRoom}
             onMoveOut={handleMoveOut}
             onClose={handleCloseCustomize}
+            authReady={authReady}
+            hasUser={Boolean(uid)}
+            isGoogleLinked={isGoogleLinked}
+            accountEmail={authMeta.email}
+            accountBusy={accountBusy}
+            accountError={accountError}
+            onConnectGoogle={handleConnectGoogle}
+            onRequestSignOut={() => openAccountConfirmModal('signOut')}
           />
         )}
 
@@ -2587,6 +3300,27 @@ function TinyWalkUpApp() {
           />
         )}
 
+        {/* Google Account Switch Confirmation Modal */}
+        {switchModalOpen && (
+          <SwitchAccountModal
+            email={pendingSwitchEmail || pendingSwitchRef.current?.email || 'that Google account'}
+            hasSavedUnit={savedTowers.some((t) => Boolean(t.unitId))}
+            busy={accountBusy}
+            onConfirm={handleConfirmSwitchAccount}
+            onCancel={() => closeAccountConfirmModal('switchAccount')}
+          />
+        )}
+
+        {/* Google Sign Out Confirmation Modal */}
+        {signOutModalOpen && (
+          <SignOutModal
+            email={authMeta.email}
+            busy={accountBusy}
+            onConfirm={handleConfirmSignOut}
+            onCancel={() => closeAccountConfirmModal('signOut')}
+          />
+        )}
+
         {/* Crisp Toast */}
         {toast && (
           <div
@@ -2598,11 +3332,14 @@ function TinyWalkUpApp() {
           </div>
         )}
         {/* Persistent non-overlapping Sound System pill */}
-        <SoundSystemPill />
+        <SoundSystemPill onDrawerOpenChange={handleSoundDrawerOpenChange} />
       </div>
 
       {/* Expanded Sound System Drawer / Mixer */}
-      <SoundSystemDrawer currentWeather={atmosphere} />
+      <SoundSystemDrawer
+        currentWeather={atmosphere}
+        onDrawerOpenChange={handleSoundDrawerOpenChange}
+      />
     </div>
   );
 }

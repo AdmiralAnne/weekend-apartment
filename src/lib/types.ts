@@ -98,6 +98,7 @@ export interface Unit {
   lastKnockedByName?: string;
   vibeTrackId?: VibeTrackId;
   games: GameItem[];
+  nowWatching?: string;
   music: MusicItem[];
   shelf: ShelfItem[];
   shelfDecor?: string[];

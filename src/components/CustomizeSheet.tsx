@@ -3,19 +3,19 @@ import { X } from 'lucide-react';
 import { sanitizeDisplayName } from '../lib/towerService';
 import {
   normalizeWallTileId,
-  STATUS_PRESETS,
   WALL_TILE_OPTIONS,
   type RoomPalette,
   type Unit,
   type WallTileId,
 } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
+import { AccountSyncCard } from './AccountModals';
 
 export interface RoomDraft {
   ownerName: string;
   themeId: string;
   palette: RoomPalette;
-  status: string;
+  status?: string;
   wallTile?: WallTileId | null;
 }
 
@@ -30,6 +30,14 @@ export function CustomizeSheet({
   onSave,
   onMoveOut,
   onClose,
+  authReady = false,
+  hasUser = false,
+  isGoogleLinked = false,
+  accountEmail = null,
+  accountBusy = false,
+  accountError = null,
+  onConnectGoogle,
+  onRequestSignOut,
 }: {
   unit: Unit;
   draft: RoomDraft;
@@ -41,6 +49,14 @@ export function CustomizeSheet({
   onSave: () => Promise<void>;
   onMoveOut: () => Promise<void>;
   onClose: () => void;
+  authReady?: boolean;
+  hasUser?: boolean;
+  isGoogleLinked?: boolean;
+  accountEmail?: string | null;
+  accountBusy?: boolean;
+  accountError?: string | null;
+  onConnectGoogle?: () => void;
+  onRequestSignOut?: () => void;
 }) {
   const [tab, setTab] = useState<'style' | 'room'>(initialTab);
   const [saving, setSaving] = useState(false);
@@ -96,12 +112,12 @@ export function CustomizeSheet({
             <span className="font-pixel text-[11px] bg-[#1C1917] text-[#F6F1E3] px-1.5 py-0.5 shrink-0">
               {unit.unitId}
             </span>
-            <h2 className="font-pixel text-[11px] truncate">CUSTOMIZE ROOM</h2>
+            <h2 className="font-pixel text-[11px] truncate">ROOM SETTINGS</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close customization"
+            aria-label="Close room settings"
             className="zine-btn-sm bg-[#F6F1E3] min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -212,41 +228,26 @@ export function CustomizeSheet({
                 />
               </div>
 
-              {/* Relocated Status Editor */}
-              <div className="border-t-2 border-[#1C1917] pt-3.5">
-                <label htmlFor="edit-room-status" className="block font-pixel text-[10px] text-[#5C554F] mb-1.5">
-                  STATUS (MAX 24 CHARS)
-                </label>
-                <input
-                  id="edit-room-status"
-                  type="text"
-                  maxLength={24}
-                  value={draft.status}
-                  onChange={(e) => onChangeDraft({ ...draft, status: e.target.value })}
-                  placeholder="Custom status..."
-                  className="zine-input w-full px-3 py-2 text-[16px] min-h-[46px]"
-                />
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {STATUS_PRESETS.map((preset) => {
-                    const active = draft.status.trim() === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => onChangeDraft({ ...draft, status: preset })}
-                        className={`border-2 border-[#1C1917] px-2 py-1 text-[12px] font-bold min-h-[36px] cursor-pointer ${
-                          active ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
+              {/* Account Sync (independent of SAVE ROOM) */}
+              {onConnectGoogle && onRequestSignOut && (
+                <div className="border-t-2 border-[#1C1917] pt-3.5">
+                  <p className="font-pixel text-[10px] text-[#5C554F] mb-2">ACCOUNT SYNC</p>
+                  <AccountSyncCard
+                    authReady={authReady}
+                    hasUser={hasUser}
+                    isGoogleLinked={isGoogleLinked}
+                    email={accountEmail}
+                    busy={accountBusy}
+                    error={accountError}
+                    onConnectGoogle={onConnectGoogle}
+                    onRequestSignOut={onRequestSignOut}
+                    variant="settings"
+                  />
                 </div>
-              </div>
+              )}
 
               <p className="text-[13px] text-[#5C554F] bg-[#EFE7D4] border-2 border-[#1C1917] p-2.5 leading-snug">
-                Tap the Desk, Turntable, Bookshelf, or Windowsill directly inside your room to edit your stuff.
+                Tap the Window for status, or the Desk, Turntable, Bookshelf, and Windowsill directly inside your room to edit your stuff.
               </p>
 
               <div className="border-t-2 border-[#1C1917] pt-4">

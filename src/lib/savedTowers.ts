@@ -1,7 +1,7 @@
 import { ALL_UNITS, type SavedTower, type UnitId } from './types';
 
 const STORAGE_KEY = 'twu_saved_towers';
-const MAX_SAVED_TOWERS = 6;
+const MAX_SAVED_TOWERS = 25;
 
 const VALID_UNIT_IDS = new Set<string>(ALL_UNITS.map((u) => u.unitId));
 
@@ -100,6 +100,19 @@ export function removeSavedTower(towerId: string, existingList?: SavedTower[]): 
   const list = existingList ?? loadSavedTowers();
   const key = towerId.trim().toUpperCase();
   return persist(list.filter((t) => t.towerId !== key));
+}
+
+export function replaceSavedTowers(nextList: SavedTower[]): SavedTower[] {
+  return persist(nextList);
+}
+
+export function clearSavedTowers(): SavedTower[] {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage quota errors
+  }
+  return [];
 }
 
 const SEEN_KNOCKS_KEY = 'twu_seen_knocks';

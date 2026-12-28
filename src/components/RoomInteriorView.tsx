@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Mail, Palette, Stamp, X } from 'lucide-react';
+import { ArrowLeft, Mail, Stamp, X } from 'lucide-react';
 import { useAudio } from '../audio/audioStore';
 import {
   formatAtmosphereBadge,
@@ -11,6 +11,7 @@ import {
 } from '../lib/atmosphere';
 import { getWallTileTextMeta, mixHex, resolveWallId } from '../lib/palettes';
 import { GIFT_BY_ID } from '../lib/gifts';
+import { resolveUnitNowWatching } from '../lib/todos';
 import {
   getWallTileOption,
   normalizeShelfDecor,
@@ -55,10 +56,7 @@ interface RoomInteriorViewProps {
   stampBusy: boolean;
   floatingStamp: { key: number; stampId: StampId } | null;
   slideDir: 'up' | 'down' | null;
-  canGoUp: boolean;
-  canGoDown: boolean;
   onBack: () => void;
-  onElevator: (dir: 'up' | 'down') => void;
   onOpenWeatherMenu: () => void;
   onOpenEdit: (tab?: 'style' | 'room') => void;
   onSelectHotspot: (hotspot: HotspotId, options?: { shelfTab?: 'books' | 'decor' }) => void;
@@ -67,6 +65,7 @@ interface RoomInteriorViewProps {
   onOpenOwnerGift?: () => void;
   onOpenPeekGift?: () => void;
   onOpenDropGift?: () => void;
+  nowWatching?: string;
 }
 
 interface PetParticle {
@@ -154,10 +153,7 @@ export function RoomInteriorView({
   stampBusy,
   floatingStamp,
   slideDir,
-  canGoUp,
-  canGoDown,
   onBack,
-  onElevator,
   onOpenWeatherMenu,
   onOpenEdit,
   onSelectHotspot,
@@ -166,6 +162,7 @@ export function RoomInteriorView({
   onOpenOwnerGift,
   onOpenPeekGift,
   onOpenDropGift,
+  nowWatching,
 }: RoomInteriorViewProps) {
   const palette = previewPalette || unit.palette;
   const activeWallTileId = resolveWallId(previewWallTile !== undefined ? previewWallTile : unit);
@@ -186,7 +183,8 @@ export function RoomInteriorView({
   const isStorm = weather === 'storm';
   const isLampLit = timeOfDay !== 'morning';
   const badgeLabel = formatAtmosphereBadge(timeOfDay, weather);
-  const playingGame = unit.games.find((g) => g.playing) || unit.games[0];
+  const displayWatching =
+    nowWatching !== undefined ? nowWatching.trim() : resolveUnitNowWatching(unit).trim();
   const { musicPlaying, muted } = useAudio();
   const isMusicPlaying = musicPlaying && !muted;
   const [clockText, setClockText] = useState<string>(() => formatLocalHHMM());
@@ -215,7 +213,7 @@ export function RoomInteriorView({
 
   // Single minute-aligned setTimeout for idle PC clock (zero setInterval)
   useEffect(() => {
-    if (playingGame) return;
+    if (displayWatching) return;
     let timerId = 0;
     const scheduleNext = () => {
       const now = new Date();
@@ -225,7 +223,7 @@ export function RoomInteriorView({
     };
     scheduleNext();
     return () => window.clearTimeout(timerId);
-  }, [playingGame]);
+  }, [displayWatching]);
 
   function dismissRoomHint() {
     if (hintSeen) return;
@@ -331,32 +329,46 @@ export function RoomInteriorView({
           >
             <AtmosphereIcon atmosphere={atmosphere} scale={1} fallbackClassName="w-3.5 h-3.5" />
           </button>
-          <button
-            type="button"
-            disabled={!canGoUp}
-            onClick={() => onElevator('up')}
-            aria-label="Elevator up"
-            className="zine-btn-sm bg-[#FFFDF7] min-w-[36px] min-h-[40px] flex items-center justify-center"
-          >
-            <SpriteSlot id="icon_elevator_up" width={16} height={16} fallback={<ArrowUp className="w-3.5 h-3.5" />} />
-          </button>
-          <button
-            type="button"
-            disabled={!canGoDown}
-            onClick={() => onElevator('down')}
-            aria-label="Elevator down"
-            className="zine-btn-sm bg-[#FFFDF7] min-w-[36px] min-h-[40px] flex items-center justify-center"
-          >
-            <SpriteSlot id="icon_elevator_down" width={16} height={16} fallback={<ArrowDown className="w-3.5 h-3.5" />} />
-          </button>
           {isOwner && (
             <button
               type="button"
               onClick={() => onOpenEdit('style')}
-              aria-label="Customize room style"
+              aria-label="Room settings"
+              title="Room settings"
               className="zine-btn-sm bg-[#FFE194] min-w-[36px] min-h-[40px] flex items-center justify-center"
             >
-              <SpriteSlot id="icon_palette" width={16} height={16} fallback={<Palette className="w-3.5 h-3.5" />} />
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                shapeRendering="crispEdges"
+                className="pixel-art block shrink-0 select-none"
+                aria-hidden="true"
+              >
+                {/* Teeth */}
+                <rect x="6" y="1" width="4" height="2" fill="#1C1917" />
+                <rect x="6" y="13" width="4" height="2" fill="#1C1917" />
+                <rect x="1" y="6" width="2" height="4" fill="#1C1917" />
+                <rect x="13" y="6" width="2" height="4" fill="#1C1917" />
+                <rect x="3" y="3" width="2" height="2" fill="#1C1917" />
+                <rect x="11" y="3" width="2" height="2" fill="#1C1917" />
+                <rect x="3" y="11" width="2" height="2" fill="#1C1917" />
+                <rect x="11" y="11" width="2" height="2" fill="#1C1917" />
+                {/* Outer body */}
+                <rect x="4" y="3" width="8" height="10" fill="#1C1917" />
+                <rect x="3" y="4" width="10" height="8" fill="#1C1917" />
+                {/* Warm metal inner fill */}
+                <rect x="7" y="2" width="2" height="1" fill="#F6F1E3" />
+                <rect x="7" y="13" width="2" height="1" fill="#F6F1E3" />
+                <rect x="2" y="7" width="1" height="2" fill="#F6F1E3" />
+                <rect x="13" y="7" width="1" height="2" fill="#F6F1E3" />
+                <rect x="5" y="4" width="6" height="8" fill="#F6F1E3" />
+                <rect x="4" y="5" width="8" height="6" fill="#F6F1E3" />
+                {/* Center ring & cutout */}
+                <rect x="6" y="5" width="4" height="6" fill="#1C1917" />
+                <rect x="5" y="6" width="6" height="4" fill="#1C1917" />
+                <rect x="6" y="6" width="4" height="4" fill="#FFE194" />
+              </svg>
             </button>
           )}
         </div>
@@ -826,7 +838,7 @@ export function RoomInteriorView({
                 className={`pointer-events-auto group relative flex flex-col focus-ring cursor-pointer w-full bg-transparent border-0 p-0 ${
                   useCustomPcMonitor ? 'items-start' : 'items-center'
                 }`}
-                aria-label={`Open Desk and PC games (${unit.games.length}/4)`}
+                aria-label="Open Desk and PC"
               >
                 {/* Legacy overlay slot kept guarded out while custom pc_monitor or pc_desk PNG is active */}
                 {!useCustomPcMonitor && !useCustomPcDesk && (
@@ -855,7 +867,7 @@ export function RoomInteriorView({
                         }`}
                         style={{
                           ...PC_MONITOR_SCREEN_BOUNDS,
-                          backgroundColor: playingGame ? '#21383B' : '#322E2B',
+                          backgroundColor: displayWatching ? '#21383B' : '#322E2B',
                         }}
                       >
                         {isMoodGaming && (
@@ -873,13 +885,13 @@ export function RoomInteriorView({
                           }}
                           aria-hidden="true"
                         />
-                        {playingGame ? (
+                        {displayWatching ? (
                           <>
                             <span className="relative z-10 font-pixel text-[7px] text-[#8EE08D] tracking-wider mb-[3px] leading-none">
-                              {playingGame.playing ? 'NOW PLAYING' : 'FAVORITE'}
+                              NOW WATCHING
                             </span>
                             <span className="relative z-10 font-pixel text-[8.5px] text-[#F1F5CF] leading-[1.15] line-clamp-2 break-words max-w-full">
-                              {playingGame.title}
+                              {displayWatching}
                             </span>
                           </>
                         ) : (
@@ -959,7 +971,7 @@ export function RoomInteriorView({
                         style={{ backgroundColor: '#A67C58' }}
                       >
                         <span className="font-pixel text-[9px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-2 py-0.5 shadow-[1px_1px_0_#1C1917]">
-                          PC ({unit.games.length}/4)
+                          DESK &amp; PC
                         </span>
                       </div>
                     )}
@@ -980,7 +992,7 @@ export function RoomInteriorView({
                         <div className="w-[138px] h-[80px] bg-[#E6DBC6] border-[3px] border-[#1C1917] p-1.5 shadow-[3px_3px_0_#1C1917] group-active:translate-x-[1px] group-active:translate-y-[1px] transition-transform">
                           <div
                             className="relative w-full h-full border-2 border-[#1C1917] px-2 py-1 flex flex-col justify-center items-center text-center overflow-hidden"
-                            style={{ backgroundColor: playingGame ? '#21383B' : '#322E2B' }}
+                            style={{ backgroundColor: displayWatching ? '#21383B' : '#322E2B' }}
                           >
                             {/* Subtle gentle pixel screen-flicker highlight for Gaming status */}
                             {isMoodGaming && (
@@ -989,15 +1001,15 @@ export function RoomInteriorView({
                                 aria-hidden="true"
                               />
                             )}
-                            {playingGame && (
+                            {displayWatching && (
                               <span className="relative z-10 font-pixel text-[7px] text-[#8EE08D] tracking-wider mb-0.5">
-                                {playingGame.playing ? 'NOW PLAYING' : 'FAVORITE'}
+                                NOW WATCHING
                               </span>
                             )}
                             <span className="relative z-10 font-pixel text-[9px] text-[#F1F5CF] leading-tight line-clamp-2">
-                              {playingGame ? playingGame.title : 'PC IDLE'}
+                              {displayWatching || 'PC IDLE'}
                             </span>
-                            {!playingGame && isOwner && (
+                            {!displayWatching && isOwner && (
                               <span className="relative z-10 font-pixel text-[7px] text-[#F1F5CF]/60 tracking-wider mt-1">
                                 TAP
                               </span>
@@ -1029,7 +1041,7 @@ export function RoomInteriorView({
                         />
                       </div>
                       <span className="font-pixel text-[9px] bg-[#F6F1E3] text-[#1C1917] border border-[#1C1917] px-2 py-0.5 shadow-[1px_1px_0_#1C1917]">
-                        PC ({unit.games.length}/4)
+                        DESK &amp; PC
                       </span>
                     </div>
                   </>

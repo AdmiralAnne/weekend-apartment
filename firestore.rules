@@ -237,6 +237,26 @@ service cloud.firestore {
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
 
+    function isValidPrivateTodos(data) {
+      return data.keys().hasAll(['active', 'archived', 'allTimeCompleted', 'updatedAt'])
+        && data.keys().hasOnly(['active', 'archived', 'allTimeCompleted', 'updatedAt'])
+        && data.active is list
+        && data.active.size() <= 50
+        && data.archived is list
+        && data.archived.size() <= 200
+        && data.allTimeCompleted is int
+        && data.allTimeCompleted >= 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPrivateProfile(data) {
+      return data.keys().hasAll(['joinedTowers', 'updatedAt'])
+        && data.keys().hasOnly(['joinedTowers', 'updatedAt'])
+        && data.joinedTowers is list
+        && data.joinedTowers.size() <= 25
+        && data.updatedAt == request.time;
+    }
+
     // Validation Blueprints
     function isValidTower(data, towerId) {
       return data.keys().hasAll(['code', 'name', 'subtitle', 'hostUid', 'createdAt'])
@@ -258,7 +278,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'unitId', 'floor', 'side', 'occupied', 'ownerUid', 'ownerName',
           'themeId', 'palette', 'status', 'pet', 'knocks', 'lastKnockedAt',
-          'lastKnockedByName', 'vibeTrackId', 'games', 'music', 'shelf', 'shelfDecor', 'wallTile', 'claimedAt', 'updatedAt'
+          'lastKnockedByName', 'vibeTrackId', 'games', 'nowWatching', 'music', 'shelf', 'shelfDecor', 'wallTile', 'claimedAt', 'updatedAt'
         ])
         && isValidUnitId(data.unitId)
         && data.unitId == unitId
@@ -280,6 +300,7 @@ service cloud.firestore {
         && (!('lastKnockedByName' in data) || (data.lastKnockedByName is string && data.lastKnockedByName.size() <= 14))
         && (!('vibeTrackId' in data) || isValidVibeTrack(data.vibeTrackId))
         && isValidGamesList(data.games)
+        && (!('nowWatching' in data) || (data.nowWatching is string && data.nowWatching.size() <= 60))
         && isValidMusicList(data.music)
         && isValidShelfList(data.shelf)
         && (!('shelfDecor' in data) || isValidShelfDecor(data.shelfDecor))
@@ -390,8 +411,9 @@ service cloud.firestore {
               && incoming().occupied == true
               && incoming().ownerUid == existing().ownerUid
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'ownerName', 'themeId', 'palette', 'status', 'pet', 'games', 'music', 'vibeTrackId', 'shelf', 'shelfDecor', 'wallTile', 'updatedAt'
+                'ownerName', 'themeId', 'palette', 'status', 'pet', 'games', 'nowWatching', 'music', 'vibeTrackId', 'shelf', 'shelfDecor', 'wallTile', 'updatedAt'
               ])
+              && (!('nowWatching' in incoming().diff(existing()).affectedKeys()) || (incoming().nowWatching is string && incoming().nowWatching.size() <= 60))
               && (!('shelfDecor' in incoming().diff(existing()).affectedKeys()) || isValidShelfDecor(incoming().shelfDecor))
               && (!('wallTile' in incoming().diff(existing()).affectedKeys()) || incoming().wallTile == null || isValidWallTile(incoming().wallTile))
             )
@@ -691,6 +713,24 @@ service cloud.firestore {
           && isValidId(noteId)
           && (existing().authorUid == request.auth.uid || isTowerHost(towerId));
       }
+    }
+
+    // /users/{userId}/private/todos
+    // Strictly private per-user global to-do list (isolated from public tower/unit docs).
+    match /users/{userId}/private/todos {
+      allow read, delete: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidPrivateTodos(request.resource.data);
+    }
+
+    // /users/{userId}/private/profile
+    // Strictly private per-user saved/joined towers list for cross-device sync.
+    match /users/{userId}/private/profile {
+      allow read, delete: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidPrivateProfile(request.resource.data);
     }
 
     // /appFeedback/{feedbackId}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, MoreHorizontal, Pencil, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, MoreHorizontal, Pencil, RotateCcw, X } from 'lucide-react';
 import { getSnowTintConfig, type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
 import { getWallTileTextMeta, resolveWallId } from '../lib/palettes';
 import { DEFAULT_TOWER_NOTICE } from '../lib/towerService';
@@ -331,14 +331,24 @@ export function TowerExteriorView({
       />
 
       {/* Compact Top Header */}
-      <header className="relative z-20 px-2.5 pt-2.5 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0">
+      <header className="relative z-20 px-2 pt-2.5 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0">
+        <button
+          type="button"
+          onClick={onGoHome}
+          aria-label="Back to home"
+          title="Back to home"
+          className="zine-btn-sm bg-[#EFE7D4] text-[#1C1917] min-w-[36px] min-h-[38px] flex items-center justify-center shrink-0"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+
         <button
           type="button"
           onClick={onGoHome}
           className="min-w-0 text-left flex-1 focus-ring"
-          title="Back to lobby"
+          title="Back to home"
         >
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
             <h1 className="font-pixel text-[11px] leading-tight truncate text-[#1C1917]">
               {tower.name}
             </h1>
@@ -376,7 +386,7 @@ export function TowerExteriorView({
             type="button"
             onClick={onCopyInvite}
             aria-label="Copy invite link"
-            className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[8px] px-2 min-h-[38px] flex items-center gap-1 whitespace-nowrap"
+            className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[8px] px-1.5 min-h-[38px] flex items-center gap-1 whitespace-nowrap"
           >
             <Copy className="w-3.5 h-3.5 shrink-0" />
             <span>INVITE</span>

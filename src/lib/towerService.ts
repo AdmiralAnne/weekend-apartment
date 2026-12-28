@@ -18,9 +18,11 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import { sanitizeJoinedTowers } from './auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { isValidGiftId, type GiftId } from './gifts';
 import { DEFAULT_VACANT_PALETTE, THEME_PRESETS } from './palettes';
+import { NOW_WATCHING_MAX_LENGTH, sanitizeTodoState, type TodoState } from './todos';
 import {
   ALL_UNITS,
   APP_VERSION,
@@ -37,6 +39,7 @@ import {
   type ReactionKey,
   type RentCategory,
   type RoomPalette,
+  type SavedTower,
   type ShelfItem,
   type StampId,
   type Tower,
@@ -317,6 +320,27 @@ export async function updateUnitGames(
   }
 }
 
+/**
+ * Writes the single authoritative nowWatching string on the unit doc.
+ * Clearing MUST write explicit "" (never deleteField()) so legacy games[0] does not resurrect.
+ */
+export async function updateUnitNowWatching(
+  towerId: string,
+  unitId: UnitId,
+  value: string
+): Promise<void> {
+  const clean = value.trim().slice(0, NOW_WATCHING_MAX_LENGTH);
+  const path = `towers/${towerId}/units/${unitId}`;
+  try {
+    await updateDoc(doc(db, 'towers', towerId, 'units', unitId), {
+      nowWatching: clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function updateUnitMusic(
   towerId: string,
   unitId: UnitId,
@@ -492,9 +516,16 @@ export async function leaveDoorStamp(
   try {
     const visits = await runTransaction(db, async (tx) => {
       const [snap, unitSnap] = await Promise.all([tx.get(stampRef), tx.get(unitRef)]);
+      const unitData = unitSnap.exists() ? unitSnap.data() : null;
+      const shouldTouchUnitKnock =
+        Boolean(unitData) &&
+        unitData!.occupied === true &&
+        unitData!.ownerUid !== visitorUid;
+
+      let nextVisits = 1;
       if (snap.exists()) {
         const prevData = snap.data();
-        const unitClaimedAt = unitSnap.exists() ? unitSnap.data().claimedAt : null;
+        const unitClaimedAt = unitData ? unitData.claimedAt : null;
         const prevVisitedAt = prevData.visitedAt ?? null;
         const staleFromPriorTenant =
           Boolean(unitClaimedAt) &&
@@ -504,7 +535,7 @@ export async function leaveDoorStamp(
           prevVisitedAt.toMillis() < unitClaimedAt.toMillis();
 
         const prevVisits = Number(prevData.visits) || 0;
-        const nextVisits = staleFromPriorTenant ? 1 : Math.min(1000000, prevVisits + 1);
+        nextVisits = staleFromPriorTenant ? 1 : Math.min(1000000, prevVisits + 1);
         tx.update(stampRef, {
           byUid: visitorUid,
           byName: cleanName,
@@ -512,16 +543,27 @@ export async function leaveDoorStamp(
           visits: nextVisits,
           visitedAt: serverTimestamp(),
         });
-        return nextVisits;
+      } else {
+        tx.set(stampRef, {
+          byUid: visitorUid,
+          byName: cleanName,
+          stampId,
+          visits: 1,
+          visitedAt: serverTimestamp(),
+        });
       }
-      tx.set(stampRef, {
-        byUid: visitorUid,
-        byName: cleanName,
-        stampId,
-        visits: 1,
-        visitedAt: serverTimestamp(),
-      });
-      return 1;
+
+      if (shouldTouchUnitKnock) {
+        const currentKnocks = Number(unitData!.knocks) || 0;
+        tx.update(unitRef, {
+          knocks: Math.min(1000000, currentKnocks + 1),
+          lastKnockedAt: serverTimestamp(),
+          lastKnockedByName: cleanName,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return nextVisits;
     });
     return { stampId, visits };
   } catch (error) {
@@ -1047,5 +1089,108 @@ export async function submitAppFeedback(payload: {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, 'appFeedback');
+  }
+}
+
+/* ---------- Per-user global private TO-DOs (/users/{userId}/private/todos) ---------- */
+
+export interface PrivateTodosSnapshot {
+  exists: boolean;
+  fromCache: boolean;
+  data: unknown;
+}
+
+export function subscribePrivateTodos(
+  userId: string,
+  onData: (snapshot: PrivateTodosSnapshot) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = `users/${userId}/private/todos`;
+  const ref = doc(db, 'users', userId, 'private', 'todos');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      onData({
+        exists: snap.exists(),
+        fromCache: snap.metadata.fromCache,
+        data: snap.data(),
+      });
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error('Could not load tasks.'));
+        return;
+      }
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function savePrivateTodos(
+  userId: string,
+  state: TodoState
+): Promise<void> {
+  const safe = sanitizeTodoState(state);
+  const path = `users/${userId}/private/todos`;
+  try {
+    await setDoc(doc(db, 'users', userId, 'private', 'todos'), {
+      active: safe.active,
+      archived: safe.archived,
+      allTimeCompleted: safe.allTimeCompleted,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/* ---------- Per-user global private profile (/users/{userId}/private/profile) ---------- */
+
+export interface PrivateProfileSnapshot {
+  exists: boolean;
+  fromCache: boolean;
+  joinedTowers: SavedTower[];
+}
+
+export function subscribePrivateProfile(
+  userId: string,
+  onData: (snapshot: PrivateProfileSnapshot) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = `users/${userId}/private/profile`;
+  const ref = doc(db, 'users', userId, 'private', 'profile');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      const raw = snap.exists() ? snap.data()?.joinedTowers : [];
+      onData({
+        exists: snap.exists(),
+        fromCache: snap.metadata.fromCache,
+        joinedTowers: sanitizeJoinedTowers(raw),
+      });
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error('Could not sync apartments.'));
+        return;
+      }
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function savePrivateProfile(
+  userId: string,
+  joinedTowers: SavedTower[]
+): Promise<void> {
+  const safe = sanitizeJoinedTowers(joinedTowers);
+  const path = `users/${userId}/private/profile`;
+  try {
+    await setDoc(doc(db, 'users', userId, 'private', 'profile'), {
+      joinedTowers: safe,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
