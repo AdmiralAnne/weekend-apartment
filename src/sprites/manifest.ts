@@ -675,6 +675,33 @@ export const SPRITE_MANIFEST = {
     frames: 1,
     note: 'Pre-colored hand-drawn pixel moon (24×24, 1 static frame, no tinting). Rendered inside SkyBackdrop at 1× (24×24px) during night.',
   },
+  sky_paper_airplane: {
+    path: 'weather/paper_airplane.png',
+    enabled: false,
+    width: 24,
+    height: 16,
+    frames: 2,
+    fps: 2,
+    note: 'Parked ambient paper airplane strip (48×16 = 2× 24×16 frames, pre-colored borderless, facing right →). Rendered in SkyBackdrop (morning/dusk, clear/snow) with CSS pixel fallback until enabled.',
+  },
+  sky_birds: {
+    path: 'weather/sky_birds.png',
+    enabled: false,
+    width: 24,
+    height: 16,
+    frames: 4,
+    fps: 4,
+    note: 'Parked ambient distant birds strip (96×16 = 4× 24×16 frames, pre-colored borderless, facing right →). Rendered in SkyBackdrop (morning clear only) with CSS pixel fallback until enabled.',
+  },
+  sky_shooting_star: {
+    path: 'weather/shooting_star.png',
+    enabled: false,
+    width: 24,
+    height: 24,
+    frames: 2,
+    fps: 4,
+    note: 'Parked ambient shooting star strip (48×24 = 2× 24×24 frames, pre-angled 45° down-right: head bottom-right, tail top-left). Rendered in SkyBackdrop (night, clear/snow) with CSS pixel fallback until enabled.',
+  },
 
   // === AUDIO UI (4) ===
   deck_player: {

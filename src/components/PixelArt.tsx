@@ -772,6 +772,138 @@ export function SkyBackdrop({
         </div>
       )}
 
+      {/* Ambient sky elements (z-0, behind clouds/curtains/rain/snow/fireworks; hidden in rain & storm) */}
+      {!isRain && !isStorm && (
+        <>
+          {/* Paper airplane: morning & dusk (clear/snow), full-height Exterior/Rooftop only */}
+          {(resolvedTime === 'morning' || resolvedTime === 'dusk') &&
+            (isClear || isSnow) &&
+            !compact &&
+            !insideWindow && (
+              <div
+                className="pointer-events-none select-none absolute inset-x-0 top-[74px] z-0 overflow-hidden h-8"
+                aria-hidden="true"
+              >
+                <div className="ambient-plane-drift w-full flex items-start pt-1">
+                  <SpriteSlot
+                    id="sky_paper_airplane"
+                    width={24}
+                    height={16}
+                    fallback={
+                      <svg
+                        width="24"
+                        height="16"
+                        viewBox="0 0 24 16"
+                        fill="none"
+                        className="pixel-art shrink-0"
+                        aria-hidden="true"
+                      >
+                        <rect x="2" y="7" width="18" height="2" fill="#FFFDF7" />
+                        <rect x="10" y="5" width="8" height="2" fill="#F6F1E3" />
+                        <rect x="16" y="6" width="5" height="2" fill="#FFFDF7" />
+                        <rect x="20" y="7" width="2" height="2" fill="#EFE7D4" />
+                        <rect x="4" y="9" width="10" height="2" fill="#DED3BC" />
+                        <rect x="6" y="11" width="5" height="1" fill="#C7B99D" />
+                        <rect x="6" y="4" width="5" height="2" fill="#EFE7D4" />
+                        <rect x="4" y="3" width="3" height="1" fill="#D5C8AF" />
+                      </svg>
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
+          {/* Distant birds: morning clear only (full-height + subtle in window) */}
+          {resolvedTime === 'morning' && isClear && (
+            <div
+              className={`pointer-events-none select-none absolute inset-x-0 z-0 overflow-hidden h-6 ${
+                compact || insideWindow ? 'top-[22%] opacity-80' : 'top-[96px]'
+              }`}
+              aria-hidden="true"
+            >
+              <div className="ambient-birds-glide w-full flex items-start pt-1">
+                <SpriteSlot
+                  id="sky_birds"
+                  width={24}
+                  height={16}
+                  fallback={
+                    <svg
+                      width="24"
+                      height="16"
+                      viewBox="0 0 24 16"
+                      fill="none"
+                      className="pixel-art shrink-0"
+                      aria-hidden="true"
+                    >
+                      <g className="ambient-bird-flap">
+                        <rect x="2" y="4" width="2" height="1" fill="#3D4C5C" />
+                        <rect x="4" y="5" width="2" height="1" fill="#2A3644" />
+                        <rect x="6" y="4" width="2" height="1" fill="#3D4C5C" />
+                      </g>
+                      <g className="ambient-bird-flap" style={{ animationDelay: '-0.3s' }}>
+                        <rect x="11" y="8" width="2" height="1" fill="#465668" />
+                        <rect x="13" y="9" width="1" height="1" fill="#2A3644" />
+                        <rect x="14" y="8" width="2" height="1" fill="#465668" />
+                      </g>
+                      <g className="ambient-bird-flap" style={{ animationDelay: '-0.6s' }}>
+                        <rect x="18" y="3" width="1" height="1" fill="#526275" />
+                        <rect x="19" y="4" width="1" height="1" fill="#32404F" />
+                        <rect x="20" y="3" width="1" height="1" fill="#526275" />
+                      </g>
+                    </svg>
+                  }
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Shooting star: night clear/snow (45° down-right; subtle in window) */}
+          {resolvedTime === 'night' && (isClear || isSnow) && (
+            <div
+              className={`pointer-events-none select-none absolute z-0 ${
+                compact || insideWindow
+                  ? 'top-[14%] left-[18%] scale-75 origin-top-left'
+                  : 'top-[76px] left-[20%]'
+              }`}
+              aria-hidden="true"
+            >
+              <div
+                className={
+                  compact || insideWindow
+                    ? 'ambient-shooting-star-compact'
+                    : 'ambient-shooting-star'
+                }
+              >
+                <SpriteSlot
+                  id="sky_shooting_star"
+                  width={24}
+                  height={24}
+                  fallback={
+                    <svg
+                      width="24"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      className="pixel-art shrink-0"
+                      aria-hidden="true"
+                    >
+                      <rect x="2" y="2" width="2" height="2" fill="#FFF7D6" fillOpacity="0.25" />
+                      <rect x="5" y="5" width="2" height="2" fill="#FFF7D6" fillOpacity="0.45" />
+                      <rect x="8" y="8" width="2" height="2" fill="#FFF7D6" fillOpacity="0.65" />
+                      <rect x="11" y="11" width="2" height="2" fill="#FFF7D6" fillOpacity="0.85" />
+                      <rect x="14" y="14" width="2" height="2" fill="#FFFDF7" />
+                      <rect x="16" y="16" width="3" height="3" fill="#FFFDF7" />
+                      <rect x="17" y="14" width="1" height="7" fill="#FFF7D6" fillOpacity="0.9" />
+                      <rect x="14" y="17" width="7" height="1" fill="#FFF7D6" fillOpacity="0.9" />
+                    </svg>
+                  }
+                />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
       {/* Distant pixel skyline (opt-in PNG layers for window_frame.png, procedural rectangles elsewhere) */}
       {showCustomSkyline ? (
         <div

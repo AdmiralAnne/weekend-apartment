@@ -813,6 +813,125 @@ a {
   will-change: transform;
 }
 
+/* Ambient SkyBackdrop elements (GPU transform/opacity only, zero blur/timers) */
+@keyframes ambient-plane-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12%, 4px, 0);
+  }
+  2% {
+    opacity: 0.95;
+  }
+  8% {
+    transform: translate3d(20%, -5px, 0);
+  }
+  15% {
+    transform: translate3d(52%, 2px, 0);
+  }
+  22% {
+    transform: translate3d(84%, -6px, 0);
+  }
+  26% {
+    opacity: 0.95;
+  }
+  28%, 100% {
+    opacity: 0;
+    transform: translate3d(110%, -10px, 0);
+  }
+}
+
+.ambient-plane-drift {
+  animation: ambient-plane-drift 60s linear -6s infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes ambient-birds-glide {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12%, 0px, 0);
+  }
+  3% {
+    opacity: 0.85;
+  }
+  18% {
+    transform: translate3d(48%, -4px, 0);
+  }
+  33% {
+    opacity: 0.85;
+  }
+  36%, 100% {
+    opacity: 0;
+    transform: translate3d(108%, -8px, 0);
+  }
+}
+
+.ambient-birds-glide {
+  animation: ambient-birds-glide 75s linear -10s infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes ambient-bird-flap {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(-0.55);
+  }
+}
+
+.ambient-bird-flap {
+  transform-origin: center center;
+  animation: ambient-bird-flap 0.9s steps(2) infinite;
+}
+
+@keyframes ambient-shooting-star {
+  0%, 82% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  83% {
+    opacity: 1;
+    transform: translate3d(6px, 6px, 0);
+  }
+  87% {
+    opacity: 0.9;
+    transform: translate3d(82px, 82px, 0);
+  }
+  87.6%, 100% {
+    opacity: 0;
+    transform: translate3d(96px, 96px, 0);
+  }
+}
+
+@keyframes ambient-shooting-star-compact {
+  0%, 82% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  83% {
+    opacity: 1;
+    transform: translate3d(4px, 4px, 0);
+  }
+  87% {
+    opacity: 0.85;
+    transform: translate3d(52px, 52px, 0);
+  }
+  87.6%, 100% {
+    opacity: 0;
+    transform: translate3d(60px, 60px, 0);
+  }
+}
+
+.ambient-shooting-star {
+  animation: ambient-shooting-star 26s linear -18s infinite;
+  will-change: transform, opacity;
+}
+
+.ambient-shooting-star-compact {
+  animation: ambient-shooting-star-compact 26s linear -18s infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rain-streak,
   .rain-streak-storm,
@@ -838,6 +957,15 @@ a {
   .animate-hotspot-ring,
   .sun-spin-slow {
     animation: none !important;
+  }
+
+  .ambient-plane-drift,
+  .ambient-birds-glide,
+  .ambient-bird-flap,
+  .ambient-shooting-star,
+  .ambient-shooting-star-compact {
+    animation: none !important;
+    opacity: 0 !important;
   }
 
   .cloud-drift-ltr {

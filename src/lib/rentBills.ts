@@ -1,4 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
+import { DEFAULT_RENT_PROMPT } from './towerService';
 import type { PrivateNote } from './types';
 
 export interface RentBillLineItem {
@@ -135,14 +136,14 @@ export function parseRentBill(note: Pick<PrivateNote, 'kind' | 'body'>): ParsedR
     const cleaned = note.body.replace(/^\[RENT_BILL\]\s*/i, '').trim();
     return {
       isRentBill: true,
-      message: cleaned || note.body,
+      message: cleaned || DEFAULT_RENT_PROMPT,
     };
   }
   const match = note.body.match(/^\[RENT_BILL\]\s*([\s\S]*)$/i);
   if (!match) return null;
   return {
     isRentBill: true,
-    message: match[1].trim() || 'Rent is due! Drop 1 rec to pay.',
+    message: match[1].trim() || DEFAULT_RENT_PROMPT,
   };
 }
 

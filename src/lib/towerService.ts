@@ -147,7 +147,8 @@ export async function createTower(
   throw new Error('Could not generate a unique tower code. Please try again.');
 }
 
-export const DEFAULT_TOWER_NOTICE =
+export const DEFAULT_TOWER_NOTICE = 'Rent due Friday.';
+export const DEFAULT_RENT_PROMPT =
   'Rent due Friday. Check below for detailed breakdown.';
 
 export async function updateTowerSubtitle(
@@ -900,7 +901,7 @@ export async function collectRentBatch(
   targetUnits: Unit[],
   promptBody: string
 ): Promise<number> {
-  const cleanBody = (promptBody.trim() || 'Rent is due! Drop 1 rec to pay.').slice(0, 100);
+  const cleanBody = (promptBody.trim() || DEFAULT_RENT_PROMPT).slice(0, 100);
   const cleanHost = sanitizeDisplayName(hostName) || 'Host';
   const validTargets = targetUnits.filter((u) => u.occupied && u.ownerUid);
   if (validTargets.length === 0) {

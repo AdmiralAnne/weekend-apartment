@@ -38,7 +38,7 @@ public/
       walls/                   # Shared repeating wallpapers (wall_1 to wall_5)
     rooftop/                   # Rooftop props & plants
     ui/                        # Credits portrait, weather icons, loading icon
-    weather/                   # Rain, snow, fireworks, parallax clouds, sun, moon
+    weather/                   # Rain, snow, fireworks, parallax clouds, sun, moon; parked: paper_airplane, sky_birds, shooting_star
     # stamps/ not created yet; stamp_1..10 use coded fallbacks
   favicon.ico
   manifest.webmanifest
@@ -98,6 +98,25 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 ## Changelog
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
+
+### [0.25.0] - 2026-12-29
+
+Added a `"Currently Into"` Residents directory on the Rooftop, a quiet `RECENT VISITORS` strip in `MAIL SLOT` → `STAMPS`, and swappable ambient elements inside `SkyBackdrop` with zero extra Firestore reads or rule changes.
+
+#### Added
+- **Rooftop `"Currently Into"` Directory (`src/components/RooftopView.tsx`):** Added a compact `BOARD` | `RESIDENTS (N)` tab switcher reusing already-loaded `units` (zero extra reads). Lists occupied rooms sorted by unit ID with `nowWatching` text (muted italic fallback: `"currently not amused by anything"`), `YOU` highlight, tap-to-visit navigation, and `"X of 8 rooms occupied"` summary while preserving QOTD, rooftop notes, and all three One-Tap Reactions.
+- **Quiet `RECENT VISITORS` Strip (`src/components/SheetsAndModals.tsx`):** Derived the top 6 deduplicated recent visitors directly from loaded `stamps` inside `MAIL SLOT` → `STAMPS` (zero new listeners), with an isolated initials avatar slot ready for future friend face icons, unit ID lookup, and relative timestamps.
+- **Ambient `SkyBackdrop` Elements & Parked Sprite Slots (`src/sprites/manifest.ts`, `public/sprites/ASSET_GUIDE.md`, `src/components/PixelArt.tsx`, `src/index.css`):** Registered 3 disabled parked slots (`sky_paper_airplane`, `sky_birds`, `sky_shooting_star`; totals **`112 / 72 / 40`**) wrapped in `SpriteSlot` with pure GPU `transform`/`opacity` keyframes (hidden in `rain`/`storm`, paused/hidden under `prefers-reduced-motion: reduce`, zero blur, zero timers) and crisp coded CSS/SVG pixel fallbacks until PNGs are dropped in and flipped to `enabled: true`.
+
+#### Changed
+- **Rooftop Layout & Docs:** Moved the directory into the dedicated `RESIDENTS (N)` tab (removing the duplicate bottom grid from `BOARD`) and bumped `package.json` to `0.25.0`. Left `LandingView`, One-Tap Rooftop Reactions, `firestore.rules`, and `CHRISTMAS_FIREWORKS_ENABLED = true` (through Jan 2027) untouched.
+
+### [0.24.2] - 2026-12-28
+
+Separated the tower exterior header default from the `COLLECT RENT` / rent bill default message.
+
+#### Changed
+- **Split Tower Notice vs. Rent Prompt (`src/lib/towerService.ts`, `src/components/SheetsAndModals.tsx`, `src/lib/rentBills.ts`):** Split `DEFAULT_TOWER_NOTICE` (`"Rent due Friday."` for the tower exterior header, new towers, and edit-notice placeholder) from `DEFAULT_RENT_PROMPT` (`"Rent due Friday. Check below for detailed breakdown."` for `COLLECT RENT`, `collectRentBatch`, and `MAIL SLOT` rent bill card fallbacks). Left `LandingView`'s `"RENT DUE WEEKLY"` footer intact. Bumped `package.json` to `0.24.2`.
 
 ### [0.24.1] - 2026-12-28
 

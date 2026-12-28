@@ -3,6 +3,7 @@ import { ArrowLeft, Copy, Trash2 } from 'lucide-react';
 import { type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
 import { getQuestionOfTheDay, parseQotdNoteBody } from '../lib/dailyPrompts';
 import { ROOFTOP_NOTE_COLORS } from '../lib/palettes';
+import { resolveUnitNowWatching } from '../lib/todos';
 import {
   formatRelativeTime,
   type AtmosphereMode,
@@ -54,8 +55,8 @@ export function RooftopView({
   onToggleReaction,
   onDeleteNote,
   onVisitUnit,
-  onClaimUnit,
 }: RooftopViewProps) {
+  const [rooftopTab, setRooftopTab] = useState<'board' | 'residents'>('board');
   const [postMode, setPostMode] = useState<RooftopPostMode>('qotd');
   const [body, setBody] = useState('');
   const [color, setColor] = useState(ROOFTOP_NOTE_COLORS[0].hex);
@@ -65,6 +66,9 @@ export function RooftopView({
   const isDarkSky = timeOfDay === 'night' || weather === 'storm';
   const qotd = getQuestionOfTheDay();
   const maxBodyLength = postMode === 'qotd' ? 140 - qotd.prefix.length : 140;
+  const occupiedUnits = [...units]
+    .filter((u) => u.occupied)
+    .sort((a, b) => a.unitId.localeCompare(b.unitId));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -125,8 +129,111 @@ export function RooftopView({
       </header>
 
       {/* Scrollable rooftop board */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-clip zine-scroll px-[3px] sm:px-[5px] pt-1 pb-4">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-clip zine-scroll px-[3px] sm:px-[5px] pt-2 pb-4">
         <div className="w-full max-w-[380px] mx-auto flex flex-col">
+          {/* Compact Rooftop tab switcher (BOARD | RESIDENTS) */}
+          <div
+            className="grid grid-cols-2 border-2 border-[#1C1917] bg-[#EFE7D4]/95 mb-1.5 shrink-0"
+            role="tablist"
+            aria-label="Rooftop view"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rooftopTab === 'board'}
+              onClick={() => setRooftopTab('board')}
+              className={`font-pixel text-[8.5px] min-h-[36px] border-r-2 border-[#1C1917] whitespace-nowrap cursor-pointer transition-colors ${
+                rooftopTab === 'board'
+                  ? 'bg-[#FFE194] text-[#1C1917]'
+                  : 'bg-transparent text-[#5C554F] hover:bg-[#F6F1E3]'
+              }`}
+            >
+              BOARD
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rooftopTab === 'residents'}
+              onClick={() => setRooftopTab('residents')}
+              className={`font-pixel text-[8.5px] min-h-[36px] whitespace-nowrap cursor-pointer tabular-nums transition-colors ${
+                rooftopTab === 'residents'
+                  ? 'bg-[#FFE194] text-[#1C1917]'
+                  : 'bg-transparent text-[#5C554F] hover:bg-[#F6F1E3]'
+              }`}
+            >
+              RESIDENTS ({occupiedUnits.length})
+            </button>
+          </div>
+
+          {rooftopTab === 'residents' ? (
+            <section
+              className="bg-[#F6F1E3]/95 zine-card p-3 flex flex-col gap-2.5 mt-1"
+              aria-label="Residents directory"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[#1C1917]/20 pb-1.5">
+                <h2 className="font-pixel text-[9px] text-[#1C1917]">CURRENTLY INTO</h2>
+                <span className="text-[11px] text-[#5C554F] tabular-nums">
+                  {occupiedUnits.length} / 8
+                </span>
+              </div>
+
+              {occupiedUnits.length === 0 ? (
+                <p className="text-[13px] italic text-[#5C554F] text-center py-4">
+                  No neighbors have moved in yet.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {occupiedUnits.map((u) => {
+                    const watching = resolveUnitNowWatching(u).trim();
+                    const isMe = u.unitId === myUnitId;
+                    return (
+                      <button
+                        key={u.unitId}
+                        type="button"
+                        onClick={() => onVisitUnit(u)}
+                        className={`w-full text-left border-2 border-[#1C1917] px-2.5 py-2 flex flex-col gap-1 min-h-[52px] cursor-pointer transition-colors ${
+                          isMe
+                            ? 'bg-[#FFE194]/90 hover:bg-[#FFE194]'
+                            : 'bg-[#FFFDF7] hover:bg-[#FAF0CA]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-pixel text-[8.5px] bg-[#EFE7D4] border border-[#1C1917] px-1.5 py-[2px] shrink-0 text-[#1C1917]">
+                              {u.unitId}
+                            </span>
+                            <span className="font-bold text-[13.5px] text-[#1C1917] truncate">
+                              {u.ownerName}
+                            </span>
+                            {isMe && (
+                              <span className="font-pixel text-[7px] bg-[#1C1917] text-[#FFE194] px-1 py-[2px] shrink-0">
+                                YOU
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-pixel text-[7.5px] text-[#5C554F] shrink-0">
+                            →
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[12.5px] leading-snug break-words ${
+                            watching ? 'text-[#2F2924]' : 'italic text-[#6B625A]'
+                          }`}
+                        >
+                          {watching || 'currently not amused by anything'}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="text-[11px] text-[#6B625A] text-center pt-1 border-t border-[#1C1917]/15 tabular-nums">
+                {occupiedUnits.length} of 8 rooms occupied
+              </p>
+            </section>
+          ) : (
+            <>
           {/* String lights flush on top of the rooftop composer card */}
           <div
             className={`relative z-10 w-full h-7 overflow-hidden flex items-end justify-around px-4 -mb-[2px] pointer-events-none ${
@@ -338,35 +445,9 @@ export function RooftopView({
           </div>
         )}
 
-        {/* Compact Resident Directory Strip */}
-        <section className="bg-[#F6F1E3]/95 zine-card p-3 mt-1">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="font-pixel text-[10px]">RESIDENTS</h2>
-            <span className="text-[12px] text-[#5C554F] tabular-nums">
-              {units.filter((u) => u.occupied).length} / 8
-            </span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {[...units]
-              .sort((a, b) => b.floor - a.floor || a.side.localeCompare(b.side))
-              .map((u) => (
-                <button
-                  key={u.unitId}
-                  type="button"
-                  onClick={() => (u.occupied ? onVisitUnit(u) : onClaimUnit(u.unitId))}
-                  className={`border-2 border-[#1C1917] px-2.5 py-2 text-left flex items-center justify-between gap-1 min-h-[42px] ${
-                    u.unitId === myUnitId ? 'bg-[#FFE194]' : u.occupied ? 'bg-[#FFFDF7]' : 'bg-[#EFE7D4] opacity-75'
-                  }`}
-                >
-                  <span className="font-pixel text-[9px] shrink-0">{u.unitId}</span>
-                  <span className="text-[13px] truncate">
-                    {u.occupied ? u.ownerName : 'For Rent'}
-                  </span>
-                </button>
-              ))}
-          </div>
-        </section>
-          </div>
+            </>
+          )}
         </div>
       </main>
     </div>

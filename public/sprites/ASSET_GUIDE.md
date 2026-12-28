@@ -1,17 +1,17 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **109 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **112 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **15** slots
 - `room/` — **17** slots
 - `exterior/` — **9** slots
 - `rooftop/` — **2** slots
-- `weather/` — **11** slots
+- `weather/` — **14** slots
 - `audio/` — **4** slots
 - `ui/` — **24** slots
 - `stamps/` — **10** slots
 - `walls/` — **5** slots (`public/sprites/room/walls/`)
 - `gifts/` — **12** slots (`public/sprites/gifts/`)
-- **Enabled status:** `72` enabled (`enabled: true`) / `37` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `72` enabled (`enabled: true`) / `40` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -118,9 +118,11 @@
 
 ---
 
-## Weather Particles & Sky (`weather/`, 11 slots)
+## Weather Particles & Sky (`weather/`, 14 slots)
 
-> Rendered via `<WeatherParticlesCanvas />`, the tinted cloud layer, and `1×` (`24×24px`) `<CelestialSprite />` inside `SkyBackdrop` (`TowerExteriorView`, `RooftopView`, `RoomInteriorView`, and the Windowsill preview), plus `2×` rotating `<CelestialSprite kind="sun" />` on `LandingView`.
+> Rendered via `<WeatherParticlesCanvas />`, the tinted cloud layer, `1×` (`24×24px`) `<CelestialSprite />`, and ambient sky `<SpriteSlot />` fallbacks inside `SkyBackdrop` (`TowerExteriorView`, `RooftopView`, `RoomInteriorView`, and the Windowsill preview), plus `2×` rotating `<CelestialSprite kind="sun" />` on `LandingView`.
+>
+> **Ambient Sky Swap-In:** To replace any parked coded fallback below, drop the horizontal-strip PNG into `public/sprites/weather/` at the exact strip size and orientation listed, then flip `enabled: true` in `src/sprites/manifest.ts` (zero code changes needed; `storm` and `rain` automatically hide all three).
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
@@ -135,6 +137,9 @@
 | `cloud_large` | `weather/cloud_large.png` | `48×20` | 1 | `48×20` | `Wired (live)` — Cached palette-tinted cloud layer in `SkyBackdrop` (behind weather particles/fireworks, SVG fallback). | 4-tone neutral sprite remapped per `AtmosphereMode`, seamless LTR parallax drift. |
 | `sky_sun` | `weather/sun.png` | `24×24` | 1 | `24×24` | `Wired (live)` — `2×` (`48×48px`) rotating on `LandingView`; static `1×` (`24×24px`) inside `SkyBackdrop` (`morning`/`dusk`). | Pre-colored hand-drawn pixel sun (`enabled: true`, no tinting). |
 | `sky_moon` | `weather/moon.png` | `24×24` | 1 | `24×24` | `Wired (live)` — Static `1×` (`24×24px`) inside `SkyBackdrop` (`night`). | Pre-colored hand-drawn pixel moon (`enabled: true`, no tinting). |
+| `sky_paper_airplane` | `weather/paper_airplane.png` | `24×16` | 2 | `48×16` | `Parked` (`enabled: false`, coded CSS pixel fallback) — Full-height `SkyBackdrop` (`morning`/`dusk`, `clear`/`snow`; skipped in small window). | `2 fps`, pre-colored borderless, facing **right (`→`)**. Drop PNG & flip `enabled: true`. |
+| `sky_birds` | `weather/sky_birds.png` | `24×16` | 4 | `96×16` | `Parked` (`enabled: false`, coded CSS pixel fallback) — `SkyBackdrop` (`morning`, `clear` only; exterior, rooftop & subtle in window). | `4 fps`, pre-colored borderless, facing **right (`→`)**. Drop PNG & flip `enabled: true`. |
+| `sky_shooting_star` | `weather/shooting_star.png` | `24×24` | 2 | `48×24` | `Parked` (`enabled: false`, coded CSS pixel fallback) — `SkyBackdrop` (`night`, `clear`/`snow`; exterior, rooftop & subtle in window). | `4 fps`, pre-angled **`45°` down-right** (head bottom-right, tail top-left). Drop PNG & flip `enabled: true`. |
 
 ---
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, X, Trash2, RefreshCw, Check, Pencil, Plus, Receipt, Stamp } from 'lucide-react';
 import { formatAtmosphereBadge, type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
-import { DEFAULT_TOWER_NOTICE, sanitizeDisplayName } from '../lib/towerService';
+import { DEFAULT_RENT_PROMPT, sanitizeDisplayName } from '../lib/towerService';
 import { GIFT_BY_ID, GIFT_CATALOG, type GiftId } from '../lib/gifts';
 import {
   buildRentBillBreakdown,
@@ -151,7 +151,6 @@ export function DisplayNameSheet({
 }
 
 /* ---------- Host Menu Sheet ---------- */
-const DEFAULT_RENT_PROMPT = DEFAULT_TOWER_NOTICE;
 
 export function HostMenuSheet({
   units,
@@ -2378,6 +2377,31 @@ export function HotspotModal({
               {mailTab === 'stamps' && (() => {
                 const visibleStamps = filterActiveStamps(stamps, unit.claimedAt);
                 const totalVisits = visibleStamps.reduce((sum, s) => sum + s.visits, 0);
+                const resolveVisitorUnit = (stamp: UnitStamp): Unit | null => {
+                  if (!units) return null;
+                  let found = units.find((u) => u.occupied && u.ownerUid === stamp.byUid) || null;
+                  if (!found && stamp.byName.trim()) {
+                    const targetName = stamp.byName.trim().toLowerCase();
+                    found =
+                      units.find(
+                        (u) => u.occupied && u.ownerName.trim().toLowerCase() === targetName
+                      ) || null;
+                  }
+                  if (found && found.unitId === unit.unitId) return null;
+                  return found;
+                };
+                const seenVisitorUids = new Set<string>();
+                const recentVisitors = [...visibleStamps]
+                  .sort(
+                    (a, b) =>
+                      (b.visitedAt?.toMillis() ?? 0) - (a.visitedAt?.toMillis() ?? 0)
+                  )
+                  .filter((s) => {
+                    if (seenVisitorUids.has(s.byUid)) return false;
+                    seenVisitorUids.add(s.byUid);
+                    return true;
+                  })
+                  .slice(0, 6);
                 return (
                   <div className="flex flex-col gap-2.5">
                     <div className="bg-[#EFE7D4] border-2 border-[#1C1917] px-3 py-2">
@@ -2389,6 +2413,51 @@ export function HotspotModal({
                         One card per neighbor — updates on repeat drop-ins.
                       </p>
                     </div>
+
+                    {recentVisitors.length > 0 && (
+                      <div
+                        className="bg-[#FAF4E4] border-2 border-[#1C1917]/75 px-2.5 py-2"
+                        aria-label="Recent visitors"
+                      >
+                        <p className="font-pixel text-[7.5px] text-[#5C554F] mb-1.5 tracking-wide">
+                          RECENT VISITORS
+                        </p>
+                        <div className="flex flex-col gap-1.5">
+                          {recentVisitors.map((stamp) => {
+                            const visitorUnit = resolveVisitorUnit(stamp);
+                            const initial = (stamp.byName.trim()[0] || '?').toUpperCase();
+                            return (
+                              <div
+                                key={stamp.byUid}
+                                className="flex items-center justify-between gap-2 min-w-0 text-[12px]"
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {/* Isolated avatar slot: ready for optional custom friend face icons later */}
+                                  <span
+                                    className="w-[18px] h-[18px] border border-[#1C1917] bg-[#EFE7D4] text-[#1C1917] font-pixel text-[7px] inline-flex items-center justify-center shrink-0 select-none"
+                                    data-visitor-uid={stamp.byUid}
+                                    aria-hidden="true"
+                                  >
+                                    {initial}
+                                  </span>
+                                  <span className="font-bold text-[#1C1917] truncate">
+                                    {stamp.byName}
+                                  </span>
+                                  {visitorUnit && (
+                                    <span className="font-pixel text-[7px] text-[#5C554F] shrink-0">
+                                      · {visitorUnit.unitId}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10.5px] text-[#6B625A] shrink-0 whitespace-nowrap tabular-nums">
+                                  {formatRelativeTime(stamp.visitedAt)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {visibleStamps.length === 0 ? (
                       <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[14px] text-[#4E4944]">
@@ -2519,7 +2588,11 @@ export function HotspotModal({
                             </span>
                           </div>
                           <p className="text-[15px] leading-snug mb-2 break-words">
-                            {sentPayment ? sentPayment.text : note.body}
+                            {sentPayment
+                              ? sentPayment.text
+                              : isRent
+                              ? note.body.trim() || DEFAULT_RENT_PROMPT
+                              : note.body}
                           </p>
                           {isRentPaid && (
                             <div className="bg-[#FFFDF7] border border-[#1C1917] p-2 mb-2">
