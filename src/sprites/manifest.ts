@@ -586,7 +586,7 @@ export const SPRITE_MANIFEST = {
     note: 'Desk green-cloth DROP GIFT button sprite (48×18 native RGBA, 0 partial alpha, rendered 2× at 96×36px). Blank slate face #454A4F (x=3..44, y=3..14) holds live #F8F4EC DROP GIFT text.',
   },
 
-  // === WEATHER PARTICLES (3) ===
+  // === WEATHER & SKY (11) ===
   snow_particles: {
     path: 'weather/snow_particles.png',
     enabled: true,
@@ -658,6 +658,22 @@ export const SPRITE_MANIFEST = {
     height: 20,
     frames: 1,
     note: 'Neutral pixel cloud sprite (48×20, 4-tone luminance remapped per AtmosphereMode, cached data URL).',
+  },
+  sky_sun: {
+    path: 'weather/sun.png',
+    enabled: true,
+    width: 24,
+    height: 24,
+    frames: 1,
+    note: 'Pre-colored hand-drawn pixel sun (24×24, 1 static frame, no tinting). Rendered on LandingView at 2× (48×48px).',
+  },
+  sky_moon: {
+    path: 'weather/moon.png',
+    enabled: true,
+    width: 24,
+    height: 24,
+    frames: 1,
+    note: 'Pre-colored hand-drawn pixel moon (24×24, 1 static frame, no tinting). Rendered inside SkyBackdrop at 1× (24×24px) during night.',
   },
 
   // === AUDIO UI (4) ===

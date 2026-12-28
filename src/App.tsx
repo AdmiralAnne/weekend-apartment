@@ -5,8 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  onAuthStateChanged,
-  signInAnonymously,
+  onIdTokenChanged,
   type OAuthCredential,
   type User,
 } from 'firebase/auth';
@@ -21,8 +20,11 @@ import {
 import { auth, db, handleFirestoreError, OperationType, testConnection } from './lib/firebase';
 import {
   completeAccountSwitch,
+  ensureSignedIn,
   extractCredentialFromLinkError,
   extractEmailFromLinkError,
+  getGoogleEmail,
+  isGoogleLinked as isUserGoogleLinked,
   mapAuthErrorMessage,
   mergeJoinedTowers,
   signOutToAnonymous,
@@ -97,6 +99,7 @@ import {
   type TodoState,
 } from './lib/todos';
 import { filterActiveGifts, GIFT_BY_ID, type GiftId } from './lib/gifts';
+import { formatRentPaymentBody, RENT_PAID_PROMPT } from './lib/rentBills';
 import {
   filterActiveStamps,
   normalizeWallTileId,
@@ -106,7 +109,6 @@ import {
   type HotspotId,
   type PrivateNote,
   type ReactionKey,
-  type RentCategory,
   type RooftopNote,
   type SavedTower,
   type StampId,
@@ -297,8 +299,8 @@ function buildLeavingTowersSummary({
 function TinyWalkUpApp() {
   const { applyWeatherPreset, setDrawerOpen } = useAudio();
   const [user, setUser] = useState<User | null>(null);
-  const [authMeta, setAuthMeta] = useState<{ isAnonymous: boolean; email: string | null }>({
-    isAnonymous: true,
+  const [authMeta, setAuthMeta] = useState<{ linked: boolean; email: string | null }>({
+    linked: false,
     email: null,
   });
   const [authReady, setAuthReady] = useState(false);
@@ -511,6 +513,7 @@ function TinyWalkUpApp() {
   const [floatingStamp, setFloatingStamp] = useState<{ key: number; stampId: StampId } | null>(null);
   const [lastLeftStampByUnit, setLastLeftStampByUnit] = useState<Record<string, StampId>>({});
   const [activeUnitGifts, setActiveUnitGifts] = useState<UnitGift[]>([]);
+  const [myGifts, setMyGifts] = useState<UnitGift[]>([]);
   const [dropGiftModalOpen, setDropGiftModalOpen] = useState(false);
   const [ownerGiftModalOpen, setOwnerGiftModalOpen] = useState(false);
   const [peekGiftModalOpen, setPeekGiftModalOpen] = useState(false);
@@ -527,6 +530,7 @@ function TinyWalkUpApp() {
   const movingOutRef = useRef(false);
   const stampsUnsubRef = useRef<(() => void) | null>(null);
   const giftsUnsubRef = useRef<(() => void) | null>(null);
+  const myGiftsUnsubRef = useRef<(() => void) | null>(null);
   const towerRef = useRef<Tower | null>(null);
   const unitsRef = useRef<Unit[]>([]);
   const uidRef = useRef<string | null>(null);
@@ -616,20 +620,17 @@ function TinyWalkUpApp() {
     testConnection();
   }, []);
 
-  // Anonymous Auth initialization
+  // Auth initialization: always wait for persisted session hydration before falling back to guest sign-in.
   const initAuth = useCallback(async () => {
     setAuthError(null);
-    if (auth.currentUser) {
-      setUser(auth.currentUser);
+    try {
+      const fbUser = await ensureSignedIn();
+      setUser(fbUser);
       setAuthMeta({
-        isAnonymous: auth.currentUser.isAnonymous,
-        email: auth.currentUser.email ?? null,
+        linked: isUserGoogleLinked(fbUser),
+        email: getGoogleEmail(fbUser),
       });
       setAuthReady(true);
-      return;
-    }
-    try {
-      await signInAnonymously(auth);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
@@ -649,11 +650,11 @@ function TinyWalkUpApp() {
   }, []);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (fbUser) => {
+    const unsub = onIdTokenChanged(auth, (fbUser) => {
       setUser(fbUser);
       setAuthMeta({
-        isAnonymous: fbUser ? fbUser.isAnonymous : true,
-        email: fbUser?.email ?? null,
+        linked: isUserGoogleLinked(fbUser),
+        email: getGoogleEmail(fbUser),
       });
       if (fbUser) {
         setAuthError(null);
@@ -1092,16 +1093,16 @@ function TinyWalkUpApp() {
   // Live Firestore listeners scoped to active tower
   const towerCode = tower?.code ?? null;
   const uid = user?.uid ?? null;
-  const isGoogleLinked = Boolean(uid && !authMeta.isAnonymous);
+  const isGoogleLinked = Boolean(uid && authMeta.linked);
 
   const syncProfileIfLinked = useCallback(
     (nextList: SavedTower[]) => {
-      if (!uid || authMeta.isAnonymous) return;
+      if (!uid || !authMeta.linked) return;
       savePrivateProfile(uid, nextList).catch(() => {
         showToast('Could not sync apartments right now.');
       });
     },
-    [uid, authMeta.isAnonymous, showToast]
+    [uid, authMeta.linked, showToast]
   );
 
   // Clean teardown whenever Firebase Auth uid genuinely changes (account switch or sign out).
@@ -1117,6 +1118,8 @@ function TinyWalkUpApp() {
     stampsUnsubRef.current = null;
     giftsUnsubRef.current?.();
     giftsUnsubRef.current = null;
+    myGiftsUnsubRef.current?.();
+    myGiftsUnsubRef.current = null;
 
     pendingProfileMergeRef.current = false;
     pendingSwitchRef.current = null;
@@ -1129,6 +1132,7 @@ function TinyWalkUpApp() {
     setSentNotes([]);
     setMyStamps([]);
     setActiveUnitGifts([]);
+    setMyGifts([]);
     setRooftopNotes([]);
     setUnits([]);
     setUnitsTowerCode(null);
@@ -1176,7 +1180,7 @@ function TinyWalkUpApp() {
     const shouldSync =
       authReady &&
       Boolean(uid) &&
-      !authMeta.isAnonymous &&
+      authMeta.linked &&
       (view === 'landing' || pendingProfileMergeRef.current);
 
     if (!shouldSync || !uid) return;
@@ -1212,7 +1216,7 @@ function TinyWalkUpApp() {
         profileUnsubRef.current = null;
       }
     };
-  }, [authReady, uid, authMeta.isAnonymous, view, profileSyncTick, showToast]);
+  }, [authReady, uid, authMeta.linked, view, profileSyncTick, showToast]);
 
   useEffect(() => {
     inboxLoadedRef.current = false;
@@ -1481,6 +1485,47 @@ function TinyWalkUpApp() {
       }
     };
   }, [view, authReady, uid, towerCode, activeUnitId, activeUnitOccupied]);
+
+  // Single owner-only desk gifts listener on TowerExteriorView (zero N+1 reads)
+  useEffect(() => {
+    myGiftsUnsubRef.current?.();
+    myGiftsUnsubRef.current = null;
+    if (
+      view !== 'tower' ||
+      !authReady ||
+      !uid ||
+      !towerCode ||
+      !myUnitId ||
+      !myUnitClaimed ||
+      movingOutRef.current
+    ) {
+      setMyGifts([]);
+      return;
+    }
+    const unsub = subscribeUnitGifts(
+      towerCode,
+      myUnitId,
+      (items) => setMyGifts(items),
+      (err) => {
+        setMyGifts([]);
+        const code = (err as { code?: string } | null)?.code;
+        if (code === 'permission-denied' && movingOutRef.current) return;
+        console.error('Could not subscribe to own unit gifts:', err);
+      }
+    );
+    myGiftsUnsubRef.current = unsub;
+    return () => {
+      unsub();
+      if (myGiftsUnsubRef.current === unsub) {
+        myGiftsUnsubRef.current = null;
+      }
+    };
+  }, [view, authReady, uid, towerCode, myUnitId, myUnitClaimed]);
+
+  const myGiftCount = useMemo(
+    () => filterActiveGifts(myGifts, myUnit?.claimedAt).length,
+    [myGifts, myUnit?.claimedAt]
+  );
 
   const visibleUnitGifts = useMemo(
     () => filterActiveGifts(activeUnitGifts, activeUnit?.claimedAt),
@@ -2196,7 +2241,7 @@ function TinyWalkUpApp() {
 
   function handleConnectGoogle() {
     const currentUser = auth.currentUser;
-    if (!currentUser || !authReady || !currentUser.isAnonymous || accountBusy) return;
+    if (!currentUser || !authReady || isUserGoogleLinked(currentUser) || accountBusy) return;
     setAccountError(null);
     setAccountBusy(true);
     // IMPORTANT: linkWithPopup MUST run synchronously inside the click handler (zero prior awaits)
@@ -2206,8 +2251,8 @@ function TinyWalkUpApp() {
         pendingProfileMergeRef.current = true;
         setUser(result.user);
         setAuthMeta({
-          isAnonymous: result.user.isAnonymous,
-          email: result.user.email ?? null,
+          linked: isUserGoogleLinked(result.user),
+          email: getGoogleEmail(result.user),
         });
         setProfileSyncTick((t) => t + 1);
         setAccountError(null);
@@ -2899,6 +2944,9 @@ function TinyWalkUpApp() {
     giftsUnsubRef.current?.();
     giftsUnsubRef.current = null;
     setActiveUnitGifts([]);
+    myGiftsUnsubRef.current?.();
+    myGiftsUnsubRef.current = null;
+    setMyGifts([]);
     setDropGiftModalOpen(false);
     setOwnerGiftModalOpen(false);
     setPeekGiftModalOpen(false);
@@ -2934,6 +2982,9 @@ function TinyWalkUpApp() {
       giftsUnsubRef.current?.();
       giftsUnsubRef.current = null;
       setActiveUnitGifts([]);
+      myGiftsUnsubRef.current?.();
+      myGiftsUnsubRef.current = null;
+      setMyGifts([]);
       setDropGiftModalOpen(false);
       setOwnerGiftModalOpen(false);
       setPeekGiftModalOpen(false);
@@ -3042,6 +3093,7 @@ function TinyWalkUpApp() {
             unreadCount={unreadCount}
             rentDueCount={rentDueCount}
             unreadStampCount={unreadStampCount}
+            giftCount={myGiftCount}
             rooftopCount={rooftopNotes.length}
             atmosphere={atmosphere}
             timeOfDay={resolvedTimeOfDay}
@@ -3152,6 +3204,7 @@ function TinyWalkUpApp() {
             hotspot={activeHotspot}
             unit={activeUnit}
             units={units}
+            towerId={tower.code}
             isOwner={isOwnerOfActive}
             nowWatching={activeNowWatching}
             onSaveNowWatching={handleSaveNowWatching}
@@ -3188,9 +3241,42 @@ function TinyWalkUpApp() {
               );
               return true;
             }}
-            onPayRent={async (noteId: string, category: RentCategory, answer: string) => {
-              await payRentNote(tower.code, noteId, category, answer);
-              showToast('Rent paid! Receipt stamped.');
+            onPayRent={async (billNote: PrivateNote, answer: string, landlordUnit: Unit | null) => {
+              const cleanAnswer = answer.trim().slice(0, 120);
+              if (!cleanAnswer) return;
+              if (billNote.kind === 'rent' && billNote.rentStatus !== 'paid') {
+                await payRentNote(tower.code, billNote.id, 'movie', cleanAnswer);
+              }
+              if (
+                uid &&
+                landlordUnit &&
+                landlordUnit.occupied &&
+                landlordUnit.ownerUid &&
+                landlordUnit.ownerUid !== uid
+              ) {
+                const senderName = (activeUnit.ownerName || displayName || 'Neighbor').trim();
+                try {
+                  await slipPrivateNote(tower.code, {
+                    unitId: landlordUnit.unitId,
+                    recipientUid: landlordUnit.ownerUid,
+                    recipientName: landlordUnit.ownerName || billNote.authorName,
+                    authorUid: uid,
+                    authorName: senderName.length >= 2 ? senderName : 'Neighbor',
+                    prompt: RENT_PAID_PROMPT,
+                    body: formatRentPaymentBody(billNote.id, cleanAnswer),
+                  });
+                  showToast(`Bill paid! Rec sent to ${billNote.authorName}.`);
+                } catch (err) {
+                  const code = (err as { code?: string } | null)?.code;
+                  if (code === 'permission-denied' && billNote.kind === 'rent') {
+                    showToast('Bill paid! (Landlord moved out.)');
+                    return;
+                  }
+                  throw err;
+                }
+              } else {
+                showToast('Bill paid! Receipt stamped.');
+              }
             }}
             onMarkRead={async (note) => {
               await markPrivateNoteRead(tower.code, note.id, !note.isRead);

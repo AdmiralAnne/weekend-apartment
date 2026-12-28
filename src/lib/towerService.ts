@@ -148,7 +148,7 @@ export async function createTower(
 }
 
 export const DEFAULT_TOWER_NOTICE =
-  'Rent due Friday. Payable in snacks or one unhinged meme.';
+  'Rent due Friday. Check below for detailed breakdown.';
 
 export async function updateTowerSubtitle(
   towerCode: string,
@@ -775,6 +775,7 @@ export async function moveOutUnit(
         lastKnockedByName: '',
         vibeTrackId: 'rainy_rhodes',
         games: [],
+        nowWatching: '',
         music: [],
         shelf: [],
         shelfDecor: [],
@@ -814,6 +815,7 @@ export async function hostEvictUnit(
         lastKnockedByName: '',
         vibeTrackId: 'rainy_rhodes',
         games: [],
+        nowWatching: '',
         music: [],
         shelf: [],
         shelfDecor: [],

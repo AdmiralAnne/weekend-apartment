@@ -20,6 +20,7 @@ interface TowerExteriorViewProps {
   unreadCount: number;
   rentDueCount?: number;
   unreadStampCount?: number;
+  giftCount?: number;
   rooftopCount: number;
   atmosphere: AtmosphereMode;
   timeOfDay: TimeOfDay;
@@ -45,6 +46,60 @@ interface TowerExteriorViewProps {
 
 let warnedWindowSprite = false;
 let warnedWindowSnowSprite = false;
+
+function StampBadgeIcon() {
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 10 10"
+      shapeRendering="crispEdges"
+      className="block shrink-0 pixel-art"
+      aria-hidden="true"
+    >
+      {/* Perforated outer ink border */}
+      <rect x="2" y="0" width="2" height="1" fill="#1C1917" />
+      <rect x="6" y="0" width="2" height="1" fill="#1C1917" />
+      <rect x="2" y="9" width="2" height="1" fill="#1C1917" />
+      <rect x="6" y="9" width="2" height="1" fill="#1C1917" />
+      <rect x="0" y="2" width="1" height="2" fill="#1C1917" />
+      <rect x="0" y="6" width="1" height="2" fill="#1C1917" />
+      <rect x="9" y="2" width="1" height="2" fill="#1C1917" />
+      <rect x="9" y="6" width="1" height="2" fill="#1C1917" />
+      <rect x="1" y="1" width="8" height="8" fill="#1C1917" />
+      {/* Cream stamp body + warm center art */}
+      <rect x="2" y="2" width="6" height="6" fill="#FFFDF7" />
+      <rect x="3" y="3" width="4" height="4" fill="#C97343" />
+      <rect x="4" y="4" width="2" height="2" fill="#FFE194" />
+    </svg>
+  );
+}
+
+function GiftBadgeIcon() {
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 10 10"
+      shapeRendering="crispEdges"
+      className="block shrink-0 pixel-art"
+      aria-hidden="true"
+    >
+      {/* Bow */}
+      <rect x="2" y="0" width="2" height="2" fill="#1C1917" />
+      <rect x="6" y="0" width="2" height="2" fill="#1C1917" />
+      <rect x="3" y="1" width="1" height="1" fill="#D9534F" />
+      <rect x="6" y="1" width="1" height="1" fill="#D9534F" />
+      {/* Box body */}
+      <rect x="1" y="2" width="8" height="8" fill="#1C1917" />
+      <rect x="2" y="3" width="6" height="1" fill="#FFFDF7" />
+      <rect x="2" y="5" width="6" height="4" fill="#FFFDF7" />
+      {/* Ribbon cross */}
+      <rect x="4" y="2" width="2" height="7" fill="#D9534F" />
+      <rect x="2" y="4" width="6" height="1" fill="#D9534F" />
+    </svg>
+  );
+}
 
 function ExteriorUnitWindow({
   windowBg,
@@ -261,6 +316,7 @@ export function TowerExteriorView({
   unreadCount,
   rentDueCount = 0,
   unreadStampCount = 0,
+  giftCount = 0,
   rooftopCount,
   atmosphere,
   timeOfDay,
@@ -602,8 +658,9 @@ export function TowerExteriorView({
                       : timeOfDay === 'dusk'
                       ? `0 0 10px 1px ${unit.palette.lamp}`
                       : 'none';
-                  const stampBadgeText = `${unreadStampCount} ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
+                  const mailBadgeTitle = `${unreadCount} unread ${unreadCount === 1 ? 'message' : 'messages'}`;
                   const stampBadgeTitle = `${unreadStampCount} new door ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
+                  const giftBadgeTitle = `${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'} waiting`;
                   const hasRecentKnock = Boolean(
                     unit.knocks > 0 &&
                       unit.lastKnockedAt &&
@@ -643,10 +700,10 @@ export function TowerExteriorView({
                         timeOfDay={timeOfDay}
                       />
 
-                      {/* Badge row */}
-                      <div className="relative z-10 flex items-center gap-1 flex-wrap">
+                      {/* Badge row (compact, clears 36px window on 360px mobile) */}
+                      <div className="relative z-10 flex items-center gap-[2px] flex-wrap pr-[38px]">
                         <span
-                          className="font-pixel text-[10px] px-1.5 py-0.5 border border-[#1C1917]"
+                          className="font-pixel text-[9px] leading-none px-1 py-1 border border-[#1C1917] shrink-0"
                           style={{
                             backgroundColor: isMine ? '#FFE194' : '#FFFDF7',
                             color: '#1C1917',
@@ -656,14 +713,14 @@ export function TowerExteriorView({
                         </span>
                         {hasRecentKnock && (
                           <span
-                            className="w-1.5 h-1.5 bg-[#E8A849] border border-[#1C1917] shrink-0"
+                            className="w-[5px] h-[5px] bg-[#E8A849] border border-[#1C1917] shrink-0"
                             title="Recently knocked"
                             aria-label="Recently knocked"
                           />
                         )}
                         {isMine && rentDueCount > 0 && (
                           <span
-                            className="animate-mail-bob inline-flex items-center bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] whitespace-nowrap"
+                            className="animate-mail-bob inline-flex items-center h-[18px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 font-pixel text-[7px] leading-none whitespace-nowrap shrink-0"
                             title={`${rentDueCount} rent slip${rentDueCount > 1 ? 's' : ''} due`}
                           >
                             RENT DUE
@@ -671,22 +728,32 @@ export function TowerExteriorView({
                         )}
                         {isMine && unreadCount > 0 && (
                           <span
-                            className="animate-mail-bob inline-flex items-center gap-0.5 bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 py-0.5 font-pixel text-[8px]"
-                            title={`${unreadCount} unread private note${unreadCount > 1 ? 's' : ''}`}
+                            className="animate-mail-bob inline-flex items-center gap-[2px] h-[18px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-[3px] font-pixel text-[8px] leading-none tabular-nums whitespace-nowrap shrink-0"
+                            title={mailBadgeTitle}
+                            aria-label={mailBadgeTitle}
                           >
-                            <SpriteSlot id="mailbox_flag" width={12} height={12} fallback={null} />
-                            <PixelEnvelope size={14} hasUnread />
-                            {unreadCount}
+                            <PixelEnvelope size={10} hasUnread />
+                            <span>{unreadCount}</span>
                           </span>
                         )}
                         {isMine && unreadStampCount > 0 && (
                           <span
-                            className="animate-knock-bubble inline-flex items-center gap-0.5 bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 font-pixel text-[7px] max-w-[126px] truncate"
+                            className="animate-knock-bubble inline-flex items-center gap-[2px] h-[18px] bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-[3px] font-pixel text-[8px] leading-none tabular-nums whitespace-nowrap shrink-0"
                             title={stampBadgeTitle}
                             aria-label={stampBadgeTitle}
                           >
-                            <SpriteSlot id="knock_bubble" width={16} height={14} fallback={null} />
-                            <span className="truncate">{stampBadgeText}</span>
+                            <StampBadgeIcon />
+                            <span>{unreadStampCount}</span>
+                          </span>
+                        )}
+                        {isMine && giftCount > 0 && (
+                          <span
+                            className="animate-knock-bubble inline-flex items-center gap-[2px] h-[18px] bg-[#DCE5CE] text-[#1C1917] border border-[#1C1917] px-[3px] font-pixel text-[8px] leading-none tabular-nums whitespace-nowrap shrink-0"
+                            title={giftBadgeTitle}
+                            aria-label={giftBadgeTitle}
+                          >
+                            <GiftBadgeIcon />
+                            <span>{giftCount}</span>
                           </span>
                         )}
                       </div>

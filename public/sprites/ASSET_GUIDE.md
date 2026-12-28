@@ -1,17 +1,17 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **107 total slots** in `src/sprites/manifest.ts`
+**Current Registry Count:** **109 total slots** in `src/sprites/manifest.ts`
 - `pets/` — **15** slots
 - `room/` — **17** slots
 - `exterior/` — **9** slots
 - `rooftop/` — **2** slots
-- `weather/` — **9** slots
+- `weather/` — **11** slots
 - `audio/` — **4** slots
 - `ui/` — **24** slots
 - `stamps/` — **10** slots
 - `walls/` — **5** slots (`public/sprites/room/walls/`)
 - `gifts/` — **12** slots (`public/sprites/gifts/`)
-- **Enabled status:** `70` enabled (`enabled: true`) / `37` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `72` enabled (`enabled: true`) / `37` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -118,9 +118,9 @@
 
 ---
 
-## Weather Particles (`weather/`, 9 slots)
+## Weather Particles & Sky (`weather/`, 11 slots)
 
-> Rendered via `<WeatherParticlesCanvas />` and the tinted cloud layer inside `SkyBackdrop` (`TowerExteriorView`, `RooftopView`, `RoomInteriorView`, and the Windowsill preview). `LandingView` remains a daylight postcard (`mode="DAY"`).
+> Rendered via `<WeatherParticlesCanvas />`, the tinted cloud layer, and `1×` (`24×24px`) `<CelestialSprite />` inside `SkyBackdrop` (`TowerExteriorView`, `RooftopView`, `RoomInteriorView`, and the Windowsill preview), plus `2×` rotating `<CelestialSprite kind="sun" />` on `LandingView`.
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
@@ -133,6 +133,8 @@
 | `firework_mint` | `weather/firework_mint.png` | `32×32` | 7 | `224×32` | `Wired (live)` — `<WeatherParticlesCanvas />` seasonal `SNOW`-only burst behind snow (`CHRISTMAS_FIREWORKS_ENABLED`). | Mint green (`#F4FFF8` / `#6EE7B7` / `#227A5A`), biased to upper darker sky band. |
 | `cloud_small` | `weather/cloud_small.png` | `24×12` | 1 | `24×12` | `Wired (live)` — Cached palette-tinted cloud layer in `SkyBackdrop` (behind weather particles/fireworks, SVG fallback). | 4-tone neutral sprite remapped per `AtmosphereMode` (`DAY`/`DUSK`/`NIGHT`/`RAIN`/`SNOW`/`STORM`). |
 | `cloud_large` | `weather/cloud_large.png` | `48×20` | 1 | `48×20` | `Wired (live)` — Cached palette-tinted cloud layer in `SkyBackdrop` (behind weather particles/fireworks, SVG fallback). | 4-tone neutral sprite remapped per `AtmosphereMode`, seamless LTR parallax drift. |
+| `sky_sun` | `weather/sun.png` | `24×24` | 1 | `24×24` | `Wired (live)` — `2×` (`48×48px`) rotating on `LandingView`; static `1×` (`24×24px`) inside `SkyBackdrop` (`morning`/`dusk`). | Pre-colored hand-drawn pixel sun (`enabled: true`, no tinting). |
+| `sky_moon` | `weather/moon.png` | `24×24` | 1 | `24×24` | `Wired (live)` — Static `1×` (`24×24px`) inside `SkyBackdrop` (`night`). | Pre-colored hand-drawn pixel moon (`enabled: true`, no tinting). |
 
 ---
 
@@ -277,4 +279,4 @@ These visuals are currently drawn inline in SVG, CSS, or `lucide-react` and requ
   - Floating Tap-to-Pet particles inside `RoomInteriorView.tsx` (`heart`, `leaf`, `bubble`, `sparkle`) — note `icon_heart` and `icon_sparkle` are only wired on `RooftopView.tsx` right now
   - Mood cues: `zZz` floating badge, green Open-for-Chat pulsing dot, PC flicker overlay, studying amber glint
 - **Procedural weather & sky (`SkyBackdrop` in `PixelArt.tsx`):**
-  - Sun, moon, stars, clouds, snow eaves/parapet layers, rain streaks, snowflakes, lightning bolts, and storm flash overlays
+  - Stars, clouds, snow eaves/parapet layers, rain streaks, snowflakes, lightning bolts, and storm flash overlays (`sun` & `moon` now use `sky_sun` and `sky_moon`)

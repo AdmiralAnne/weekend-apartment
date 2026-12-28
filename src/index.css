@@ -798,6 +798,21 @@ a {
   will-change: transform, opacity;
 }
 
+@keyframes sun-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sun-spin-slow {
+  transform-origin: center center;
+  animation: sun-spin 60s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rain-streak,
   .rain-streak-storm,
@@ -820,7 +835,8 @@ a {
   .animate-float-note,
   .animate-mail-bob,
   .animate-twinkle,
-  .animate-hotspot-ring {
+  .animate-hotspot-ring,
+  .sun-spin-slow {
     animation: none !important;
   }
 

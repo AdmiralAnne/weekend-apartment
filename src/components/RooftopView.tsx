@@ -204,9 +204,14 @@ export function RooftopView({
 
               {postMode === 'qotd' && (
                 <div className="border-2 border-[#1C1917] bg-[#FFFDF7] px-2.5 py-2 flex flex-col gap-1">
-                  <span className="font-pixel text-[7px] text-[#7A5922] tracking-wide">
-                    {qotd.tag}
-                  </span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-pixel text-[7px] text-[#7A5922] tracking-wide">
+                      {qotd.tag}
+                    </span>
+                    <span className="font-pixel text-[7px] text-[#6B625A] tracking-wide tabular-nums whitespace-nowrap">
+                      DAY {qotd.dayInCycle}/3 · NEXT IN {qotd.daysLeft}D
+                    </span>
+                  </div>
                   <p className="text-[13.5px] font-bold leading-snug text-[#1C1917]">
                     {qotd.prompt}
                   </p>

@@ -5,6 +5,7 @@ import type { SavedTower } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AccountSyncCard } from './AccountModals';
 import { CreditsModal } from './CreditsModal';
+import { CelestialSprite } from './PixelArt';
 import { LoadingSprite } from './SpriteSlot';
 
 type LandingCloudSpriteKey = 'cloud_small' | 'cloud_large';
@@ -158,23 +159,21 @@ function LandingDaySky() {
       }}
       aria-hidden="true"
     >
-      {/* Yellow pixel sun placed in open upper-left sky, clear of INSTALL and the card */}
-      <svg
-        className="absolute left-5 top-3 pixel-art"
-        width={36}
-        height={36}
-        viewBox="0 0 12 12"
-        shapeRendering="crispEdges"
+      {/* Custom hand-drawn sun (24×24 @ 2× = 48×48px), clear of safe-area & layered behind drifting clouds */}
+      <div
+        className="absolute z-0 pointer-events-none select-none"
+        style={{
+          top: 'calc(env(safe-area-inset-top) + 0.75rem)',
+          left: 'calc(env(safe-area-inset-left) + 0.75rem)',
+        }}
+        aria-hidden="true"
       >
-        <rect x="4" y="1" width="4" height="10" fill="#F4C97A" />
-        <rect x="1" y="4" width="10" height="4" fill="#F4C97A" />
-        <rect x="2" y="2" width="8" height="8" fill="#FBE6A2" />
-        <rect x="3" y="3" width="6" height="6" fill="#FFE680" />
-      </svg>
+        <CelestialSprite kind="sun" scale={2} className="sun-spin-slow" />
+      </div>
 
       {/* Hand-drawn drifting pixel clouds reusing cloud_small.png & cloud_large.png */}
       <div
-        className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+        className="absolute inset-0 z-[1] overflow-hidden pointer-events-none select-none"
         style={{ containerType: 'inline-size' }}
       >
         {LANDING_CLOUDS.map((c) => {

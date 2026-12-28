@@ -4,6 +4,16 @@ import { formatAtmosphereBadge, type TimeOfDay, type WeatherKind } from '../lib/
 import { DEFAULT_TOWER_NOTICE, sanitizeDisplayName } from '../lib/towerService';
 import { GIFT_BY_ID, GIFT_CATALOG, type GiftId } from '../lib/gifts';
 import {
+  buildRentBillBreakdown,
+  formatRentBillDate,
+  getRentBillSeed,
+  getRentBillWeekNumber,
+  getRentPaidNote,
+  parseRentBill,
+  parseRentPayment,
+  RENT_PAYMENT_MAX_LENGTH,
+} from '../lib/rentBills';
+import {
   addTodo,
   clearArchivedTodos,
   deleteArchivedTodo,
@@ -37,7 +47,6 @@ import {
   type HotspotId,
   type PetType,
   type PrivateNote,
-  type RentCategory,
   type ShelfItem,
   type ShelfKind,
   type StampId,
@@ -507,12 +516,59 @@ export function HostMenuSheet({
 
 /* ---------- Hotspot Modal ---------- */
 const SHELF_KINDS: ShelfKind[] = ['BOOK', 'FILM', 'SHOW', 'ANIME'];
-const RENT_CATEGORIES: RentCategory[] = ['movie', 'book', 'game', 'music'];
+function getRentHiddenKey(towerId: string, unitId: string, noteId: string): string {
+  return `tiny_apts_rent_receipt_hidden_${towerId || 'LOCAL'}_${unitId}_${noteId}`;
+}
+
+function getRentPaidKey(towerId: string, unitId: string, noteId: string): string {
+  return `tiny_apts_rent_paid_${towerId || 'LOCAL'}_${unitId}_${noteId}`;
+}
+
+function readLocalFlag(storageKey: string): boolean {
+  try {
+    return window.localStorage.getItem(storageKey) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeLocalFlag(storageKey: string, enabled: boolean): void {
+  try {
+    if (enabled) {
+      window.localStorage.setItem(storageKey, '1');
+    } else {
+      window.localStorage.removeItem(storageKey);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readLocalString(storageKey: string): string {
+  try {
+    return window.localStorage.getItem(storageKey) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeLocalString(storageKey: string, value: string): void {
+  try {
+    if (value) {
+      window.localStorage.setItem(storageKey, value);
+    } else {
+      window.localStorage.removeItem(storageKey);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function HotspotModal({
   hotspot,
   unit,
   units,
+  towerId = '',
   isOwner,
   nowWatching = '',
   onSaveNowWatching,
@@ -549,6 +605,7 @@ export function HotspotModal({
   hotspot: HotspotId;
   unit: Unit;
   units?: Unit[];
+  towerId?: string;
   isOwner: boolean;
   nowWatching?: string;
   onSaveNowWatching: (value: string) => Promise<boolean>;
@@ -571,7 +628,7 @@ export function HotspotModal({
   lastLeftStampId?: StampId | null;
   onLeaveStamp: () => Promise<void>;
   onSlipNote: (prompt: string, body: string) => Promise<boolean>;
-  onPayRent?: (noteId: string, category: RentCategory, answer: string) => Promise<void>;
+  onPayRent?: (billNote: PrivateNote, answer: string, landlordUnit: Unit | null) => Promise<void>;
   onMarkRead: (note: PrivateNote) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onVisitSender?: (unit: Unit) => void;
@@ -583,6 +640,33 @@ export function HotspotModal({
   onClose: () => void;
 }) {
   const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>(initialMailTab);
+  const [hiddenBills, setHiddenBills] = useState<Record<string, boolean>>({});
+  const [optimisticPaidBills, setOptimisticPaidBills] = useState<Record<string, string>>({});
+  const billIdsKey = inboxNotes
+    .filter((n) => n.unitId === unit.unitId && parseRentBill(n))
+    .map((n) => n.id)
+    .join(',');
+  useEffect(() => {
+    if (!billIdsKey) {
+      setHiddenBills({});
+      setOptimisticPaidBills({});
+      return;
+    }
+    const ids = billIdsKey.split(',');
+    const nextHidden: Record<string, boolean> = {};
+    const nextPaid: Record<string, string> = {};
+    for (const id of ids) {
+      if (readLocalFlag(getRentHiddenKey(towerId, unit.unitId, id))) {
+        nextHidden[id] = true;
+      }
+      const cachedPaid = readLocalString(getRentPaidKey(towerId, unit.unitId, id));
+      if (cachedPaid) {
+        nextPaid[id] = cachedPaid;
+      }
+    }
+    setHiddenBills(nextHidden);
+    setOptimisticPaidBills(nextPaid);
+  }, [towerId, unit.unitId, billIdsKey]);
   const [promptIdx, setPromptIdx] = useState(() =>
     Math.floor(Math.random() * NOTE_PROMPTS.length)
   );
@@ -592,7 +676,6 @@ export function HotspotModal({
   const [sentSuccess, setSentSuccess] = useState(false);
 
   // Per-note inline Rent Payment drafts
-  const [rentDraftCat, setRentDraftCat] = useState<Record<string, RentCategory>>({});
   const [rentDraftAns, setRentDraftAns] = useState<Record<string, string>>({});
   const [rentPayingId, setRentPayingId] = useState<string | null>(null);
   const [rentPayError, setRentPayError] = useState<Record<string, string>>({});
@@ -1958,17 +2041,239 @@ export function HotspotModal({
                 ) : (
                   <div className="flex flex-col gap-2.5">
                     {myRoomInbox.map((note) => {
-                      const isRent = note.kind === 'rent';
-                      const isRentDue = isRent && note.rentStatus !== 'paid';
-                      const isRentPaid = isRent && note.rentStatus === 'paid';
-                      const isWaitlist = !isRent && note.prompt === WAITLIST_PROMPT;
-                      const draftCat = rentDraftCat[note.id] || 'movie';
+                      const rentBill = parseRentBill(note);
                       const draftAns = rentDraftAns[note.id] || '';
                       const payErr = rentPayError[note.id];
                       const paying = rentPayingId === note.id;
 
+                      if (rentBill) {
+                        const landlordUnit =
+                          units?.find((u) => u.occupied && u.ownerUid === note.authorUid) || null;
+                        const matchedSent = getRentPaidNote(note, sentNotes);
+                        const optimisticText = optimisticPaidBills[note.id] || '';
+                        const paidText =
+                          (note.rentStatus === 'paid' && note.rentAnswer?.trim()) ||
+                          matchedSent?.text ||
+                          optimisticText;
+                        const isPaid =
+                          note.rentStatus === 'paid' ||
+                          Boolean(matchedSent) ||
+                          Boolean(optimisticText);
+                        const isHidden = Boolean(hiddenBills[note.id]);
+                        const weekNum = getRentBillWeekNumber(note.createdAt);
+                        const billDate = formatRentBillDate(note.createdAt);
+                        const breakdown = buildRentBillBreakdown(getRentBillSeed(note));
+                        const hiddenKey = getRentHiddenKey(towerId, unit.unitId, note.id);
+                        const paidKey = getRentPaidKey(towerId, unit.unitId, note.id);
+
+                        if (isHidden) {
+                          return (
+                            <button
+                              key={note.id}
+                              type="button"
+                              onClick={() => {
+                                setHiddenBills((prev) => ({ ...prev, [note.id]: false }));
+                                writeLocalFlag(hiddenKey, false);
+                              }}
+                              className="w-full min-h-[36px] border-2 border-dashed border-[#1C1917]/60 bg-[#F6F1E3] hover:bg-[#EFE7D4] px-2.5 py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                            >
+                              <span className="font-pixel text-[8px] text-[#5C554F] truncate">
+                                ▸ RENT BILL · WK {weekNum} · {isPaid ? 'PAID' : 'UNPAID'}
+                              </span>
+                              <span className="font-pixel text-[7.5px] text-[#1C1917] underline shrink-0">
+                                SHOW
+                              </span>
+                            </button>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={note.id}
+                            className={`border-2 border-dashed border-[#1C1917]/75 px-3 py-2.5 flex flex-col gap-2 ${
+                              isPaid ? 'bg-[#EFF4E8]' : 'bg-[#FAF4E4]'
+                            }`}
+                            aria-label={`Rent bill week ${weekNum}`}
+                          >
+                            {/* Receipt Header */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {!note.isRead && !isPaid && (
+                                    <span
+                                      className="w-2 h-2 bg-[#D9534F] border border-[#1C1917] shrink-0"
+                                      title="Unread"
+                                    />
+                                  )}
+                                  <span className="font-pixel text-[8px] text-[#1C1917] inline-flex items-center gap-1">
+                                    <Receipt className="w-3 h-3 shrink-0" />
+                                    RENT BILL · WK {weekNum}
+                                  </span>
+                                  <span
+                                    className={`font-pixel text-[7px] px-1.5 py-[2px] border border-[#1C1917] whitespace-nowrap ${
+                                      isPaid
+                                        ? 'bg-[#DCE5CE] text-[#1C1917]'
+                                        : 'bg-[#FFE194] text-[#1C1917]'
+                                    }`}
+                                  >
+                                    {isPaid ? 'PAID' : 'UNPAID'}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-[#5C554F] mt-0.5 tabular-nums">
+                                  {billDate} · From {note.authorName}
+                                  {landlordUnit ? ` · Unit ${landlordUnit.unitId}` : ''}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHiddenBills((prev) => ({ ...prev, [note.id]: true }));
+                                  writeLocalFlag(hiddenKey, true);
+                                }}
+                                className="shrink-0 font-pixel text-[7.5px] px-2 min-h-[36px] border border-[#1C1917]/60 bg-[#FFFDF7] hover:bg-[#EFE7D4] text-[#5C554F] cursor-pointer"
+                              >
+                                HIDE
+                              </button>
+                            </div>
+
+                            {/* Landlord's actual rent-slip message */}
+                            <p className="text-[14px] leading-snug text-[#1C1917] break-words">
+                              {rentBill.message}
+                            </p>
+
+                            {/* Deterministic playful fake-cost breakdown */}
+                            <div className="border-t border-dashed border-[#1C1917]/35 pt-1.5 flex flex-col gap-0.5 font-mono text-[11.5px] text-[#3E3934]">
+                              {breakdown.items.map((item) => (
+                                <div key={item.label} className="flex items-baseline justify-between gap-3">
+                                  <span className="truncate">{item.label}</span>
+                                  <span className="tabular-nums shrink-0">{item.amount} coins</span>
+                                </div>
+                              ))}
+                              <div className="border-t border-dashed border-[#1C1917]/35 mt-1 pt-1 flex items-baseline justify-between gap-3 font-bold text-[#1C1917]">
+                                <span>TOTAL</span>
+                                <span className="tabular-nums shrink-0">{breakdown.total} coins</span>
+                              </div>
+                              <p className="font-sans text-[10.5px] italic text-[#6B625A] mt-0.5">
+                                Just for show — pay with 1 rec below.
+                              </p>
+                            </div>
+
+                            {/* Inline payment area (no VISIT button on rent bills) */}
+                            {isPaid ? (
+                              <div className="border border-[#5A7D5B]/60 bg-[#FFFDF7] px-2.5 py-2 flex items-start gap-1.5">
+                                <Check className="w-3.5 h-3.5 text-[#3F6340] shrink-0 mt-0.5" />
+                                <p className="text-[12px] leading-snug text-[#2F4A30] break-words">
+                                  <span className="font-pixel text-[7.5px] mr-1">PAID WITH:</span>
+                                  &ldquo;{paidText}&rdquo;
+                                </p>
+                              </div>
+                            ) : !landlordUnit ? (
+                              <p className="text-[11.5px] italic text-[#6B625A] border-t border-dashed border-[#1C1917]/25 pt-1.5">
+                                Landlord moved out — bill waived.
+                              </p>
+                            ) : (
+                              <form
+                                onSubmit={async (e) => {
+                                  e.preventDefault();
+                                  if (!onPayRent) return;
+                                  const trimmed = draftAns.trim().slice(0, RENT_PAYMENT_MAX_LENGTH);
+                                  if (!trimmed) return;
+                                  setRentPayError((prev) => ({ ...prev, [note.id]: '' }));
+                                  setRentPayingId(note.id);
+                                  try {
+                                    await onPayRent(note, trimmed, landlordUnit);
+                                    writeLocalString(paidKey, trimmed);
+                                    setOptimisticPaidBills((prev) => ({
+                                      ...prev,
+                                      [note.id]: trimmed,
+                                    }));
+                                    setRentDraftAns((prev) => ({ ...prev, [note.id]: '' }));
+                                    if (note.kind !== 'rent' && !note.isRead) {
+                                      await onMarkRead(note);
+                                    }
+                                  } catch (err) {
+                                    setRentPayError((prev) => ({
+                                      ...prev,
+                                      [note.id]:
+                                        err instanceof Error ? err.message : 'Could not pay bill.',
+                                    }));
+                                  } finally {
+                                    setRentPayingId(null);
+                                  }
+                                }}
+                                className="flex flex-col gap-1.5 border-t border-dashed border-[#1C1917]/30 pt-2"
+                              >
+                                <label
+                                  htmlFor={`rent-pay-${note.id}`}
+                                  className="font-pixel text-[7.5px] text-[#5C554F] uppercase"
+                                >
+                                  PAY WITH A REC
+                                </label>
+                                <div className="flex items-stretch gap-1.5">
+                                  <input
+                                    id={`rent-pay-${note.id}`}
+                                    type="text"
+                                    maxLength={RENT_PAYMENT_MAX_LENGTH}
+                                    value={draftAns}
+                                    onChange={(e) => {
+                                      setRentDraftAns((prev) => ({
+                                        ...prev,
+                                        [note.id]: e.target.value,
+                                      }));
+                                      if (payErr) {
+                                        setRentPayError((prev) => ({ ...prev, [note.id]: '' }));
+                                      }
+                                    }}
+                                    placeholder="Movie, game, song or other rec..."
+                                    className="zine-input flex-1 min-w-0 px-2.5 py-1.5 text-base sm:text-xs min-h-[38px]"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={paying || !draftAns.trim()}
+                                    className="zine-btn-sm bg-[#1C1917] text-[#FFE194] font-pixel text-[8px] px-2.5 min-h-[38px] whitespace-nowrap shrink-0 disabled:opacity-45"
+                                  >
+                                    {paying ? '...' : 'PAY BILL'}
+                                  </button>
+                                </div>
+                                {payErr && (
+                                  <p
+                                    className="text-[11.5px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-1.5 whitespace-pre-wrap break-all overflow-x-auto"
+                                    role="alert"
+                                  >
+                                    {payErr}
+                                  </p>
+                                )}
+                              </form>
+                            )}
+
+                            {/* Footer controls: Mark Read/Unread + Delete */}
+                            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-dashed border-[#1C1917]/25">
+                              <button
+                                type="button"
+                                onClick={() => onMarkRead(note)}
+                                className="font-pixel text-[9px] underline min-h-[36px] px-1 text-[#3E3934] cursor-pointer"
+                              >
+                                {note.isRead ? 'MARK UNREAD' : 'MARK READ'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteNote(note.id)}
+                                aria-label="Delete bill"
+                                className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      // Ordinary neighbor note (and incoming RENT PAID replies)
+                      const rentPayment = parseRentPayment(note);
+                      const isWaitlist = note.prompt === WAITLIST_PROMPT;
+
                       let senderUnit: Unit | null = null;
-                      if (!isRent && !isWaitlist && units && onVisitSender) {
+                      if (!isWaitlist && units && onVisitSender) {
                         const byUid = units.find(
                           (u) => u.occupied && u.ownerUid === note.authorUid
                         );
@@ -1990,10 +2295,10 @@ export function HotspotModal({
                         <div
                           key={note.id}
                           className={`zine-card-sm p-3 ${
-                            isRentDue
-                              ? 'bg-[#FBE7CF] border-[#1C1917]'
-                              : isRentPaid
-                              ? 'bg-[#EDF4E7]'
+                            rentPayment
+                              ? note.isRead
+                                ? 'bg-[#F4F8EE]'
+                                : 'bg-[#EDF4E7]'
                               : isWaitlist
                               ? note.isRead
                                 ? 'bg-[#F5F2EB]'
@@ -2005,14 +2310,9 @@ export function HotspotModal({
                         >
                           <div className="flex items-start justify-between gap-2 mb-1">
                             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                              {isRentDue && (
-                                <span className="font-pixel text-[8px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
-                                  RENT DUE
-                                </span>
-                              )}
-                              {isRentPaid && (
-                                <span className="font-pixel text-[8px] bg-[#5A7D5B] text-[#FFFDF7] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
-                                  PAID ✓
+                              {rentPayment && (
+                                <span className="font-pixel text-[7.5px] bg-[#DCE5CE] text-[#1C1917] border border-[#1C1917] px-1.5 py-0.5 shrink-0 whitespace-nowrap">
+                                  RENT PAID
                                 </span>
                               )}
                               {isWaitlist && (
@@ -2020,7 +2320,7 @@ export function HotspotModal({
                                   NO VACANCIES · WAITLIST
                                 </span>
                               )}
-                              {!isRent && !note.isRead && (
+                              {!note.isRead && (
                                 <span className="w-2.5 h-2.5 bg-[#D9534F] border border-[#1C1917] shrink-0" title="Unread" />
                               )}
                               {!isWaitlist && (
@@ -2032,129 +2332,42 @@ export function HotspotModal({
                             </span>
                           </div>
 
-                          {!isRent && !isWaitlist && note.prompt && (
+                          {!rentPayment && !isWaitlist && note.prompt && (
                             <p className="text-[13px] italic text-[#5C554F] mb-1">{note.prompt}</p>
                           )}
 
                           <p className={`text-[15px] leading-snug mb-2 break-words ${isWaitlist ? 'font-bold' : ''}`}>
-                            {note.body}
+                            {rentPayment ? rentPayment.text : note.body}
                           </p>
 
-                          {isRentDue && (
-                            <form
-                              onSubmit={async (e) => {
-                                e.preventDefault();
-                                if (!onPayRent) return;
-                                const trimmed = draftAns.trim().slice(0, 120);
-                                if (!trimmed) return;
-                                setRentPayError((prev) => ({ ...prev, [note.id]: '' }));
-                                setRentPayingId(note.id);
-                                try {
-                                  await onPayRent(note.id, draftCat, trimmed);
-                                  setRentDraftAns((prev) => ({ ...prev, [note.id]: '' }));
-                                } catch (err) {
-                                  setRentPayError((prev) => ({
-                                    ...prev,
-                                    [note.id]: err instanceof Error ? err.message : 'Could not pay rent.',
-                                  }));
-                                } finally {
-                                  setRentPayingId(null);
-                                }
-                              }}
-                              className="flex flex-col gap-2 pt-2 border-t border-[#1C1917]/20"
+                          <div className="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-[#1C1917]/20">
+                            <button
+                              type="button"
+                              onClick={() => onMarkRead(note)}
+                              className="font-pixel text-[10px] underline min-h-[38px] px-1"
                             >
-                              <div className="grid grid-cols-4 gap-1">
-                                {RENT_CATEGORIES.map((cat) => (
-                                  <button
-                                    key={cat}
-                                    type="button"
-                                    onClick={() => {
-                                      setRentDraftCat((prev) => ({ ...prev, [note.id]: cat }));
-                                    }}
-                                    className={`font-pixel text-[8px] min-h-[36px] border border-[#1C1917] uppercase ${
-                                      draftCat === cat ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]'
-                                    }`}
-                                  >
-                                    {cat}
-                                  </button>
-                                ))}
-                              </div>
-                              <input
-                                type="text"
-                                maxLength={120}
-                                value={draftAns}
-                                onChange={(e) => {
-                                  setRentDraftAns((prev) => ({ ...prev, [note.id]: e.target.value }));
-                                  if (payErr) setRentPayError((prev) => ({ ...prev, [note.id]: '' }));
-                                }}
-                                placeholder={`Drop 1 ${draftCat} rec...`}
-                                className="zine-input w-full px-2.5 py-1.5 text-[16px] sm:text-[14px] min-h-[40px]"
-                              />
-                              {payErr && (
-                                <p
-                                  className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-1.5 whitespace-pre-wrap break-all overflow-x-auto"
-                                  role="alert"
+                              {note.isRead ? 'MARK UNREAD' : 'MARK READ'}
+                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {senderUnit && onVisitSender && (
+                                <button
+                                  type="button"
+                                  onClick={() => onVisitSender(senderUnit!)}
+                                  className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[9px] px-2 min-h-[38px] whitespace-nowrap inline-flex items-center"
                                 >
-                                  {payErr}
-                                </p>
+                                  VISIT {senderUnit.unitId} →
+                                </button>
                               )}
                               <button
-                                type="submit"
-                                disabled={paying || !draftAns.trim()}
-                                className="zine-btn-sm bg-[#1C1917] text-[#FFE194] font-pixel text-[10px] min-h-[40px] w-full disabled:opacity-45"
+                                type="button"
+                                onClick={() => onDeleteNote(note.id)}
+                                aria-label="Delete note"
+                                className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[40px] min-h-[40px] flex items-center justify-center"
                               >
-                                {paying ? 'PAYING...' : 'PAY RENT'}
+                                <Trash2 className="w-4 h-4" />
                               </button>
-                            </form>
-                          )}
-
-                          {isRentPaid && (
-                            <div className="bg-[#FFFDF7] border border-[#1C1917] p-2 mb-2">
-                              <p className="font-pixel text-[8px] text-[#3F6340]">
-                                {(note.rentCategory || 'movie').toUpperCase()} · {note.rentAnswer}
-                              </p>
-                              {note.paidAt && (
-                                <p className="text-[11px] text-[#5C554F] mt-0.5">
-                                  Paid {formatMessageTimestamp(note.paidAt)}
-                                </p>
-                              )}
                             </div>
-                          )}
-
-                          {!isRentDue && (
-                            <div className="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-[#1C1917]/20">
-                              {!isRent ? (
-                                <button
-                                  type="button"
-                                  onClick={() => onMarkRead(note)}
-                                  className="font-pixel text-[10px] underline min-h-[38px] px-1"
-                                >
-                                  {note.isRead ? 'MARK UNREAD' : 'MARK READ'}
-                                </button>
-                              ) : (
-                                <span className="font-pixel text-[9px] text-[#3F6340]">RECEIPT</span>
-                              )}
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {senderUnit && onVisitSender && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onVisitSender(senderUnit!)}
-                                    className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[9px] px-2 min-h-[38px] whitespace-nowrap inline-flex items-center"
-                                  >
-                                    VISIT {senderUnit.unitId} →
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => onDeleteNote(note.id)}
-                                  aria-label="Delete note"
-                                  className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[40px] min-h-[40px] flex items-center justify-center"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-                          )}
+                          </div>
                         </div>
                       );
                     })}
@@ -2271,10 +2484,13 @@ export function HotspotModal({
                     {sentNotes.map((note) => {
                       const isRent = note.kind === 'rent';
                       const isRentPaid = isRent && note.rentStatus === 'paid';
+                      const sentPayment = !isRent ? parseRentPayment(note) : null;
                       return (
                         <div
                           key={note.id}
-                          className={`zine-card-sm p-3 ${isRentPaid ? 'bg-[#EDF4E7]' : 'bg-[#FFFDF7]'}`}
+                          className={`zine-card-sm p-3 ${
+                            isRentPaid || sentPayment ? 'bg-[#EDF4E7]' : 'bg-[#FFFDF7]'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-2 mb-1">
                             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -2292,16 +2508,23 @@ export function HotspotModal({
                                   {isRentPaid ? 'PAID ✓' : 'DUE'}
                                 </span>
                               )}
+                              {sentPayment && (
+                                <span className="font-pixel text-[7px] px-1.5 py-0.5 border border-[#1C1917] whitespace-nowrap bg-[#DCE5CE] text-[#1C1917]">
+                                  RENT PAID
+                                </span>
+                              )}
                             </div>
                             <span className="text-[11px] text-[#5C554F] shrink-0 whitespace-nowrap">
                               {formatMessageTimestamp(note.createdAt)}
                             </span>
                           </div>
-                          <p className="text-[15px] leading-snug mb-2 break-words">{note.body}</p>
+                          <p className="text-[15px] leading-snug mb-2 break-words">
+                            {sentPayment ? sentPayment.text : note.body}
+                          </p>
                           {isRentPaid && (
                             <div className="bg-[#FFFDF7] border border-[#1C1917] p-2 mb-2">
-                              <p className="font-pixel text-[8px] text-[#3F6340]">
-                                {(note.rentCategory || 'movie').toUpperCase()} · {note.rentAnswer}
+                              <p className="font-pixel text-[8px] text-[#3F6340] break-words">
+                                PAID · {note.rentAnswer}
                               </p>
                               {note.paidAt && (
                                 <p className="text-[11px] text-[#5C554F] mt-0.5">

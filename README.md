@@ -38,7 +38,7 @@ public/
       walls/                   # Shared repeating wallpapers (wall_1 to wall_5)
     rooftop/                   # Rooftop props & plants
     ui/                        # Credits portrait, weather icons, loading icon
-    weather/                   # Rain, snow, fireworks, parallax clouds
+    weather/                   # Rain, snow, fireworks, parallax clouds, sun, moon
     # stamps/ not created yet; stamp_1..10 use coded fallbacks
   favicon.ico
   manifest.webmanifest
@@ -99,11 +99,75 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
-### [Unreleased]
+### [0.24.1] - 2026-12-28
 
-#### Planned (`0.23.0+`)
-- Tappable blue desk sticky notes (`pc_desk.png`) and a timestamp-based PC focus timer (`25m` / `45m` / `15m`).
-- All-time tower stats (gifts given/received, knocks given/received).
+Updated the default rent message copy to match the itemized rent bill card.
+
+#### Changed
+- **Default Rent Message (`src/lib/towerService.ts`):** Updated `DEFAULT_TOWER_NOTICE` (shared by `tower.subtitle` and `COLLECT RENT`'s `DEFAULT_RENT_PROMPT`) from `"Rent due Friday. Payable in snacks or one unhinged meme."` to `"Rent due Friday. Check below for detailed breakdown."`. Bumped `package.json` to `0.24.1`.
+
+### [0.24.0] - 2026-12-28
+
+Merged the passive Landlord Receipt card with real `COLLECT RENT` slips so bills render as collapsible dashed paper receipts with deterministic fake-cost breakdowns and an inline recommendation payment input.
+
+#### Added
+- **Rent Bills Helper (`src/lib/rentBills.ts`):** Added a pure, deterministic PRNG helper (`buildRentBillBreakdown`, keyed by bill note ID) picking 3 distinct gag charges plus base `Rent` in playful coins with exact totals, plus backward-compatible `parseRentBill`, `formatRentPaymentBody`, `parseRentPayment`, and `getRentPaidNote` helpers fitting inside existing `firestore.rules` limits (`body <= 140`, `rentAnswer <= 120`, zero rule edits).
+- **Inline Bill Payment (`src/components/SheetsAndModals.tsx`, `src/App.tsx`):** Added inline **`PAY BILL`** recommendation submission (`text-base sm:text-xs`, `min-h-[38px]`) directly inside unpaid rent-bill cards—updating the real rent slip via `payRentNote`, sending a tagged `[PAID:{shortId}]` **`RENT PAID`** reply note to the landlord's inbox (skipping self-notes so host test bills never hit `permission-denied`), persisting `PAID` state across devices (`rentStatus`/`rentAnswer` + `sentNotes` matching + `localStorage` fallback), and rendering landlord `RENT PAID` replies cleanly with the internal tag stripped.
+
+#### Changed
+- **Real `COLLECT RENT` Receipts (`src/components/SheetsAndModals.tsx`):** Replaced the passive `0.23.0` Landlord Receipt banner with real rent bills in the collapsible dashed paper receipt card (`RENT BILL · WK {n}`, `UNPAID` / `PAID` pill, `HIDE` / slim `SHOW` stub persisted per note ID, fake-cost breakdown, no `VISIT` button on bills, `"Landlord moved out — bill waived."` when vacant, and `PAID · {answer}` on the `SENT` tab instead of a hardcoded category). Kept `COLLECT RENT` UX, regular neighbor notes, and `CHRISTMAS_FIREWORKS_ENABLED = true` (through Jan 2027) untouched. Bumped `package.json` to `0.24.0`.
+
+### [0.23.0] - 2026-12-28
+
+Put `sky_moon` and a smaller `1×` sun into `SkyBackdrop`, compacted owner exterior badges to make room for waiting desk gifts, slowed Rooftop prompts to a 3-day UTC cycle, and added a client-side weekly landlord receipt in `MAIL SLOT`.
+
+#### Added
+- **Sky Sun & Moon (`src/sprites/manifest.ts`, `public/sprites/ASSET_GUIDE.md`, `src/components/PixelArt.tsx`):** Enabled `sky_moon` (`109 total / 72 enabled / 37 disabled`). Rendered static `1×` (`24×24px`, no spin, zero blur) sun/moon inside `SkyBackdrop` (`z-0`, hidden in `storm`; `100%` clear, `80%` snow, `40%` rain). Placed clear of headers on Tower Exterior/Rooftop (`right-5 top-[68px]` morning/night, `right-6 top-[78px]` dusk) and clipped inside `WINDOW_GLASS_BOUNDS` in Room Interior (`right-3 top-2` / `right-4 top-3`, behind `z-[5]` lighting overlays and `z-[11]` sill/frame). `LandingView`'s `2×` spinning sun stays untouched.
+- **Exterior Gift Badge (`src/components/TowerExteriorView.tsx`, `src/App.tsx`):** Added an owner-only compact gift icon+count badge (`GiftBadgeIcon`, `10×10`) wired via a single `subscribeUnitGifts` listener active only on `view === 'tower'` for your own unit (zero N+1 reads, no `firestore.rules` changes).
+- **Weekly Landlord Receipt (`src/components/SheetsAndModals.tsx`):** Added a collapsible client-side rent receipt card at the top of the owner's `MAIL SLOT` `INBOX` tab (per-week hide state stored in `localStorage` under `tiny_apts_rent_receipt_hidden_${towerId || 'LOCAL'}_${unitId}_${weekKey}`, zero reads/writes, zero impact on `unreadCount`).
+
+#### Changed
+- **Compact Stamp Badge (`src/components/TowerExteriorView.tsx`):** Replaced the wide `N STAMP` pill with a compact `h-[18px] px-[3px] gap-[2px]` badge using a `10×10` pixel stamp icon (`StampBadgeIcon`), matching `[✉ N]` so all owner indicators fit one row on `360px` screens.
+- **3-Day Rooftop Prompts (`src/lib/dailyPrompts.ts`, `src/components/RooftopView.tsx`):** Added `PROMPT_ROTATION_DAYS = 3` and `getRooftopPromptCycle()`, rotating `getQuestionOfTheDay()` every 3 UTC days with cycle-start tags and a `DAY {dayInCycle}/3 · NEXT IN {daysLeft}D` label while keeping `parseQotdNoteBody` backward compatible.
+- **Versioning & Docs:** Bumped `package.json` to `0.23.0` (displayed live as `v0.23.0` in `CreditsModal`). Left `CHRISTMAS_FIREWORKS_ENABLED = true` untouched through January 2027.
+
+#### Fixed
+- **Mail Slot Markup (`src/components/SheetsAndModals.tsx`):** Closed an unclosed `</div>` wrapper inside the `mailTab === 'inbox'` block (`lines 2307–2308`).
+
+### [0.22.5] - 2026-12-28
+
+Added a slow, GPU-only rotation to the Home screen `sky_sun` sprite.
+
+#### Added
+- **Home Screen Sun Rotation (`src/index.css`, `src/components/LandingView.tsx`):** Added a slow `60s` GPU-only CSS rotation (`.sun-spin-slow`, `@keyframes sun-spin`) to the Home screen `sky_sun` sprite (`48×48px`), pausing automatically under `prefers-reduced-motion: reduce`. Bumped `package.json` to `0.22.5`.
+
+### [0.22.4] - 2026-12-28
+
+Registered custom `24×24` hand-drawn sun and moon sprites and swapped the coded Home screen sun for `sky_sun`.
+
+#### Added
+- **Celestial Sprites (`public/sprites/weather/`, `src/sprites/manifest.ts`, `public/sprites/ASSET_GUIDE.md`):** Registered 1-frame `24×24` hand-drawn `sun.png` (`sky_sun`, `enabled: true`) and `moon.png` (`sky_moon`, `enabled: false` parked for future use), updating registry totals to `109 / 71 / 38`. Added reusable `CelestialSprite` wrapper (`src/components/PixelArt.tsx`) using `SpriteSlot` with integer `1×` / `2×` / `3×` scaling (`24px` / `48px` / `72px`) and zero blur.
+
+#### Changed
+- **Home Screen Sun (`src/components/LandingView.tsx`):** Replaced the coded top-left sun with `<CelestialSprite kind="sun" scale={2} />` (`48×48px`), offset inside `safe-area-inset` (`top: calc(env(safe-area-inset-top) + 0.75rem)`, `left: calc(env(safe-area-inset-left) + 0.75rem)`) and layered behind drifting clouds. Bumped `package.json` to `0.22.4`.
+
+### [0.22.3] - 2026-12-28
+
+Fixed Google-linked sessions dropping back to `CONNECT ACCOUNT` after closing and reopening the installed PWA.
+
+#### Fixed
+- **PWA Auth Hydration Race (`src/lib/auth.ts`, `src/App.tsx`):** Added a single-flight `ensureSignedIn()` helper that awaits `auth.authStateReady()` and re-checks `auth.currentUser` before calling `signInAnonymously(auth)`, stopping cold reloads from overwriting a persisted Google session before IndexedDB finishes hydrating. Switched the listener from `onAuthStateChanged` to `onIdTokenChanged`.
+- **Durable Persistence (`src/lib/firebase.ts`):** Added `createDurableAuth()` using `initializeAuth` with `[indexedDBLocalPersistence, browserLocalPersistence]` and `browserPopupRedirectResolver` (HMR-safe fallback to `getAuth(app)`).
+- **Google-Linked Detection & Loading State (`src/lib/auth.ts`, `src/components/LandingView.tsx`):** Added `isGoogleLinked(user)` and `getGoogleEmail(user)` checking `providerData` (`providerId === 'google.com'`) rather than relying only on top-level `user.email`, and showed `CHECKING ACCOUNT...` while `!authReady` to avoid flashing `CONNECT ACCOUNT` on boot.
+- **Versioning:** Bumped `package.json` to `0.22.3` (displayed live as `v0.22.3` in `CreditsModal`).
+
+### [0.22.2] - 2026-12-28
+
+Added `nowWatching` cleanup on move-out and eviction so departing residents' text is cleared in Firestore.
+
+#### Fixed
+- **Room Turnover Cleanup (`src/lib/towerService.ts`):** Added explicit `nowWatching: ''` resets to both `moveOutUnit` (line 778) and `hostEvictUnit` (line 816) instead of `deleteField()`, avoiding legacy `unit.games[0]` resurfacing when a room is reclaimed. Already permitted by existing `firestore.rules` (`isValidUnit`), with no rule republish required.
+- **Versioning:** Bumped `package.json` to `0.22.2` (displayed live as `v0.22.2` in `CreditsModal`).
 
 ### [0.22.1] - 2026-12-28
 

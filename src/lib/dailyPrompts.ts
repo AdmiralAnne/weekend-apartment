@@ -71,33 +71,72 @@ const SHORT_MONTHS = [
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
 ] as const;
 
+export const PROMPT_ROTATION_DAYS = 3;
+
 export interface QuestionOfTheDay {
   prompt: string;
   index: number;
   utcDayNumber: number;
-  /** Short badge tag, e.g. "QOTD · DEC 27" */
+  cycleIndex: number;
+  dayInCycle: number;
+  daysLeft: number;
+  cycleKey: string;
+  /** Short badge tag, e.g. "QOTD · DEC 27" (anchored to start of 3-day cycle) */
   tag: string;
   /** Canonical bracket prefix prepended to QOTD replies, e.g. "[QOTD · DEC 27] " */
   prefix: string;
 }
 
 /**
- * Deterministic UTC day-based QOTD so all residents in the same tower share
- * the exact same daily prompt simultaneously regardless of local timezone.
+ * Deterministic 3-day UTC cycle rotation so all residents share the same prompt
+ * simultaneously without APIs, cron jobs, or extra writes.
  */
-export function getQuestionOfTheDay(date: Date = new Date()): QuestionOfTheDay {
+export function getRooftopPromptCycle(date: Date = new Date()): {
+  prompt: string;
+  dayInCycle: number;
+  daysLeft: number;
+  cycleKey: string;
+  cycleIndex: number;
+  utcDayNumber: number;
+  index: number;
+  cycleStartDate: Date;
+} {
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth();
   const day = date.getUTCDate();
   const utcDayNumber = Math.floor(Date.UTC(year, month, day) / 86_400_000);
+  const offset = ((utcDayNumber % PROMPT_ROTATION_DAYS) + PROMPT_ROTATION_DAYS) % PROMPT_ROTATION_DAYS;
+  const cycleIndex = Math.floor(utcDayNumber / PROMPT_ROTATION_DAYS);
   const count = DAILY_PROMPTS.length;
-  const index = ((utcDayNumber % count) + count) % count;
-  const tag = `QOTD · ${SHORT_MONTHS[month]} ${day}`;
+  const index = ((cycleIndex % count) + count) % count;
+  const dayInCycle = offset + 1;
+  const daysLeft = PROMPT_ROTATION_DAYS - offset;
+  const cycleStartDate = new Date(cycleIndex * PROMPT_ROTATION_DAYS * 86_400_000);
 
   return {
     prompt: DAILY_PROMPTS[index],
     index,
     utcDayNumber,
+    cycleIndex,
+    dayInCycle,
+    daysLeft,
+    cycleKey: `cycle-${cycleIndex}`,
+    cycleStartDate,
+  };
+}
+
+export function getQuestionOfTheDay(date: Date = new Date()): QuestionOfTheDay {
+  const cycle = getRooftopPromptCycle(date);
+  const tag = `QOTD · ${SHORT_MONTHS[cycle.cycleStartDate.getUTCMonth()]} ${cycle.cycleStartDate.getUTCDate()}`;
+
+  return {
+    prompt: cycle.prompt,
+    index: cycle.index,
+    utcDayNumber: cycle.utcDayNumber,
+    cycleIndex: cycle.cycleIndex,
+    dayInCycle: cycle.dayInCycle,
+    daysLeft: cycle.daysLeft,
+    cycleKey: cycle.cycleKey,
     tag,
     prefix: `[${tag}] `,
   };

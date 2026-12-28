@@ -68,7 +68,18 @@ export function AccountSyncCard({
 
   return (
     <div className="flex flex-col gap-1.5">
-      {isGoogleLinked ? (
+      {!authReady ? (
+        <div
+          aria-live="polite"
+          className={`bg-[#EFE7D4] text-[#5C554F] font-pixel flex items-center justify-center gap-2 w-full border-2 border-[#1C1917] ${
+            variant === 'landing'
+              ? 'text-[10px] min-h-[46px] px-4'
+              : 'text-[9.5px] min-h-[44px] px-3'
+          }`}
+        >
+          <span className="truncate">CHECKING ACCOUNT...</span>
+        </div>
+      ) : isGoogleLinked ? (
         <div className="bg-[#FFFDF7] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917] px-2.5 py-2 flex items-center justify-between gap-2 min-h-[44px]">
           <div className="min-w-0 flex-1 flex items-center gap-2">
             <span

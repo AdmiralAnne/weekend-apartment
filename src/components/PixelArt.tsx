@@ -709,22 +709,24 @@ export function SkyBackdrop({
         </div>
       )}
 
-      {/* Sun / Moon */}
-      {resolvedTime === 'morning' && isClear && (
+      {/* Sun / Moon — static 1× (24×24px) manifest sprites, behind clouds/curtains/rain/snow/fireworks */}
+      {resolvedTime === 'morning' && resolvedWeather !== 'storm' && (
         <>
-          <svg
-            className="absolute right-4 top-3 pixel-art"
-            width={compact ? 26 : 36}
-            height={compact ? 26 : 36}
-            viewBox="0 0 12 12"
-            shapeRendering="crispEdges"
+          <div
+            className={`absolute z-0 pointer-events-none select-none ${
+              compact || insideWindow ? 'right-3 top-2' : 'right-5 top-[68px]'
+            } ${
+              resolvedWeather === 'clear'
+                ? 'opacity-100'
+                : resolvedWeather === 'snow'
+                ? 'opacity-80'
+                : 'opacity-40'
+            }`}
+            aria-hidden="true"
           >
-            <rect x="4" y="1" width="4" height="10" fill="#F4C97A" />
-            <rect x="1" y="4" width="10" height="4" fill="#F4C97A" />
-            <rect x="2" y="2" width="8" height="8" fill="#FBE6A2" />
-            <rect x="3" y="3" width="6" height="6" fill="#FFE680" />
-          </svg>
-          {insideWindow && (
+            <CelestialSprite kind="sun" scale={1} />
+          </div>
+          {insideWindow && isClear && (
             <div
               className="absolute inset-0 opacity-25 pointer-events-none"
               style={{
@@ -736,33 +738,38 @@ export function SkyBackdrop({
         </>
       )}
 
-      {resolvedTime === 'dusk' && isClear && (
-        <svg
-          className="absolute right-6 top-6 pixel-art"
-          width={compact ? 30 : 42}
-          height={compact ? 30 : 42}
-          viewBox="0 0 12 12"
-          shapeRendering="crispEdges"
+      {resolvedTime === 'dusk' && resolvedWeather !== 'storm' && (
+        <div
+          className={`absolute z-0 pointer-events-none select-none ${
+            compact || insideWindow ? 'right-4 top-3' : 'right-6 top-[78px]'
+          } ${
+            resolvedWeather === 'clear'
+              ? 'opacity-100'
+              : resolvedWeather === 'snow'
+              ? 'opacity-80'
+              : 'opacity-40'
+          }`}
+          aria-hidden="true"
         >
-          <rect x="3" y="2" width="6" height="8" fill="#FFD185" />
-          <rect x="2" y="3" width="8" height="6" fill="#FFD185" />
-          <rect x="4" y="4" width="4" height="4" fill="#FFF0B8" />
-        </svg>
+          <CelestialSprite kind="sun" scale={1} />
+        </div>
       )}
 
-      {resolvedTime === 'night' && (isClear || isSnow) && (
-        <svg
-          className={`absolute right-5 top-3 pixel-art ${isSnow ? 'opacity-80' : ''}`}
-          width={compact ? 24 : 34}
-          height={compact ? 24 : 34}
-          viewBox="0 0 12 12"
-          shapeRendering="crispEdges"
+      {resolvedTime === 'night' && resolvedWeather !== 'storm' && (
+        <div
+          className={`absolute z-0 pointer-events-none select-none ${
+            compact || insideWindow ? 'right-3 top-2' : 'right-5 top-[68px]'
+          } ${
+            resolvedWeather === 'clear'
+              ? 'opacity-100'
+              : resolvedWeather === 'snow'
+              ? 'opacity-80'
+              : 'opacity-40'
+          }`}
+          aria-hidden="true"
         >
-          <rect x="4" y="1" width="4" height="10" fill="#FFF2B8" />
-          <rect x="3" y="2" width="5" height="8" fill="#FFF2B8" />
-          <rect x="6" y="2" width="4" height="8" fill={sky.deep} />
-          <rect x="5" y="3" width="4" height="6" fill={sky.deep} />
-        </svg>
+          <CelestialSprite kind="moon" scale={1} />
+        </div>
       )}
 
       {/* Distant pixel skyline (opt-in PNG layers for window_frame.png, procedural rectangles elsewhere) */}
@@ -2341,3 +2348,39 @@ export function GiftSprite({
     </svg>
   );
 }
+
+const CELESTIAL_TO_SPRITE_ID = {
+  sun: 'sky_sun',
+  moon: 'sky_moon',
+} as const satisfies Record<'sun' | 'moon', SpriteId>;
+
+/**
+ * Renders a pre-colored celestial sprite (`sky_sun` or `sky_moon`) via SpriteSlot
+ * at strict integer pixel scaling (`24px` at 1×, `48px` at 2×, `72px` at 3×).
+ * Renders nothing with zero network requests/warnings while the slot is disabled.
+ */
+export function CelestialSprite({
+  kind,
+  scale = 2,
+  className = '',
+}: {
+  kind: 'sun' | 'moon';
+  scale?: 1 | 2 | 3;
+  className?: string;
+}) {
+  const spriteId = CELESTIAL_TO_SPRITE_ID[kind];
+  const entry = SPRITE_MANIFEST[spriteId];
+  const width = entry.width * scale;
+  const height = entry.height * scale;
+
+  return (
+    <SpriteSlot
+      id={spriteId}
+      width={width}
+      height={height}
+      className={`pointer-events-none select-none ${className}`}
+      fallback={null}
+    />
+  );
+}
+

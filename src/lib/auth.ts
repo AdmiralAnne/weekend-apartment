@@ -22,6 +22,51 @@ function createGoogleProvider(): GoogleAuthProvider {
 }
 
 /**
+ * Reliable check for whether a Firebase Auth user is linked to Google
+ * (handles cases where top-level isAnonymous or email lag after linkWithPopup).
+ */
+export function isGoogleLinked(user: User | null | undefined): boolean {
+  if (!user) return false;
+  return Boolean(
+    !user.isAnonymous ||
+      user.providerData?.some((provider) => provider.providerId === 'google.com')
+  );
+}
+
+/**
+ * Extracts the Google email from providerData first, falling back to top-level user.email.
+ */
+export function getGoogleEmail(user: User | null | undefined): string | null {
+  if (!user) return null;
+  const googleProviderEmail = user.providerData?.find(
+    (provider) => provider.providerId === 'google.com' && Boolean(provider.email)
+  )?.email;
+  return googleProviderEmail || user.email || null;
+}
+
+let pendingAnonSignIn: Promise<User> | null = null;
+
+/**
+ * Hydrates persisted Firebase Auth state first (`auth.authStateReady()`) and only falls
+ * back to `signInAnonymously(auth)` when no persisted session exists. Guarded by a
+ * module-level single-flight promise so React StrictMode double-mounts cannot race.
+ */
+export async function ensureSignedIn(): Promise<User> {
+  await auth.authStateReady();
+  if (auth.currentUser) {
+    return auth.currentUser;
+  }
+  if (!pendingAnonSignIn) {
+    pendingAnonSignIn = signInAnonymously(auth)
+      .then((cred) => cred.user)
+      .finally(() => {
+        pendingAnonSignIn = null;
+      });
+  }
+  return pendingAnonSignIn;
+}
+
+/**
  * Initiates Google account linking on the current anonymous user.
  * MUST be invoked synchronously inside a click handler (zero prior awaits)
  * so iOS Safari and mobile browsers do not block the popup.
