@@ -241,6 +241,19 @@ Wrapped up the 12/12 custom Desk Gift set, decoupled Time of Day from Weather, a
 - **Gift Subscription & Modal Back-Button Safety (`src/App.tsx`):** Added tower-switch / move-out cleanup guards for `subscribeUnitGifts` and `popstate` Back-button closing parity for all 3 desk gift modals (`gift:drop`, `gift:owner`, `gift:peek`).
 - **Canvas & Weather Cleanup:** Confirmed `WeatherParticlesCanvas.tsx` pauses cleanly on `document.hidden` (`visibilitychange`, clamped `dt <= 0.05`) and caps `devicePixelRatio <= 2`.
 
+### [0.21.0] - 2026-12-28
 
+Streamlined the `DESK & PC` modal around a cross-device synced `NOW WATCHING` slot and a private per-user global `TO-DO` list with 12-hour auto-archiving, and adopted SemVer (`package.json` version + live readout in `CreditsModal`).
+
+#### Added
+- **Desk & PC:** Single inline `NOW WATCHING` slot (`maxLength: 60`, Save/Enter and `×` clear for owners; read-only `"Nothing set right now."` for visitors), synced across devices on `/towers/{towerId}/units/{unitId}`.
+- **Desk & PC:** Strictly private, per-user global `TO-DO` list synced at `/users/{userId}/private/todos` (hidden from visitors, follows you across towers, isolated from room moves/evictions). Supports quick add, inline edit, check-off, `↑`/`↓` reorder, and delete.
+- **Desk & PC:** Bounded single-doc storage (`50` active / `200` archived / `80` chars) with `allTimeCompleted` accounting, instant-paint local cache, modal-scoped `onSnapshot` listener (zero idle listeners when closed), optimistic updates with rollback, and one-time guarded migration from legacy `localStorage`.
+- **Desk & PC:** Lazy 12-hour auto-archive (`archiveExpiredTodos()`) running on modal open and discrete saves (no `setInterval` or extra animation loops), guarded by `!fromCache` and `changed === true`, surfacing inside the `ARCHIVE` view (`Archive · N done`, showing saved vs. all-time count when pruned past 200).
+- **Versioning:** Added `src/vite-env.d.ts`, `package.json` `"version": "0.21.0"`, and a subtle live `v0.21.0` readout in `CreditsModal` injected via `__APP_VERSION__` in `vite.config.ts`.
+
+#### Changed
+- **Breaking:** Updated and published `firestore.rules` to permit optional `nowWatching` (`<= 60` chars) on unit updates and added `/users/{userId}/private/todos` (`request.auth.uid == userId`, bounded schema). Existing `0.20.0` clients remain compatible.
+- **Desk & PC:** Replaced the multi-step `0 / 4 GAMES` and `+ ADD GAME` workflow in `HotspotModal` and `RoomInteriorView`. Reads now use strict definedness (`unit.nowWatching !== undefined`), writing explicit `""` on clear so legacy `unit.games[0]` never resurrects after clearing.
 
 Built slowly, mostly late at night, for the soul. :3 Thank u for dropping by.
