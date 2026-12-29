@@ -37,7 +37,7 @@ service cloud.firestore {
 
     function isValidPet(pet) {
       return pet is string && pet in [
-        'cat', 'black_cat', 'shiba', 'dog', 'bunny', 'frog', 'capybara', 'goldfish', 'bird', 'bat',
+        'cat', 'black_cat', 'shiba', 'dog', 'bunny', 'frog', 'capybara', 'goldfish', 'bird', 'bat', 'mitski',
         'monstera', 'cactus', 'bonsai', 'mug', 'lava_lamp', 'none'
       ];
     }
@@ -417,7 +417,28 @@ service cloud.firestore {
               && (!('shelfDecor' in incoming().diff(existing()).affectedKeys()) || isValidShelfDecor(incoming().shelfDecor))
               && (!('wallTile' in incoming().diff(existing()).affectedKeys()) || incoming().wallTile == null || isValidWallTile(incoming().wallTile))
             )
-            // Strict full-document checks preserved for Claim, Knock, Move Out, and Host Reset
+            // Action 3: Non-owner signed-in visitor knocks / leaves a tarot on an occupied door
+            // (legacy-doc safe; validates only the 4 touched metadata fields instead of full isValidUnit)
+            || (
+              existing().occupied == true
+              && existing().ownerUid != request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'knocks', 'lastKnockedAt', 'lastKnockedByName', 'updatedAt'
+              ])
+              && incoming().knocks is int
+              && incoming().knocks >= 1
+              && incoming().knocks <= 1000000
+              && (
+                (existing().get('knocks', 0) < 1000000 && incoming().knocks == existing().get('knocks', 0) + 1)
+                || (existing().get('knocks', 0) >= 1000000 && incoming().knocks == 1000000)
+              )
+              && incoming().lastKnockedAt == request.time
+              && incoming().updatedAt == request.time
+              && incoming().lastKnockedByName is string
+              && incoming().lastKnockedByName.size() >= 1
+              && incoming().lastKnockedByName.size() <= 14
+            )
+            // Strict full-document checks preserved for Claim, Move Out, and Host Reset
             || (
               isValidUnit(incoming(), unitId)
               && incoming().unitId == existing().unitId
@@ -434,16 +455,6 @@ service cloud.firestore {
                   && (!('lastKnockedByName' in incoming()) || incoming().lastKnockedByName == '')
                   && (!('claimedAt' in incoming()) || incoming().claimedAt == request.time)
                   && getAfter(/databases/$(database)/documents/towers/$(towerId)/tenants/$(request.auth.uid)).data.unitId == unitId
-                )
-                // Action 3: Any signed-in visitor knocks on an occupied door
-                || (
-                  existing().occupied == true
-                  && incoming().knocks == existing().knocks + 1
-                  && incoming().lastKnockedAt == request.time
-                  && (!('lastKnockedByName' in incoming()) || (incoming().lastKnockedByName is string && incoming().lastKnockedByName.size() <= 14))
-                  && incoming().diff(existing()).affectedKeys().hasOnly([
-                    'knocks', 'lastKnockedAt', 'lastKnockedByName', 'updatedAt'
-                  ])
                 )
                 // Action 4: Owner moves out voluntarily (atomic delete of /tenants/{uid})
                 || (

@@ -27,6 +27,7 @@ export type PetType =
   | 'goldfish'
   | 'bird'
   | 'bat'
+  | 'mitski'
   | 'monstera'
   | 'cactus'
   | 'bonsai'
@@ -182,8 +183,8 @@ export const UNIT_ORDER_BOTTOM_UP: UnitId[] = ['1A', '1B', '2A', '2B', '3A', '3B
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const PET_OPTIONS: { id: PetType; label: string; shortLabel: string; group: 'critter' | 'buddy' | 'none' }[] = [
-  { id: 'cat', label: 'Calico Cat', shortLabel: 'Calico', group: 'critter' },
-  { id: 'black_cat', label: 'Black Cat', shortLabel: 'Black Cat', group: 'critter' },
+  { id: 'cat', label: 'Suki', shortLabel: 'Suki', group: 'critter' },
+  { id: 'black_cat', label: 'Loki', shortLabel: 'Loki', group: 'critter' },
   { id: 'shiba', label: 'Shiba Pup', shortLabel: 'Shiba', group: 'critter' },
   { id: 'dog', label: 'Dog', shortLabel: 'Dog', group: 'critter' },
   { id: 'bunny', label: 'Lop-Eared Bunny', shortLabel: 'Bunny', group: 'critter' },
@@ -192,6 +193,7 @@ export const PET_OPTIONS: { id: PetType; label: string; shortLabel: string; grou
   { id: 'goldfish', label: 'Goldfish Bowl', shortLabel: 'Goldfish', group: 'critter' },
   { id: 'bird', label: 'Tiny Bird', shortLabel: 'Bird', group: 'critter' },
   { id: 'bat', label: 'Night Bat', shortLabel: 'Night Bat', group: 'critter' },
+  { id: 'mitski', label: 'Mitski', shortLabel: 'Mitski', group: 'critter' },
   { id: 'monstera', label: 'Monstera Plant', shortLabel: 'Monstera', group: 'buddy' },
   { id: 'cactus', label: 'Flowering Cactus', shortLabel: 'Cactus', group: 'buddy' },
   { id: 'bonsai', label: 'Pixel Bonsai', shortLabel: 'Bonsai', group: 'buddy' },

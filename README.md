@@ -26,13 +26,13 @@ Built with **React**, **TypeScript**, **Vite**, **Tailwind CSS**, **Web Audio**,
 
 ```text
 public/
-  audio/                       # Lo-fi tracks & ambience audio
+  audio/                       # Lo-fi tracks (track-01..06.mp3) & ambiance/ loops
   icons/                       # Versioned PWA & home-screen icons
   sprites/                     # Hand-drawn PNG strips & ASSET_GUIDE.md
     audio/                     # Radio & player art
     exterior/                  # Tower exterior assets
     gifts/                     # 12 custom Desk Gift sprites & drop button
-    pets/                      # Companion sprites
+    pets/                      # 16 companion sprites (incl. Mitski)
     room/                      # Shelf, books, lamp, desk, monitor, window, skyline
       decor/                   # Shelf decor items (room_decor_1, room_decor_2)
       walls/                   # Shared repeating wallpapers (wall_1 to wall_5)
@@ -98,6 +98,84 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 ## Changelog
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
+
+### [0.25.12] - 2026-12-30
+
+#### Changed
+- Slowed the `TipJarSprite` animation in `CreditsModal`'s `SUPPORT` tab from `durationSec={1.2}` to `durationSec={3.0}` (`0.75 s` per frame, `~1.33 fps`) and updated `ASSET_GUIDE.md`. Bumped `package.json` to `0.25.12`.
+
+### [0.25.11] - 2026-12-30
+
+#### Added
+- Registered the 4-frame animated `tip_jar` sprite (`public/sprites/ui/tip_jar.png`, Marji looking shocked at a coin) in `src/sprites/manifest.ts` and mounted it above `BUILDING MAINTENANCE FUND~` inside the `SUPPORT` tab of `CreditsModal` (`scale={4}`, `durationSec={1.2}`, `reducedMotionFrame="last"` to match `loading_icon`). Bumped `package.json` to `0.25.11`.
+
+### [0.25.10] - 2026-12-30
+
+#### Added
+- Enabled `stamp_5.png`–`stamp_7.png` (`V · The Blade`, `VI · The Candle`, `VII · The Oracle`), expanding the live Tarot Fortune deck from 4 to 7 cards (`stamp_8`–`stamp_10` remain parked at `enabled: false`).
+
+#### Changed
+- Updated `ACTIVE_STAMP_CARDS` / `ASSET_GUIDE.md` so random draws and the Inbox `X / 7 COLLECTED` counter scale to 7 cards automatically. Bumped `package.json` to `0.25.10` (zero `firestore.rules` changes).
+
+### [0.25.9] - 2026-12-30
+
+#### Added
+- Enabled `stamp_1.png`–`stamp_4.png` (`I · The Watcher`, `II · The Spire`, `III · The Ember`, `IV · The Hermit`), added the CSS-only **`TarotRevealModal`** (`5×`/`4×` pixelated card with shake + pixel-square sparkle burst), and added local unseen `NEW` tracking (`tiny_apts_seen_tarots_v1`).
+
+#### Changed
+- Limited live random draws to the 4 active tarot cards (with safe fallback for legacy stamp keys), upgraded `DOOR STAMP` to `DOOR TAROT` / `LEAVE TAROT`, and redesigned the Inbox `STAMPS` tab as **`TAROT`** reading cards showing full fortune text and a dynamic `X / 4 COLLECTED` counter. Bumped `package.json` to `0.25.9`.
+
+#### Fixed
+- **Rules Hardening (`firestore.rules`):** Decoupled **Action 3** (`units/{unitId}` visitor knock / tarot update) from full-document `isValidUnit()` so it validates only `knocks`, `lastKnockedAt`, `lastKnockedByName`, and `updatedAt` (non-owner, occupied unit, `1..1000000` int cap with legacy `get('knocks', 0)` default, `request.time` timestamps, `1..14` char name). Must be manually published in Firebase Console (`Firestore Database -> Rules -> Publish`).
+
+### [0.25.8] - 2026-12-29
+
+#### Fixed
+- Moved the **Building Maintenance Fund** card into a dedicated **`SUPPORT`** tab (`CREDITS | FEEDBACK | SUPPORT`) in `CreditsModal.tsx`, added `shrink-0` to prevent flexbox clipping, and added `min-h-0 flex-1` with slim scrollbar styling on the modal body so nothing clips above the version footer. Bumped `package.json` to `0.25.8`.
+
+### [0.25.7] - 2026-12-29
+
+#### Added
+- Added the **Building Maintenance Fund** support card inside `CreditsModal` (`src/components/CreditsModal.tsx`) with `₹49` (coffee), `₹149` (electricity bill), and custom-amount Razorpay links opening safely in new tabs (no SDK, zero backend/rules changes, reserved comment spot for a future 4-frame Tip Jar sprite). Bumped `package.json` to `0.25.7`.
+
+### [0.25.6] - 2026-12-29
+
+#### Fixed
+- **Mobile Ambient Audio Unlock & Load Race (`src/audio/ambience.ts`, `src/audio/audioStore.tsx`, `src/components/SoundSystem.tsx`):** Fixed `ROOM SOUNDS` staying silent on Android/mobile by unlocking `AudioContext` synchronously inside `toggleAmbienceLayer` (with a one-time silent wake sample), fetching/decoding user-gesture layers in parallel with `ctx.resume()` instead of blocking on `ctx.state === 'running'`, re-running full sync whenever `statechange` transitions to `'running'`, validating `Content-Type` against `text/html` SPA fallbacks, resolving URLs via `BASE_URL`, allowing manual OFF→ON toggles to retry failed layers, guarding auto-mount weather sync with `navigator.userActivation.isActive` (zero pre-gesture fetches), and showing tiny inline `...` / `!` status indicators on layer buttons. Bumped `package.json` to `0.25.6`.
+
+### [0.25.5] - 2026-12-29
+
+#### Changed
+- **Real Ambient Audio Loops (`src/audio/ambience.ts`):** Replaced procedural Web Audio pink/brown noise synthesis and the scheduled thunder timer with lazy-fetched, `decodeAudioData`-cached seamless `AudioBufferSourceNode` loops from `public/audio/ambiance/` (`rain.mp3` `1.03 MiB` / `89.95 s`, `storm.mp3` `0.93 MiB` / `121.34 s`, `wind.mp3` `0.79 MiB` / `103.58 s`, `crackle.mp3` `0.99 MiB` / `32.33 s`; `3.73 MiB` total). Fetches strictly on first enable once `AudioContext` is running (zero downloads on page load, in-flight deduplication, silent cache on stale toggle/mute), trims `0.06 s` MP3 encoder padding at loop seams, recalibrates `TARGET_GAIN` (`0.85` / `0.9`), and preserves `weatherSync`, `cracklePinned`, `MUTE ALL`, `tiny_apts_audio_v1`, `DynamicsCompressorNode`, and `public/sw.js` `/audio/` bypass. Bumped `package.json` to `0.25.5`.
+
+### [0.25.4] - 2026-12-29
+
+#### Changed
+- Renamed user-facing pet display names from `Calico Cat` → **Suki** and `Black Cat` → **Loki** across the UI, accessibility labels, and asset docs (kept internal pet IDs, Firestore keys, `firestore.rules`, and PNG filenames untouched for full backward compatibility). Bumped `package.json` to `0.25.4`.
+
+### [0.25.3] - 2026-12-29
+
+#### Added
+- Added animated pet **Mitski** (`public/sprites/pets/mitski.png`, `32×16`, 2 frames of `16×16`), registered in `src/sprites/manifest.ts` and selectable in the windowsill pet picker.
+
+#### Changed
+- Added `'mitski'` to the `isValidPet` allowlist in `firestore.rules` (requires manual rules republish), synced `ASSET_GUIDE.md` manifest totals (`113` total / `75` enabled / `38` disabled), updated the `pets/` tree count, and bumped `package.json` to `0.25.3`.
+
+### [0.25.2] - 2026-12-29
+
+#### Fixed
+- Removed the asymmetric left vertical thread stem and indent on Rooftop `BOARD` so QOTD Question Header Cards and pastel answer cards stack symmetrically full-width. Added a `0.23.0` cutover check in `resolveQotdPromptIndex` (`src/lib/dailyPrompts.ts`) and included `promptIndex` in the thread grouping key (`src/components/RooftopView.tsx`) so pre-`0.23.0` daily `QOTD` notes no longer merge into `0.23.0+` 3-day threads sharing the same date tag. Bumped `package.json` to `0.25.2`.
+
+### [0.25.1] - 2026-12-29
+
+Grouped Rooftop `BOARD` `QOTD` answers under shared Question Header Cards and added explicit pixel `VISIT` / `MY ROOM` action buttons on Rooftop `RESIDENTS` rows.
+
+#### Added
+- **Prompt Index & Legacy `QOTD` Resolution (`src/lib/dailyPrompts.ts`):** Exposed `promptIndex` and appended a compact `#{promptIndex}` token on newly posted `QOTD` prefixes (`[QOTD · MMM D #idx] `, composer cap adjusts cleanly to keep `body <= 140` with zero `firestore.rules` changes). Added `resolveQotdQuestion()` and upgraded `parseQotdNoteBody()` to handle new indexed tags, legacy `QOTD · MMM D` tags (with Dec→Jan year wraparound), and plain `CUSTOM` notes.
+
+#### Changed
+- **Grouped `QOTD` Threads (`src/components/RooftopView.tsx`):** Grouped replies sharing the same `QOTD` question under one Question Header Card (`{tag}` + `{N} ANSWER(S)` + bold question text) connected via a subtle left stem to the pastel answer cards below, removing redundant per-card `QOTD` badges while keeping standalone `CUSTOM` notes and all three One-Tap Reactions intact.
+- **Explicit `RESIDENTS` Buttons (`src/components/RooftopView.tsx`):** Converted row containers from `<button>` to `<div>` (zero nested buttons) and replaced the faint right-edge `→` glyph with crisp pixel-bordered `VISIT {unitId} →` (`#FFE194`) / `MY ROOM →` (`#FFFDF7`) buttons matching `MAIL SLOT` `INBOX`, keeping `nowWatching` full-width beneath. Bumped `package.json` to `0.25.1`.
 
 ### [0.25.0] - 2026-12-29
 

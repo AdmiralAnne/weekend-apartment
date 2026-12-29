@@ -31,17 +31,22 @@ import {
   type TodoState,
 } from '../lib/todos';
 import {
+  ACTIVE_STAMP_CARDS,
+  getStampCardByKey,
+  isTarotEntryNew,
+  markTarotSeen,
+  readSeenTarots,
+} from '../lib/stampCards';
+import {
   filterActiveStamps,
   formatMessageTimestamp,
   formatRelativeTime,
-  getStampResidentLine,
   MAX_SHELF_DECOR,
   normalizePetType,
   normalizeShelfDecor,
   NOTE_PROMPTS,
   PET_OPTIONS,
   SHELF_DECOR_OPTIONS,
-  STAMP_META,
   STATUS_PRESETS,
   type AtmosphereMode,
   type HotspotId,
@@ -62,9 +67,10 @@ import {
   PixelStar,
   ShelfDecorSprite,
   SkyBackdrop,
-  StampSprite,
   WindowSnowSill,
 } from './PixelArt';
+import { SpriteSlot } from './SpriteSlot';
+import type { TarotRevealState } from './TarotRevealModal';
 
 export const WAITLIST_PROMPT = 'NO VACANCIES · WAITLIST';
 
@@ -587,8 +593,9 @@ export function HotspotModal({
   onMarkStampsSeen,
   onDeleteStamp,
   stampBusy,
-  lastLeftStampId = null,
+  lastLeftStampId: _lastLeftStampId = null,
   onLeaveStamp,
+  onRevealTarot,
   onSlipNote,
   onPayRent,
   onMarkRead,
@@ -626,6 +633,7 @@ export function HotspotModal({
   stampBusy: boolean;
   lastLeftStampId?: StampId | null;
   onLeaveStamp: () => Promise<void>;
+  onRevealTarot?: (reveal: TarotRevealState) => void;
   onSlipNote: (prompt: string, body: string) => Promise<boolean>;
   onPayRent?: (billNote: PrivateNote, answer: string, landlordUnit: Unit | null) => Promise<void>;
   onMarkRead: (note: PrivateNote) => Promise<void>;
@@ -639,6 +647,7 @@ export function HotspotModal({
   onClose: () => void;
 }) {
   const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>(initialMailTab);
+  const [seenTarots, setSeenTarots] = useState<Record<string, number>>(() => readSeenTarots());
   const [hiddenBills, setHiddenBills] = useState<Record<string, boolean>>({});
   const [optimisticPaidBills, setOptimisticPaidBills] = useState<Record<string, string>>({});
   const billIdsKey = inboxNotes
@@ -1895,16 +1904,26 @@ export function HotspotModal({
 
           {hotspot === 'door' && !isOwner && (
             <div className="flex flex-col gap-4">
-              {/* Door stamp card */}
+              {/* Door tarot fortune card */}
               <div className="bg-[#FFFDF7] zine-card-sm p-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <StampSprite stampId={lastLeftStampId || 'stamp_1'} />
+                <div className="flex items-center gap-3 min-w-0">
+                  {/* Stacked miniature blind-draw deck preview */}
+                  <div
+                    className="relative w-[42px] h-[48px] shrink-0 select-none"
+                    aria-hidden="true"
+                  >
+                    <span className="block absolute left-[2px] top-[5px] w-[24px] h-[38px] bg-[#3E352E] border-2 border-[#1C1917] -rotate-6 shadow-[1px_1px_0px_#1C1917]" />
+                    <span className="block absolute left-[15px] top-[5px] w-[24px] h-[38px] bg-[#4A3B2D] border-2 border-[#1C1917] rotate-6 shadow-[1px_1px_0px_#1C1917]" />
+                    <span className="absolute left-[9px] top-[2px] w-[24px] h-[38px] bg-[#2A241E] border-2 border-[#1C1917] shadow-[1px_1px_0px_#1C1917] flex items-center justify-center">
+                      <span className="w-[16px] h-[30px] border border-[#FFE194]/80 flex items-center justify-center font-pixel text-[10px] text-[#FFE194] leading-none">
+                        ?
+                      </span>
+                    </span>
+                  </div>
                   <div className="min-w-0">
-                    <p className="font-pixel text-[10px] text-[#6B625A]">DOOR STAMP</p>
+                    <p className="font-pixel text-[10px] text-[#6B625A]">DOOR TAROT</p>
                     <p className="text-[12px] text-[#3E3934] leading-snug mt-0.5">
-                      {lastLeftStampId
-                        ? `Left ${STAMP_META[lastLeftStampId].label}`
-                        : 'Leave a vintage stamp on their door.'}
+                      Leave a random tarot fortune on their door.
                     </p>
                   </div>
                 </div>
@@ -1915,7 +1934,7 @@ export function HotspotModal({
                   className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] px-3 min-h-[48px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5"
                 >
                   <Stamp className="w-4 h-4 shrink-0" />
-                  <span>{stampBusy ? 'STAMPING...' : 'LEAVE STAMP'}</span>
+                  <span>{stampBusy ? 'DRAWING...' : 'LEAVE TAROT'}</span>
                 </button>
               </div>
 
@@ -2011,7 +2030,7 @@ export function HotspotModal({
                   {hasUnreadStamps && (
                     <span className="w-2 h-2 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
                   )}
-                  <span>STAMPS {stamps.length}</span>
+                  <span>TAROT {stamps.length}</span>
                 </button>
                 <button
                   type="button"
@@ -2377,6 +2396,10 @@ export function HotspotModal({
               {mailTab === 'stamps' && (() => {
                 const visibleStamps = filterActiveStamps(stamps, unit.claimedAt);
                 const totalVisits = visibleStamps.reduce((sum, s) => sum + s.visits, 0);
+                const collectedCardKeys = new Set(
+                  visibleStamps.map((s) => getStampCardByKey(s.stampId).key)
+                );
+                const collectedCount = collectedCardKeys.size;
                 const resolveVisitorUnit = (stamp: UnitStamp): Unit | null => {
                   if (!units) return null;
                   let found = units.find((u) => u.occupied && u.ownerUid === stamp.byUid) || null;
@@ -2404,14 +2427,19 @@ export function HotspotModal({
                   .slice(0, 6);
                 return (
                   <div className="flex flex-col gap-2.5">
-                    <div className="bg-[#EFE7D4] border-2 border-[#1C1917] px-3 py-2">
-                      <p className="font-pixel text-[9.5px] text-[#1C1917]">
-                        {totalVisits} {totalVisits === 1 ? 'visit' : 'visits'} · {visibleStamps.length}{' '}
-                        {visibleStamps.length === 1 ? 'neighbor' : 'neighbors'}
-                      </p>
-                      <p className="text-[11.5px] text-[#5C554F] mt-0.5">
-                        One card per neighbor — updates on repeat drop-ins.
-                      </p>
+                    <div className="bg-[#EFE7D4] border-2 border-[#1C1917] px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="min-w-0">
+                        <p className="font-pixel text-[9.5px] text-[#1C1917]">
+                          {totalVisits} {totalVisits === 1 ? 'visit' : 'visits'} · {visibleStamps.length}{' '}
+                          {visibleStamps.length === 1 ? 'neighbor' : 'neighbors'}
+                        </p>
+                        <p className="text-[11.5px] text-[#5C554F] mt-0.5">
+                          One tarot card per neighbor — updates on repeat drop-ins.
+                        </p>
+                      </div>
+                      <span className="font-pixel text-[8px] bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-2 py-1 shrink-0 whitespace-nowrap tabular-nums">
+                        {collectedCount} / {ACTIVE_STAMP_CARDS.length} COLLECTED
+                      </span>
                     </div>
 
                     {recentVisitors.length > 0 && (
@@ -2460,59 +2488,105 @@ export function HotspotModal({
                     )}
 
                     {visibleStamps.length === 0 ? (
-                      <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[14px] text-[#4E4944]">
-                        No stamps yet. Wait for a nosy neighbor.
+                      <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[14px] text-[#4E4944] leading-snug">
+                        No tarot fortunes yet. When a neighbor visits, their card shows up here.
                       </div>
                     ) : (
                       <div className="flex flex-col gap-2.5">
                         {visibleStamps.map((stamp) => {
-                          let visitorUnit: Unit | null = null;
-                          if (units && onVisitSender) {
-                            const byUid = units.find(
-                              (u) => u.occupied && u.ownerUid === stamp.byUid
-                            );
-                            if (byUid) {
-                              visitorUnit = byUid;
-                            } else if (stamp.byName.trim()) {
-                              const targetName = stamp.byName.trim().toLowerCase();
-                              visitorUnit =
-                                units.find(
-                                  (u) => u.occupied && u.ownerName.trim().toLowerCase() === targetName
-                                ) || null;
-                            }
-                            if (visitorUnit && visitorUnit.unitId === unit.unitId) {
-                              visitorUnit = null;
-                            }
-                          }
+                          const card = getStampCardByKey(stamp.stampId);
+                          const visitedMs = stamp.visitedAt?.toMillis?.() ?? 0;
+                          const isNew = isTarotEntryNew(
+                            seenTarots,
+                            unit.unitId,
+                            stamp.byUid,
+                            visitedMs
+                          );
+                          const visitorUnit = resolveVisitorUnit(stamp);
+                          const timestampLabel = formatMessageTimestamp(stamp.visitedAt);
 
                           return (
-                            <div
+                            <article
                               key={stamp.byUid}
-                              className="bg-[#FFFDF7] zine-card-sm p-2.5 flex items-start gap-2.5"
+                              className="bg-[#FFFDF7] zine-card-sm overflow-hidden"
                             >
-                              <StampSprite stampId={stamp.stampId} />
-                              <div className="min-w-0 flex-1 flex flex-col gap-1">
-                                <div className="flex items-start justify-between gap-1.5 flex-wrap">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="font-bold text-[13px] truncate">
-                                      {stamp.byName}
-                                    </span>
-                                    {stamp.visits > 1 && (
-                                      <span className="font-pixel text-[8px] bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 shrink-0 whitespace-nowrap tabular-nums">
-                                        ×{stamp.visits}
-                                      </span>
-                                    )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextSeen = markTarotSeen(
+                                    unit.unitId,
+                                    stamp.byUid,
+                                    visitedMs
+                                  );
+                                  setSeenTarots(nextSeen);
+                                  onRevealTarot?.({
+                                    mode: 'received',
+                                    senderLabel: visitorUnit
+                                      ? `${stamp.byName} (${visitorUnit.unitId})`
+                                      : stamp.byName,
+                                    timestampLabel,
+                                    card,
+                                  });
+                                }}
+                                className="w-full text-left p-2.5 flex items-start gap-2.5 active:translate-y-[1px] transition-transform cursor-pointer"
+                                aria-label={`Reveal ${card.romanNumeral} · ${card.title} tarot from ${stamp.byName}`}
+                              >
+                                <div
+                                  className="shrink-0 border-2 border-[#1C1917] p-[2px] shadow-[1px_1px_0px_#1C1917]"
+                                  style={{ backgroundColor: card.accentColor }}
+                                >
+                                  <div className="bg-[#1C1917] p-[1px]">
+                                    <SpriteSlot
+                                      id={card.spriteId}
+                                      width={54}
+                                      height={84}
+                                      alt={`${card.romanNumeral} · ${card.title}`}
+                                      className="pixel-art"
+                                      fallback={
+                                        <div className="w-[54px] h-[84px] bg-[#F6F1E3] flex items-center justify-center font-pixel text-[11px] text-[#1C1917]">
+                                          {card.romanNumeral}
+                                        </div>
+                                      }
+                                    />
                                   </div>
-                                  <span className="text-[10px] text-[#5C554F] shrink-0 whitespace-nowrap pt-0.5">
-                                    {formatMessageTimestamp(stamp.visitedAt)}
-                                  </span>
                                 </div>
 
-                                <p className="text-[12.5px] leading-snug text-[#3E3934] break-words">
-                                  {getStampResidentLine(stamp.byName, stamp.byUid, stamp.visits)}
-                                </p>
+                                <div className="min-w-0 flex-1 flex flex-col gap-1">
+                                  <div className="flex items-start justify-between gap-1.5 flex-wrap">
+                                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                      <span className="font-pixel text-[9.5px] text-[#1C1917] uppercase leading-snug">
+                                        {card.romanNumeral} · {card.title}
+                                      </span>
+                                      {isNew && (
+                                        <span className="font-pixel text-[7px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1 py-0.5 shrink-0 leading-none">
+                                          NEW
+                                        </span>
+                                      )}
+                                      {stamp.visits > 1 && (
+                                        <span className="font-pixel text-[7.5px] bg-[#FFE194] text-[#1C1917] border border-[#1C1917] px-1 py-0.5 shrink-0 whitespace-nowrap tabular-nums leading-none">
+                                          ×{stamp.visits}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
 
-                                <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-[#1C1917]/15">
+                                  <p className="text-[11px] text-[#5C554F] leading-snug break-words">
+                                    <span className="font-bold text-[#1C1917]">{stamp.byName}</span>
+                                    {visitorUnit ? ` · ${visitorUnit.unitId}` : ''} · {timestampLabel}
+                                  </p>
+
+                                  <p className="text-[12px] leading-snug text-[#3E3934] break-words">
+                                    {card.fortune}
+                                  </p>
+
+                                  <span className="font-pixel text-[7px] text-[#6B625A] tracking-wide mt-0.5">
+                                    TAP TO REVEAL
+                                  </span>
+                                </div>
+                              </button>
+
+                              {((visitorUnit && onVisitSender) || onDeleteStamp) && (
+                                <div className="flex items-center justify-end gap-1.5 px-2.5 pb-2 pt-1.5 border-t border-[#1C1917]/15">
                                   {visitorUnit && onVisitSender && (
                                     <button
                                       type="button"
@@ -2526,15 +2600,15 @@ export function HotspotModal({
                                     <button
                                       type="button"
                                       onClick={() => onDeleteStamp(stamp.byUid)}
-                                      aria-label={`Delete stamp from ${stamp.byName}`}
+                                      aria-label={`Delete tarot card from ${stamp.byName}`}
                                       className="zine-btn-sm bg-[#F2E0E0] text-[#7D1F1C] min-w-[34px] min-h-[34px] flex items-center justify-center shrink-0"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
                                   )}
                                 </div>
-                              </div>
-                            </div>
+                              )}
+                            </article>
                           );
                         })}
                       </div>

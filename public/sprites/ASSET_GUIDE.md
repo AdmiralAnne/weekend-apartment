@@ -1,17 +1,17 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **112 total slots** in `src/sprites/manifest.ts`
-- `pets/` — **15** slots
+**Current Registry Count:** **114 total slots** in `src/sprites/manifest.ts`
+- `pets/` — **16** slots
 - `room/` — **17** slots
 - `exterior/` — **9** slots
 - `rooftop/` — **2** slots
 - `weather/` — **14** slots
 - `audio/` — **4** slots
-- `ui/` — **24** slots
+- `ui/` — **25** slots
 - `stamps/` — **10** slots
 - `walls/` — **5** slots (`public/sprites/room/walls/`)
 - `gifts/` — **12** slots (`public/sprites/gifts/`)
-- **Enabled status:** `72` enabled (`enabled: true`) / `40` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `83` enabled (`enabled: true`) / `31` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -39,14 +39,14 @@
 
 ---
 
-## Pets / Companions (`pets/`, 15 slots)
+## Pets / Companions (`pets/`, 16 slots)
 
-> **Filename mismatch note:** Most PNG filenames in `PET_TO_SPRITE_ID` differ from the internal `PetType` key stored in Firestore. Only `black_cat`, `dog`, `capybara`, and `lava_lamp` match verbatim (e.g., `cat` → manifest key `calico` / file `orange_tabby.png`, `mug` → `steaming_mug.png`, `bonsai` → `pixel_bonsai.png`).
+> **Filename mismatch note:** Most PNG filenames in `PET_TO_SPRITE_ID` differ from the internal `PetType` key stored in Firestore. Only `black_cat`, `dog`, `capybara`, `mitski`, and `lava_lamp` match verbatim (e.g., `cat` → manifest key `calico` / file `orange_tabby.png`, `mug` → `steaming_mug.png`, `bonsai` → `pixel_bonsai.png`).
 
 | `PET_TO_SPRITE_ID` Key | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| `cat` | `calico` | `pets/orange_tabby.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal (`64×64` preview & `32×32` picker) | Sleeping calico cat. 2-frame strip: tail twitch + zZz drift. |
-| `black_cat` | `black_cat` | `pets/black_cat.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Black cat with collar. 2-frame strip: golden eye blink + tail. |
+| `cat` | `calico` | `pets/orange_tabby.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal (`64×64` preview & `32×32` picker) | Suki (sleeping calico cat). 2-frame strip: tail twitch + zZz drift. |
+| `black_cat` | `black_cat` | `pets/black_cat.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Loki (black cat with collar). 2-frame strip: golden eye blink + tail. |
 | `shiba` | `shiba_pup` | `pets/shiba_pup.png` | `16×16` | 2 | `32×16` | `1.8` (`556 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Shiba puppy. 2-frame strip: tail wag, ear twitch, tongue bob. |
 | `dog` | `dog` | `pets/dog.png` | `16×16` | 2 | `32×16` | `1.5` (`667 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Cozy dog companion. 2-frame strip: gentle idle animation (bottom-flush). |
 | `bunny` | `lop_bunny` | `pets/lop_bunny.png` | `16×16` | 2 | `32×16` | `1.4` (`714 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Lop-eared bunny. 2-frame strip: ear twitch + cotton tail. |
@@ -55,6 +55,7 @@
 | `goldfish` | `goldfish_bowl` | `pets/goldfish_bowl.png` | `16×16` | 2 | `32×16` | `1.6` (`625 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Glass bowl with goldfish. 2-frame strip: swim + rising bubble. |
 | `bird` | `tiny_bird` | `pets/tiny_bird.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Small perched bird. 2-frame strip: quick hop + head bob. |
 | `bat` | `night_bat` | `pets/night_bat.png` | `16×16` | 2 | `32×16` | `2.2` (`455 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Cozy night bat. 2-frame strip: soft wing flutter. |
+| `mitski` | `mitski` | `pets/mitski.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Mitski companion. 2-frame strip: gentle idle animation (bottom-flush). |
 | `monstera` | `monstera_plant` | `pets/monstera_plant.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Potted monstera desk buddy. 2-frame strip: gentle leaf sway. |
 | `cactus` | `flowering_cactus` | `pets/flowering_cactus.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Terracotta cactus. 2-frame strip: tiny flower bob. |
 | `bonsai` | `pixel_bonsai` | `pets/pixel_bonsai.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Mini bonsai in ceramic tray. 2-frame strip: canopy sway. |
@@ -156,7 +157,7 @@
 
 ---
 
-## UI Icons (`ui/`, 24 slots)
+## UI Icons (`ui/`, 25 slots)
 
 > **Weather Mapping (`WEATHER_TO_SPRITE_ID`):** `DAY` → `icon_weather_day`, `DUSK` → `icon_weather_dusk`, `NIGHT` → `icon_weather_night`, `RAIN` → `icon_weather_rain`, `SNOW` → `icon_weather_snow`, `STORM` → `icon_weather_storm`.
 > **Top-right Atmosphere Cycle Strip:** `atmosphere_icons` (`ui/atmosphere_icons.png`, `96×16` = 6× `16×16` frames) wired via `<AtmosphereIcon />` in `TowerExteriorView.tsx` & `RoomInteriorView.tsx` (`0` DAY, `1` DUSK, `2` NIGHT, `3` RAIN, `4` SNOW, `5` STORM).
@@ -185,27 +186,28 @@
 | `icon_elevator_up` | `ui/icon_elevator_up.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator UP arrow button icon. |
 | `icon_elevator_down` | `ui/icon_elevator_down.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `RoomInteriorView.tsx` header (`16×16`). | Room elevator DOWN arrow button icon. |
 | `loading_icon` | `ui/loading_icon.png` | `16×16` | 4 | `64×16` | — | `Wired (live)` — `<LoadingSprite />` in `App.tsx` startup loader (`3×` = `48×48px`, `steps(4)` at `0.8s`/loop = `200ms`/frame, holds Frame 0 under `prefers-reduced-motion`, fallback: pulsing yellow square). | Animated startup loading spinner (`enabled: true`). |
+| `tip_jar` | `ui/tip_jar.png` | `16×16` | 4 | `64×16` | — | `Wired (live)` — `<TipJarSprite />` in `CreditsModal.tsx` `SUPPORT` tab (`4×` = `64×64px`, `steps(4)` at `3.0s`/loop = `750ms`/frame, holds last frame under `prefers-reduced-motion`). | Marji looking shocked at a coin (`enabled: true`). |
 | `drop_gift_plus` | `ui/drop_gift_plus.png` | `16×16` | 1 | `16×16` | — | `Wired (live)` — `<DropGiftPlusIcon />` on visitor desk green cloth in `RoomInteriorView.tsx` (`enabled: true`, `32×32px` at `2×` beside waiting gift with zero CSS border/bg). | Golden 3D pixel `+` icon (`16×16` transparent RGBA, `0` partial alpha, bbox `x=1..15, y=1..15`, `?v=1`). |
 | `drop_gift_button` | `ui/drop_gift_button.png` | `48×18` | 1 | `48×18` | — | `Wired (live)` — Empty-cloth visitor `DROP GIFT` button in `RoomInteriorView.tsx` (`enabled: true`, `96×36px` at `2×`, `?v=1`, CSS border/bg/shadow removed). | Blank bevelled slate button (`48×18` transparent RGBA, `0` partial alpha; no baked `+`). Live `#F8F4EC` `DROP GIFT` text centered in flat `#454A4F` face zone (`x=3..44, y=3..14` native = `84×24px` at `2×`). |
 
 ---
 
-## Door Stamps (`stamps/`, 10 slots)
+## Door Stamps / Tarot (`stamps/`, 10 slots; 7 active)
 
-> Pre-registered `18×28` RGBA transparent PNG slots (`public/sprites/stamps/stamp_1.png`..`stamp_10.png`), rendered at exact `2×` integer scale (`36×56px`) via `<StampSprite />` in `RoomInteriorView.tsx` (floating visitor stamp) and `SheetsAndModals.tsx` (`MAIL SLOT` → `STAMPS` tab). While `enabled: false`, each slot renders a unique vintage coded postage-stamp fallback with zero network requests.
+> Pre-registered `18×28` RGBA transparent PNG slots (`public/sprites/stamps/stamp_1.png`..`stamp_10.png`). **`stamp_1`–`stamp_7`** are live (`enabled: true`) as the 7-card Tarot Fortune deck, rendered at exact integer scale (`2×` float, `3×` `54×84px` in Inbox `TAROT` tab, `4×` `72×112px` / `5×` `90×140px` in `TarotRevealModal`). **`stamp_8`–`stamp_10`** remain parked (`enabled: false`, zero network requests).
 
 | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Rendered Size (Scale) | Live Wiring | Note |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| `stamp_1` | `stamps/stamp_1.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #1 |
-| `stamp_2` | `stamps/stamp_2.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #2 |
-| `stamp_3` | `stamps/stamp_3.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #3 |
-| `stamp_4` | `stamps/stamp_4.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #4 |
-| `stamp_5` | `stamps/stamp_5.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #5 |
-| `stamp_6` | `stamps/stamp_6.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #6 |
-| `stamp_7` | `stamps/stamp_7.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #7 |
-| `stamp_8` | `stamps/stamp_8.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #8 |
-| `stamp_9` | `stamps/stamp_9.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #9 |
-| `stamp_10` | `stamps/stamp_10.png` | `18×28` | 1 | `36×56px` (`2×`) | `Wired (live)` — fallback coded stamp until enabled | Vintage door postage stamp #10 |
+| `stamp_1` | `stamps/stamp_1.png` | `18×28` | 1 | `54×84px` (`3×`) / `90×140px` (`5×`) | `Wired (live)` — **enabled** | Tarot I · The Watcher |
+| `stamp_2` | `stamps/stamp_2.png` | `18×28` | 1 | `54×84px` (`3×`) / `90×140px` (`5×`) | `Wired (live)` — **enabled** | Tarot II · The Spire |
+| `stamp_3` | `stamps/stamp_3.png` | `18×28` | 1 | `54×84px` (`3×`) / `90×140px` (`5×`) | `Wired (live)` — **enabled** | Tarot III · The Ember |
+| `stamp_4` | `stamps/stamp_4.png` | `18×28` | 1 | `54×84px` (`3×`) / `90×140px` (`5×`) | `Wired (live)` — **enabled** | Tarot IV · The Hermit |
+| `stamp_5` | `stamps/stamp_5.png` | `18×28` | 1 | `54×84px` (`3×`) / `90×140px` (`5×`) | `Wired (live)` — **enabled** | Tarot V · The Blade |
+| `stamp_6` | `stamps/stamp_6.png` | `18×28` | 1 | `54×84px` (`3×`) / `90×140px` (`5×`) | `Wired (live)` — **enabled** | Tarot VI · The Candle |
+| `stamp_7` | `stamps/stamp_7.png` | `18×28` | 1 | `54×84px` (`3×`) / `90×140px` (`5×`) | `Wired (live)` — **enabled** | Tarot VII · The Oracle |
+| `stamp_8` | `stamps/stamp_8.png` | `18×28` | 1 | `36×56px` (`2×`) | Parked (`enabled: false`) | Future tarot slot #8 |
+| `stamp_9` | `stamps/stamp_9.png` | `18×28` | 1 | `36×56px` (`2×`) | Parked (`enabled: false`) | Future tarot slot #9 |
+| `stamp_10` | `stamps/stamp_10.png` | `18×28` | 1 | `36×56px` (`2×`) | Parked (`enabled: false`) | Future tarot slot #10 |
 
 ---
 

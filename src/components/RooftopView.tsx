@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, Copy, Trash2 } from 'lucide-react';
 import { type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
-import { getQuestionOfTheDay, parseQotdNoteBody } from '../lib/dailyPrompts';
+import { formatQotdNoteBody, getQuestionOfTheDay, parseQotdNoteBody, type ParsedQotdNote } from '../lib/dailyPrompts';
 import { ROOFTOP_NOTE_COLORS } from '../lib/palettes';
 import { resolveUnitNowWatching } from '../lib/todos';
 import {
@@ -78,7 +78,7 @@ export function RooftopView({
       setError(postMode === 'qotd' ? 'Write a short answer first.' : 'Write a short message first.');
       return;
     }
-    const finalBody = postMode === 'qotd' ? `${qotd.prefix}${trimmed}` : trimmed;
+    const finalBody = postMode === 'qotd' ? formatQotdNoteBody(qotd, trimmed) : trimmed;
     setPosting(true);
     try {
       const posted = await onPostNote(color, finalBody);
@@ -187,14 +187,10 @@ export function RooftopView({
                     const watching = resolveUnitNowWatching(u).trim();
                     const isMe = u.unitId === myUnitId;
                     return (
-                      <button
+                      <div
                         key={u.unitId}
-                        type="button"
-                        onClick={() => onVisitUnit(u)}
-                        className={`w-full text-left border-2 border-[#1C1917] px-2.5 py-2 flex flex-col gap-1 min-h-[52px] cursor-pointer transition-colors ${
-                          isMe
-                            ? 'bg-[#FFE194]/90 hover:bg-[#FFE194]'
-                            : 'bg-[#FFFDF7] hover:bg-[#FAF0CA]'
+                        className={`w-full border-2 border-[#1C1917] px-2.5 py-2 flex flex-col gap-1.5 min-h-[52px] ${
+                          isMe ? 'bg-[#FFE194]/90' : 'bg-[#FFFDF7]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -211,18 +207,31 @@ export function RooftopView({
                               </span>
                             )}
                           </div>
-                          <span className="font-pixel text-[7.5px] text-[#5C554F] shrink-0">
-                            →
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onVisitUnit(u)}
+                            aria-label={
+                              isMe
+                                ? `Enter your room ${u.unitId}`
+                                : `Visit ${u.ownerName}'s room ${u.unitId}`
+                            }
+                            className={`zine-btn-sm font-pixel text-[8px] px-2.5 min-h-[34px] whitespace-nowrap shrink-0 inline-flex items-center cursor-pointer ${
+                              isMe
+                                ? 'bg-[#FFFDF7] text-[#1C1917]'
+                                : 'bg-[#FFE194] text-[#1C1917]'
+                            }`}
+                          >
+                            {isMe ? 'MY ROOM →' : `VISIT ${u.unitId} →`}
+                          </button>
                         </div>
                         <p
-                          className={`text-[12.5px] leading-snug break-words ${
+                          className={`text-[12.5px] leading-snug break-words w-full ${
                             watching ? 'text-[#2F2924]' : 'italic text-[#6B625A]'
                           }`}
                         >
                           {watching || 'currently not amused by anything'}
                         </p>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -371,79 +380,157 @@ export function RooftopView({
               {error && <p className="text-[13px] font-bold text-[#A32F2B]">{error}</p>}
             </form>
 
-        {/* Sticky Note Wall */}
+        {/* Sticky Note Wall (QOTD answers grouped under Question Header Cards; CUSTOM standalone) */}
         {notes.length === 0 ? (
           <div className="bg-[#F6F1E3]/90 zine-card-sm p-5 text-center">
             <p className="font-pixel text-[11px] mb-1">QUIET ROOFTOP</p>
             <p className="text-[14px] text-[#4E4944]">Be the first neighbor to pin a note to the board.</p>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3">
-            {notes.map((note) => {
-              const canDelete = Boolean(currentUid && (note.authorUid === currentUid || isHost));
-              const reactions: ReactionKey[] = ['heart', 'sparkle', 'laugh'];
-              const parsed = parseQotdNoteBody(note.body);
-              return (
-                <article
-                  key={note.id}
-                  className="zine-card p-3 flex flex-col gap-2"
-                  style={{ backgroundColor: note.color || '#FAF0CA' }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-[12px] text-[#3E3934] min-w-0">
-                      <span className="font-bold truncate">{note.authorName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-pixel text-[9px] shrink-0">{note.unitId || 'GUEST'}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[11px] opacity-80 shrink-0">
-                        {formatRelativeTime(note.createdAt)}
-                      </span>
-                    </div>
-                    {canDelete && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteNote(note.id)}
-                        aria-label="Delete rooftop note"
-                        className="min-w-[36px] min-h-[36px] flex items-center justify-center border border-[#1C1917] bg-[#FFFDF7]/70 hover:bg-[#F2E0E0] shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-[#7D1F1C]" />
-                      </button>
-                    )}
-                  </div>
+        ) : (() => {
+          type QotdGroupItem = {
+            kind: 'qotd';
+            key: string;
+            tag: string;
+            questionText: string | null;
+            newestMs: number;
+            answers: Array<{ note: RooftopNote; parsed: ParsedQotdNote; ts: number }>;
+          };
+          type CustomNoteItem = {
+            kind: 'custom';
+            key: string;
+            note: RooftopNote;
+            parsed: ParsedQotdNote;
+            newestMs: number;
+          };
+          const qotdGroups = new Map<string, QotdGroupItem>();
+          const feedItems: Array<QotdGroupItem | CustomNoteItem> = [];
+          const reactions: ReactionKey[] = ['heart', 'sparkle', 'laugh'];
 
-                  {parsed.tag && (
-                    <span className="inline-block w-fit font-pixel text-[7px] px-1.5 py-[2px] border border-[#1C1917] bg-[#FFFDF7]/85 text-[#5C4318]">
-                      {parsed.tag}
+          for (const note of notes) {
+            const ts = note.createdAt?.toMillis() ?? Date.now();
+            const parsed = parseQotdNoteBody(note.body, note.createdAt?.toMillis() ?? null);
+            if (parsed.isQotd && parsed.tag) {
+              const groupKey = `${parsed.tag}::${parsed.promptIndex ?? 'legacy'}::${parsed.questionText ?? ''}`;
+              const existing = qotdGroups.get(groupKey);
+              if (existing) {
+                existing.answers.push({ note, parsed, ts });
+                if (ts > existing.newestMs) existing.newestMs = ts;
+              } else {
+                const group: QotdGroupItem = {
+                  kind: 'qotd',
+                  key: groupKey,
+                  tag: parsed.tag,
+                  questionText: parsed.questionText,
+                  newestMs: ts,
+                  answers: [{ note, parsed, ts }],
+                };
+                qotdGroups.set(groupKey, group);
+                feedItems.push(group);
+              }
+            } else {
+              feedItems.push({ kind: 'custom', key: note.id, note, parsed, newestMs: ts });
+            }
+          }
+
+          feedItems.sort((a, b) => b.newestMs - a.newestMs);
+          for (const item of feedItems) {
+            if (item.kind === 'qotd') {
+              item.answers.sort((a, b) => b.ts - a.ts);
+            }
+          }
+
+          const renderNoteCard = (note: RooftopNote, answerText: string) => {
+            const canDelete = Boolean(currentUid && (note.authorUid === currentUid || isHost));
+            return (
+              <article
+                key={note.id}
+                className="zine-card p-3 flex flex-col gap-2"
+                style={{ backgroundColor: note.color || '#FAF0CA' }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[12px] text-[#3E3934] min-w-0">
+                    <span className="font-bold truncate">{note.authorName}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-pixel text-[9px] shrink-0">{note.unitId || 'GUEST'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[11px] opacity-80 shrink-0">
+                      {formatRelativeTime(note.createdAt)}
                     </span>
-                  )}
-                  <p className="text-[15px] leading-snug break-words text-[#1C1917]">{parsed.text}</p>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    {reactions.map((rKey) => {
-                      const list = note.reactions?.[rKey] || [];
-                      const active = Boolean(currentUid && list.includes(currentUid));
-                      return (
-                        <button
-                          key={rKey}
-                          type="button"
-                          onClick={() => onToggleReaction(note, rKey)}
-                          className={`zine-btn-sm px-2.5 min-h-[38px] flex items-center gap-1.5 font-pixel text-[10px] tabular-nums ${
-                            active ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]/85'
-                          }`}
-                          aria-pressed={active}
-                          aria-label={`${rKey} reaction (${list.length})`}
-                        >
-                          <PixelReactionIcon kind={rKey} size={15} />
-                          <span>{list.length}</span>
-                        </button>
-                      );
-                    })}
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteNote(note.id)}
+                      aria-label="Delete rooftop note"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center border border-[#1C1917] bg-[#FFFDF7]/70 hover:bg-[#F2E0E0] shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-[#7D1F1C]" />
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-[15px] leading-snug break-words text-[#1C1917]">{answerText}</p>
+
+                <div className="flex items-center gap-2 pt-1">
+                  {reactions.map((rKey) => {
+                    const list = note.reactions?.[rKey] || [];
+                    const active = Boolean(currentUid && list.includes(currentUid));
+                    return (
+                      <button
+                        key={rKey}
+                        type="button"
+                        onClick={() => onToggleReaction(note, rKey)}
+                        className={`zine-btn-sm px-2.5 min-h-[38px] flex items-center gap-1.5 font-pixel text-[10px] tabular-nums ${
+                          active ? 'bg-[#FFE194]' : 'bg-[#FFFDF7]/85'
+                        }`}
+                        aria-pressed={active}
+                        aria-label={`${rKey} reaction (${list.length})`}
+                      >
+                        <PixelReactionIcon kind={rKey} size={15} />
+                        <span>{list.length}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </article>
+            );
+          };
+
+          return (
+            <div className="space-y-4">
+              {feedItems.map((item) => {
+                if (item.kind === 'custom') {
+                  return renderNoteCard(item.note, item.parsed.text);
+                }
+                const count = item.answers.length;
+                return (
+                  <section
+                    key={item.key}
+                    className="space-y-2"
+                    aria-label={`${item.tag} question thread`}
+                  >
+                    <div className="border-2 border-[#1C1917] bg-[#FFFDF7] shadow-[2px_2px_0_#1C1917] px-3 py-2.5 flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-pixel text-[7.5px] text-[#7A5922] tracking-wide">
+                          {item.tag}
+                        </span>
+                        <span className="font-pixel text-[7px] text-[#6B625A] tracking-wide tabular-nums whitespace-nowrap">
+                          {count} {count === 1 ? 'ANSWER' : 'ANSWERS'}
+                        </span>
+                      </div>
+                      <p className="text-[13.5px] font-bold leading-snug text-[#1C1917]">
+                        {item.questionText || `ROOFTOP PROMPT · ${item.tag}`}
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      {item.answers.map(({ note, parsed }) => renderNoteCard(note, parsed.text))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          );
+        })()}
 
           </div>
             </>

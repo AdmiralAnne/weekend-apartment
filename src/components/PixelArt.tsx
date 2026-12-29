@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   normalizePetType,
   SHELF_DECOR_OPTIONS,
@@ -616,6 +616,117 @@ export function SkyBackdrop({
     setFailedWeatherModes((prev) => (prev[failedMode] ? prev : { ...prev, [failedMode]: true }));
   }, []);
 
+  // Single-flyer ambient scheduler (strictly one flyer at a time, zero setInterval/rAF)
+  type ActiveFlyer = {
+    id: number;
+    kind: 'plane' | 'birds';
+    topPercent: number;
+    durationSec: number;
+  };
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  const [activeFlyer, setActiveFlyer] = useState<ActiveFlyer | null>(null);
+  const lastKindRef = useRef<'plane' | 'birds' | null>(null);
+  const nextFlyerIdRef = useRef(0);
+  const flyerTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    setPrefersReducedMotion(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const isSmallSky = compact || insideWindow;
+  const planeEligible =
+    !prefersReducedMotion &&
+    (resolvedTime === 'morning' || resolvedTime === 'dusk') &&
+    (isClear || isSnow) &&
+    !isSmallSky;
+  const birdsEligible =
+    !prefersReducedMotion && resolvedTime === 'morning' && isClear;
+
+  const clearFlyerTimer = useCallback(() => {
+    if (flyerTimeoutRef.current !== null) {
+      window.clearTimeout(flyerTimeoutRef.current);
+      flyerTimeoutRef.current = null;
+    }
+  }, []);
+
+  const scheduleNextFlyer = useCallback(
+    (minMs: number, maxMs: number) => {
+      clearFlyerTimer();
+      const eligible: Array<'plane' | 'birds'> = [];
+      if (planeEligible) eligible.push('plane');
+      if (birdsEligible) eligible.push('birds');
+      if (eligible.length === 0) return;
+
+      const delayMs = minMs + Math.random() * (maxMs - minMs);
+      flyerTimeoutRef.current = window.setTimeout(() => {
+        flyerTimeoutRef.current = null;
+        let kind: 'plane' | 'birds';
+        if (eligible.length === 1) {
+          kind = eligible[0];
+        } else if (lastKindRef.current && Math.random() < 0.7) {
+          kind = lastKindRef.current === 'plane' ? 'birds' : 'plane';
+        } else {
+          kind = eligible[Math.floor(Math.random() * eligible.length)];
+        }
+
+        const topPercent =
+          kind === 'plane'
+            ? 12 + Math.random() * 14 // 12%–26% (clears header & upper UI)
+            : isSmallSky
+            ? 18 + Math.random() * 26 // 18%–44% inside window
+            : 13 + Math.random() * 15; // 13%–28% full-height
+
+        const durationSec =
+          kind === 'plane'
+            ? 18 + Math.random() * 6 // 18–24s calm crossing
+            : isSmallSky
+            ? 16 + Math.random() * 6 // 16–22s inside narrower window
+            : 28 + Math.random() * 8; // 28–36s calm glide
+
+        nextFlyerIdRef.current += 1;
+        lastKindRef.current = kind;
+        setActiveFlyer({
+          id: nextFlyerIdRef.current,
+          kind,
+          topPercent: Number(topPercent.toFixed(1)),
+          durationSec: Number(durationSec.toFixed(2)),
+        });
+      }, delayMs);
+    },
+    [birdsEligible, clearFlyerTimer, isSmallSky, planeEligible]
+  );
+
+  useEffect(() => {
+    clearFlyerTimer();
+    setActiveFlyer(null);
+    if (planeEligible || birdsEligible) {
+      scheduleNextFlyer(4000, 14000);
+    }
+    return clearFlyerTimer;
+  }, [birdsEligible, clearFlyerTimer, planeEligible, resolvedTime, resolvedWeather, scheduleNextFlyer]);
+
+  const handleFlyerAnimationEnd = useCallback(
+    (e: React.AnimationEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget) return;
+      setActiveFlyer(null);
+      if (isSmallSky) {
+        scheduleNextFlyer(14000, 30000);
+      } else {
+        scheduleNextFlyer(18000, 42000);
+      }
+    },
+    [isSmallSky, scheduleNextFlyer]
+  );
+
   const skylineBaseMeta = SPRITE_MANIFEST.skyline_base;
   const skylineLightsMeta = SPRITE_MANIFEST.skyline_lights;
   const showCustomSkyline =
@@ -775,58 +886,53 @@ export function SkyBackdrop({
       {/* Ambient sky elements (z-0, behind clouds/curtains/rain/snow/fireworks; hidden in rain & storm) */}
       {!isRain && !isStorm && (
         <>
-          {/* Paper airplane: morning & dusk (clear/snow), full-height Exterior/Rooftop only */}
-          {(resolvedTime === 'morning' || resolvedTime === 'dusk') &&
-            (isClear || isSnow) &&
-            !compact &&
-            !insideWindow && (
-              <div
-                className="pointer-events-none select-none absolute inset-x-0 top-[74px] z-0 overflow-hidden h-8"
-                aria-hidden="true"
-              >
-                <div className="ambient-plane-drift w-full flex items-start pt-1">
-                  <SpriteSlot
-                    id="sky_paper_airplane"
-                    width={24}
-                    height={16}
-                    fallback={
-                      <svg
-                        width="24"
-                        height="16"
-                        viewBox="0 0 24 16"
-                        fill="none"
-                        className="pixel-art shrink-0"
-                        aria-hidden="true"
-                      >
-                        <rect x="2" y="7" width="18" height="2" fill="#FFFDF7" />
-                        <rect x="10" y="5" width="8" height="2" fill="#F6F1E3" />
-                        <rect x="16" y="6" width="5" height="2" fill="#FFFDF7" />
-                        <rect x="20" y="7" width="2" height="2" fill="#EFE7D4" />
-                        <rect x="4" y="9" width="10" height="2" fill="#DED3BC" />
-                        <rect x="6" y="11" width="5" height="1" fill="#C7B99D" />
-                        <rect x="6" y="4" width="5" height="2" fill="#EFE7D4" />
-                        <rect x="4" y="3" width="3" height="1" fill="#D5C8AF" />
-                      </svg>
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-          {/* Distant birds: morning clear only (full-height + subtle in window) */}
-          {resolvedTime === 'morning' && isClear && (
+          {/* Single active flyer (strictly off-screen left entry, randomized lane & quiet gap) */}
+          {activeFlyer && !prefersReducedMotion && (
             <div
-              className={`pointer-events-none select-none absolute inset-x-0 z-0 overflow-hidden h-6 ${
-                compact || insideWindow ? 'top-[22%] opacity-80' : 'top-[96px]'
-              }`}
+              key={activeFlyer.id}
+              onAnimationEnd={handleFlyerAnimationEnd}
+              className="ambient-flyer-track pointer-events-none select-none absolute left-0 right-0 z-0"
+              style={{
+                top: `${activeFlyer.topPercent}%`,
+                animationDuration: `${activeFlyer.durationSec}s`,
+              }}
               aria-hidden="true"
             >
-              <div className="ambient-birds-glide w-full flex items-start pt-1">
-                <SpriteSlot
-                  id="sky_birds"
-                  width={24}
-                  height={16}
-                  fallback={
+              {activeFlyer.kind === 'plane' && planeEligible && (
+                <div className="absolute top-0" style={{ left: '-56px' }}>
+                  <div className="ambient-plane-bob" style={{ opacity: 0.95 }}>
+                    <SpriteSlot
+                      id="sky_paper_airplane"
+                      width={24}
+                      height={16}
+                      fallback={
+                        <svg
+                          width="24"
+                          height="16"
+                          viewBox="0 0 24 16"
+                          fill="none"
+                          className="pixel-art shrink-0"
+                          aria-hidden="true"
+                        >
+                          <rect x="2" y="7" width="18" height="2" fill="#FFFDF7" />
+                          <rect x="10" y="5" width="8" height="2" fill="#F6F1E3" />
+                          <rect x="16" y="6" width="5" height="2" fill="#FFFDF7" />
+                          <rect x="20" y="7" width="2" height="2" fill="#EFE7D4" />
+                          <rect x="4" y="9" width="10" height="2" fill="#DED3BC" />
+                          <rect x="6" y="11" width="5" height="1" fill="#C7B99D" />
+                          <rect x="6" y="4" width="5" height="2" fill="#EFE7D4" />
+                          <rect x="4" y="3" width="3" height="1" fill="#D5C8AF" />
+                        </svg>
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+
+              {activeFlyer.kind === 'birds' &&
+                birdsEligible &&
+                (() => {
+                  const birdsFallback = (
                     <svg
                       width="24"
                       height="16"
@@ -851,9 +957,73 @@ export function SkyBackdrop({
                         <rect x="20" y="3" width="1" height="1" fill="#526275" />
                       </g>
                     </svg>
-                  }
-                />
-              </div>
+                  );
+                  return (
+                    <div
+                      className={`absolute top-0 ${isSmallSky ? 'opacity-80' : ''}`}
+                      style={{ left: '-56px' }}
+                    >
+                      <div className="ambient-birds-bob relative w-[24px] h-[16px]">
+                        {/* Lead bird: 0.65× (15.6×10.4px), opacity 0.72 */}
+                        <span
+                          className="absolute left-0 top-0 inline-block origin-center"
+                          style={{
+                            opacity: 0.72,
+                            transform: 'scale(0.65)',
+                            imageRendering: 'pixelated',
+                          }}
+                        >
+                          <SpriteSlot
+                            id="sky_birds"
+                            width={24}
+                            height={16}
+                            fallback={birdsFallback}
+                          />
+                        </span>
+
+                        {/* Companion 1 (behind & higher): 0.46× (11.0×7.4px), opacity 0.45 */}
+                        <span
+                          className="absolute inline-block origin-center"
+                          style={{
+                            left: '-22px',
+                            top: '-9px',
+                            opacity: 0.45,
+                            transform: 'scale(0.46)',
+                            imageRendering: 'pixelated',
+                          }}
+                        >
+                          <SpriteSlot
+                            id="sky_birds"
+                            width={24}
+                            height={16}
+                            fallback={birdsFallback}
+                          />
+                        </span>
+
+                        {/* Companion 2 (trailing & lower, full-height only): 0.38× (9.1×6.1px), opacity 0.30 */}
+                        {!isSmallSky && (
+                          <span
+                            className="absolute inline-block origin-center"
+                            style={{
+                              left: '-40px',
+                              top: '6px',
+                              opacity: 0.3,
+                              transform: 'scale(0.38)',
+                              imageRendering: 'pixelated',
+                            }}
+                          >
+                            <SpriteSlot
+                              id="sky_birds"
+                              width={24}
+                              height={16}
+                              fallback={birdsFallback}
+                            />
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
             </div>
           )}
 
@@ -1153,7 +1323,7 @@ export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetTy
     /* ===== CRITTERS (10) ===== */
     case 'cat':
       return (
-        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Calico Cat">
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Suki">
           {/* Body */}
           <rect x="3" y="9" width="10" height="5" fill="#1C1917" />
           <rect x="4" y="10" width="8" height="3" fill="#E39B5A" />
@@ -1191,7 +1361,7 @@ export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetTy
 
     case 'black_cat':
       return (
-        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Black Cat">
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Loki">
           {/* Tail */}
           <rect x="11" y={f === 0 ? 7 : 6} width="2" height="5" fill="#1C1917" />
           <rect x="12" y={f === 0 ? 6 : 5} width="2" height="2" fill="#1C1917" />
@@ -1537,6 +1707,20 @@ export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetTy
           <rect x="4" y="11" width="8" height="4" fill="#1C1917" />
           <rect x="5" y="12" width="6" height="2" fill="#7D756C" />
           <rect x="5" y="12" width="2" height="1" fill="#B5ADA2" />
+        </svg>
+      );
+
+    case 'mitski':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Mitski">
+          <rect x="4" y="6" width="8" height="9" fill="#222034" />
+          <rect x="5" y="7" width="6" height="7" fill="#FFFFFF" />
+          <rect x="5" y={f === 0 ? 4 : 3} width="2" height="3" fill="#222034" />
+          <rect x="9" y={f === 0 ? 4 : 3} width="2" height="3" fill="#222034" />
+          <rect x="6" y="9" width="1" height="1" fill="#222034" />
+          <rect x="9" y="9" width="1" height="1" fill="#222034" />
+          <rect x="7" y="10" width="2" height="1" fill="#E8C4DD" />
+          <rect x="5" y="12" width="6" height="2" fill="#A6A6A6" />
         </svg>
       );
       }

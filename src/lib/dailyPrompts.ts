@@ -73,18 +73,35 @@ const SHORT_MONTHS = [
 
 export const PROMPT_ROTATION_DAYS = 3;
 
+/**
+ * Rollout cutover (UTC) when Rooftop prompts switched from daily rotation
+ * (`utcDayNumber % DAILY_PROMPTS.length`) in pre-0.23.0 builds to the 3-day
+ * cycle (`Math.floor(utcDayNumber / 3) % DAILY_PROMPTS.length`) in 0.23.0+.
+ * 2026-12-28 06:00 UTC ≈ 2026-12-28 11:30 IST (before afternoon IST rollout).
+ */
+const LEGACY_THREE_DAY_ROTATION_START_MS = Date.UTC(2026, 11, 28, 6, 0, 0);
+
 export interface QuestionOfTheDay {
   prompt: string;
   index: number;
+  promptIndex: number;
   utcDayNumber: number;
   cycleIndex: number;
   dayInCycle: number;
   daysLeft: number;
   cycleKey: string;
-  /** Short badge tag, e.g. "QOTD · DEC 27" (anchored to start of 3-day cycle) */
+  /** Short human-facing badge tag, e.g. "QOTD · DEC 27" (anchored to start of 3-day cycle) */
   tag: string;
-  /** Canonical bracket prefix prepended to QOTD replies, e.g. "[QOTD · DEC 27] " */
+  /** Canonical bracket prefix prepended to newly posted QOTD replies, e.g. "[QOTD · DEC 27 #38] " */
   prefix: string;
+}
+
+export interface ParsedQotdNote {
+  isQotd: boolean;
+  tag: string | null;
+  promptIndex: number | null;
+  questionText: string | null;
+  text: string;
 }
 
 /**
@@ -99,6 +116,7 @@ export function getRooftopPromptCycle(date: Date = new Date()): {
   cycleIndex: number;
   utcDayNumber: number;
   index: number;
+  promptIndex: number;
   cycleStartDate: Date;
 } {
   const year = date.getUTCFullYear();
@@ -116,6 +134,7 @@ export function getRooftopPromptCycle(date: Date = new Date()): {
   return {
     prompt: DAILY_PROMPTS[index],
     index,
+    promptIndex: index,
     utcDayNumber,
     cycleIndex,
     dayInCycle,
@@ -132,23 +151,129 @@ export function getQuestionOfTheDay(date: Date = new Date()): QuestionOfTheDay {
   return {
     prompt: cycle.prompt,
     index: cycle.index,
+    promptIndex: cycle.promptIndex,
     utcDayNumber: cycle.utcDayNumber,
     cycleIndex: cycle.cycleIndex,
     dayInCycle: cycle.dayInCycle,
     daysLeft: cycle.daysLeft,
     cycleKey: cycle.cycleKey,
     tag,
-    prefix: `[${tag}] `,
+    prefix: `[${tag} #${cycle.promptIndex}] `,
   };
 }
 
-/**
- * Parses a sticky-note body to detect an optional `[QOTD · MMM D] ` tag prefix.
- */
-export function parseQotdNoteBody(body: string): { tag: string | null; text: string } {
-  const match = body.match(/^\[(QOTD · [A-Z]{3} \d{1,2})\]\s*([\s\S]*)$/);
-  if (!match) {
-    return { tag: null, text: body };
+export function formatQotdNoteBody(qotd: QuestionOfTheDay, answer: string): string {
+  return `${qotd.prefix}${answer}`;
+}
+
+function resolveQotdPromptIndex(
+  tag: string,
+  createdAtMs?: number | null,
+  explicitIndex?: number | null
+): number | null {
+  const count = DAILY_PROMPTS.length;
+  if (
+    typeof explicitIndex === 'number' &&
+    Number.isInteger(explicitIndex) &&
+    explicitIndex >= 0 &&
+    explicitIndex < count
+  ) {
+    return explicitIndex;
   }
-  return { tag: match[1], text: match[2] || body };
+
+  const tagMatch = tag.match(/^QOTD · ([A-Z]{3}) (\d{1,2})$/);
+  if (!tagMatch) return null;
+
+  const monthIdx = SHORT_MONTHS.indexOf(tagMatch[1] as (typeof SHORT_MONTHS)[number]);
+  const day = Number(tagMatch[2]);
+  if (monthIdx < 0 || !Number.isInteger(day) || day < 1 || day > 31) return null;
+
+  let utcMidnightMs: number;
+  if (typeof createdAtMs === 'number' && Number.isFinite(createdAtMs)) {
+    const createdDate = new Date(createdAtMs);
+    const createdYear = createdDate.getUTCFullYear();
+    const candidates = [createdYear - 1, createdYear, createdYear + 1].map((yr) => {
+      const candidate = new Date(Date.UTC(yr, monthIdx, day));
+      // Guard against invalid calendar dates (e.g., FEB 30 rolling into MAR)
+      if (candidate.getUTCMonth() !== monthIdx || candidate.getUTCDate() !== day) return null;
+      return candidate.getTime();
+    });
+    const valid = candidates.filter((ms): ms is number => ms !== null);
+    if (valid.length === 0) return null;
+    // Prefer the closest occurrence that isn't more than 1 day after creation (handles Dec→Jan wraparound)
+    const nonFuture = valid.filter((ms) => ms <= createdAtMs + 86_400_000);
+    const pool = nonFuture.length > 0 ? nonFuture : valid;
+    utcMidnightMs = pool.reduce((best, ms) =>
+      Math.abs(ms - createdAtMs) < Math.abs(best - createdAtMs) ? ms : best
+    );
+  } else {
+    const now = new Date();
+    const nowYear = now.getUTCFullYear();
+    const todayUtc = Date.UTC(nowYear, now.getUTCMonth(), now.getUTCDate());
+    let candidate = new Date(Date.UTC(nowYear, monthIdx, day));
+    if (candidate.getTime() > todayUtc) {
+      candidate = new Date(Date.UTC(nowYear - 1, monthIdx, day));
+    }
+    if (candidate.getUTCMonth() !== monthIdx || candidate.getUTCDate() !== day) return null;
+    utcMidnightMs = candidate.getTime();
+  }
+
+  const utcDayNumber = Math.floor(utcMidnightMs / 86_400_000);
+  if (
+    typeof createdAtMs === 'number' &&
+    Number.isFinite(createdAtMs) &&
+    createdAtMs < LEGACY_THREE_DAY_ROTATION_START_MS
+  ) {
+    // Pre-0.23.0 unindexed notes used the daily UTC rotation formula
+    return ((utcDayNumber % count) + count) % count;
+  }
+  const cycleIndex = Math.floor(utcDayNumber / PROMPT_ROTATION_DAYS);
+  return ((cycleIndex % count) + count) % count;
+}
+
+/**
+ * Resolves a QOTD tag (plus optional explicit promptIndex or creation timestamp) back to its question text.
+ * Returns null if the tag cannot be parsed so the UI can fall back to displaying the raw tag cleanly.
+ */
+export function resolveQotdQuestion(
+  tag: string,
+  createdAtMs?: number | null,
+  promptIndex?: number | null
+): string | null {
+  const idx = resolveQotdPromptIndex(tag, createdAtMs, promptIndex);
+  return idx !== null ? DAILY_PROMPTS[idx] : null;
+}
+
+/**
+ * Parses a sticky-note body supporting:
+ * 1. New indexed QOTD format: `[QOTD · MMM D #idx] answer`
+ * 2. Legacy QOTD format: `[QOTD · MMM D] answer`
+ * 3. Plain CUSTOM notes
+ */
+export function parseQotdNoteBody(
+  body: string,
+  createdAtMs?: number | null
+): ParsedQotdNote {
+  const match = body.match(/^\[(QOTD · [A-Z]{3} \d{1,2})(?:\s+#(\d{1,3}))?\]\s*([\s\S]*)$/);
+  if (!match) {
+    return {
+      isQotd: false,
+      tag: null,
+      promptIndex: null,
+      questionText: null,
+      text: body,
+    };
+  }
+  const tag = match[1];
+  const rawIdx = match[2] !== undefined ? Number(match[2]) : null;
+  const resolvedIdx = resolveQotdPromptIndex(tag, createdAtMs, rawIdx);
+  const questionText = resolvedIdx !== null ? DAILY_PROMPTS[resolvedIdx] : null;
+
+  return {
+    isQotd: true,
+    tag,
+    promptIndex: resolvedIdx,
+    questionText,
+    text: match[3] || body,
+  };
 }

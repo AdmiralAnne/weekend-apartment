@@ -1264,8 +1264,8 @@ export function RoomInteriorView({
                   {showStampAlert && (
                     <span
                       className="w-2.5 h-2.5 bg-[#D9534F] border border-[#1C1917] shrink-0"
-                      title="New door stamp"
-                      aria-label="New door stamp"
+                      title="New tarot fortune"
+                      aria-label="New tarot fortune"
                     />
                   )}
                   {showRentAlert && (
@@ -1279,7 +1279,7 @@ export function RoomInteriorView({
                     ? `${rentDueCount} rent slip${rentDueCount > 1 ? 's' : ''} waiting for 1 rec`
                     : totalStampVisits > 0
                     ? `${totalStampVisits} ${totalStampVisits === 1 ? 'visit' : 'visits'} · Private inbox`
-                    : 'No stamps yet · Private inbox'}
+                    : 'No tarot cards yet · Private inbox'}
                 </p>
               </div>
               <span
@@ -1309,7 +1309,7 @@ export function RoomInteriorView({
                   className="zine-btn w-full bg-[#E8A849] text-[#1C1917] font-pixel text-[9.5px] min-[380px]:text-[10.5px] min-h-[50px] px-2 flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Stamp className="w-4 h-4 shrink-0" />
-                  <span>{stampBusy ? 'STAMPING...' : 'LEAVE STAMP'}</span>
+                  <span>{stampBusy ? 'DRAWING...' : 'LEAVE TAROT'}</span>
                 </button>
               </div>
               <button

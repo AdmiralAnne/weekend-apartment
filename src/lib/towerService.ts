@@ -22,6 +22,7 @@ import { sanitizeJoinedTowers } from './auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { isValidGiftId, type GiftId } from './gifts';
 import { DEFAULT_VACANT_PALETTE, THEME_PRESETS } from './palettes';
+import { pickRandomActiveStampCard } from './stampCards';
 import { NOW_WATCHING_MAX_LENGTH, sanitizeTodoState, type TodoState } from './todos';
 import {
   ALL_UNITS,
@@ -30,7 +31,6 @@ import {
   normalizeShelfDecor,
   normalizeStampId,
   normalizeWallTileId,
-  pickRandomStampId,
   sanitizeHttpsUrl,
   type FeedbackPlatform,
   type GameItem,
@@ -508,7 +508,7 @@ export async function leaveDoorStamp(
   visitorUid: string,
   visitorName: string
 ): Promise<{ stampId: StampId; visits: number }> {
-  const stampId = pickRandomStampId();
+  const stampId = pickRandomActiveStampCard().key;
   const cleanName = sanitizeDisplayName(visitorName) || 'Neighbor';
   const stampPath = `towers/${towerId}/units/${unitId}/stamps/${visitorUid}`;
   const stampRef = doc(db, 'towers', towerId, 'units', unitId, 'stamps', visitorUid);
@@ -568,6 +568,12 @@ export async function leaveDoorStamp(
     });
     return { stampId, visits };
   } catch (error) {
+    const errObj = error as { code?: unknown; message?: unknown } | null;
+    console.warn(
+      '[leaveDoorStamp] failed:',
+      errObj?.code ?? 'unknown',
+      errObj?.message ?? String(error)
+    );
     handleFirestoreError(error, OperationType.WRITE, stampPath);
   }
 }

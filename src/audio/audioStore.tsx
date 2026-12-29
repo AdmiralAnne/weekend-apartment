@@ -10,9 +10,12 @@ import {
 } from 'react';
 import {
   DEFAULT_AMBIENCE_STATE,
+  getAmbienceLoadStatus,
+  subscribeAmbienceLoadStatus,
   syncAmbience,
   unlockAmbienceContext,
   type AmbienceLayerId,
+  type AmbienceLayerLoadStatus,
   type AmbienceState,
 } from './ambience';
 import { ENABLED_TRACKS, type AudioTrack } from './tracks';
@@ -148,6 +151,7 @@ export interface AudioContextValue {
   shuffle: boolean;
   muted: boolean;
   ambience: AmbienceState;
+  layerLoadStatus: Record<AmbienceLayerId, AmbienceLayerLoadStatus>;
   weatherSync: boolean;
   cracklePinned: boolean;
   anyAmbienceActive: boolean;
@@ -177,6 +181,9 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const [shuffle, setShuffle] = useState(initial.shuffle);
   const [muted, setMuted] = useState(initial.muted);
   const [ambience, setAmbience] = useState<AmbienceState>(initial.ambience);
+  const [layerLoadStatus, setLayerLoadStatus] = useState<
+    Record<AmbienceLayerId, AmbienceLayerLoadStatus>
+  >(() => getAmbienceLoadStatus());
   const [weatherSync, setWeatherSyncState] = useState<boolean>(initial.weatherSync);
   const [cracklePinned, setCracklePinned] = useState<boolean>(initial.cracklePinned);
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -215,6 +222,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       cracklePinned,
     });
   }, [musicVolume, activeTrackId, shuffle, muted, ambience, weatherSync, cracklePinned]);
+
+  useEffect(() => subscribeAmbienceLoadStatus(setLayerLoadStatus), []);
 
   const tracks = useMemo(
     () =>
@@ -637,6 +646,12 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     const nextLayer = { ...curr[id], enabled: !curr[id].enabled };
     const nextState: AmbienceState = { ...curr, [id]: nextLayer };
     ambienceRef.current = nextState;
+
+    // Unlock AudioContext synchronously inside the tap handler before React state flushes
+    if (nextLayer.enabled) {
+      unlockAmbienceContext();
+    }
+
     setAmbience(nextState);
 
     // Option A: manual toggle of crackle pins it so future SNOW presets respect the user's choice
@@ -706,9 +721,13 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     ambienceRef.current = nextState;
     setAmbience(nextState);
 
-    // Strictly respect MUTE ALL: stage layer booleans silently without waking Web Audio
+    // Strictly respect MUTE ALL and avoid pre-gesture AudioContext/fetch on initial mount
     if (!mutedRef.current) {
-      syncAmbience(nextState, false, true);
+      const hasGesture =
+        typeof navigator !== 'undefined' &&
+        'userActivation' in navigator &&
+        Boolean((navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation?.isActive);
+      syncAmbience(nextState, false, hasGesture);
     }
   }, []);
 
@@ -805,6 +824,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       shuffle,
       muted,
       ambience,
+      layerLoadStatus,
       weatherSync,
       cracklePinned,
       anyAmbienceActive,
@@ -828,6 +848,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       tracks,
       activeTrack,
       ambience,
+      layerLoadStatus,
       weatherSync,
       cracklePinned,
       anyAmbienceActive,

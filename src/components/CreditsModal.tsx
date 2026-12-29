@@ -11,6 +11,7 @@ import {
   FEEDBACK_PLATFORM_OPTIONS,
   type FeedbackPlatform,
 } from '../lib/types';
+import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 
 export interface MusicArtistEntry {
   name: string;
@@ -93,6 +94,58 @@ function detectFeedbackPlatform(): FeedbackPlatform {
   return 'other';
 }
 
+function TipJarSprite({
+  scale = 4,
+  durationSec = 4.0,
+  reducedMotionFrame = 'last',
+}: {
+  scale?: number;
+  durationSec?: number;
+  reducedMotionFrame?: 'first' | 'last';
+}) {
+  const entry = SPRITE_MANIFEST.tip_jar;
+  const [failed, setFailed] = useState(false);
+
+  if (!entry.enabled || failed) return null;
+
+  const src = getSpriteUrl(entry.path);
+  const frameW = entry.width * scale;
+  const frameH = entry.height * scale;
+  const stripW = entry.width * entry.frames * scale;
+  const reducedX =
+    reducedMotionFrame === 'last' && entry.frames > 1
+      ? -(entry.width * (entry.frames - 1) * scale)
+      : 0;
+
+  return (
+    <div
+      className="pixel-art animate-loading-sprite shrink-0"
+      role="img"
+      aria-label="Marji looking shocked at a coin"
+      style={{
+        width: `${frameW}px`,
+        height: `${frameH}px`,
+        backgroundImage: `url("${src}")`,
+        backgroundRepeat: 'no-repeat',
+        backgroundPosition: '0px 0px',
+        backgroundSize: `${stripW}px ${frameH}px`,
+        imageRendering: 'pixelated',
+        ['--loading-strip-end' as string]: `-${stripW}px`,
+        ['--loading-strip-dur' as string]: `${durationSec}s`,
+        ['--loading-strip-frames' as string]: `${entry.frames}`,
+        ['--loading-strip-reduced-x' as string]: `${reducedX}px`,
+      }}
+    >
+      <img
+        src={src}
+        alt=""
+        className="hidden"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
 export function CreditsModal({
   open,
   onClose,
@@ -100,7 +153,7 @@ export function CreditsModal({
   displayName = '',
   isStandalone = false,
 }: CreditsModalProps) {
-  const [tab, setTab] = useState<'credits' | 'feedback'>('credits');
+  const [tab, setTab] = useState<'credits' | 'feedback' | 'support'>('credits');
   const [platform, setPlatform] = useState<FeedbackPlatform>(() => detectFeedbackPlatform());
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -264,12 +317,12 @@ export function CreditsModal({
           </button>
         </div>
 
-        {/* 2-Tab Bar */}
-        <div className="grid grid-cols-2 gap-1.5 px-3 pt-2.5 pb-1 shrink-0 bg-[#F6F1E3]">
+        {/* 3-Tab Bar */}
+        <div className="grid grid-cols-3 gap-1.5 px-3 pt-2.5 pb-1 shrink-0 bg-[#F6F1E3]">
           <button
             type="button"
             onClick={() => setTab('credits')}
-            className={`zine-btn-sm font-pixel text-[9px] min-h-[36px] px-2 whitespace-nowrap ${
+            className={`zine-btn-sm font-pixel text-[8px] sm:text-[8.5px] min-h-[36px] min-w-0 px-1 whitespace-nowrap flex items-center justify-center ${
               tab === 'credits' ? 'bg-[#FFE194] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#1C1917]'
             }`}
           >
@@ -281,16 +334,25 @@ export function CreditsModal({
               setTab('feedback');
               setErrorMsg(null);
             }}
-            className={`zine-btn-sm font-pixel text-[9px] min-h-[36px] px-2 whitespace-nowrap ${
+            className={`zine-btn-sm font-pixel text-[8px] sm:text-[8.5px] min-h-[36px] min-w-0 px-1 whitespace-nowrap flex items-center justify-center ${
               tab === 'feedback' ? 'bg-[#FFE194] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#1C1917]'
             }`}
           >
             FEEDBACK
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('support')}
+            className={`zine-btn-sm font-pixel text-[8px] sm:text-[8.5px] min-h-[36px] min-w-0 px-1 whitespace-nowrap flex items-center justify-center ${
+              tab === 'support' ? 'bg-[#FFE194] text-[#1C1917]' : 'bg-[#EFE7D4] text-[#1C1917]'
+            }`}
+          >
+            SUPPORT
+          </button>
         </div>
 
         {/* Scrollable body */}
-        <div className="p-3 overflow-y-auto zine-scroll flex flex-col gap-3">
+        <div className="p-3 min-h-0 flex-1 overflow-y-auto zine-scroll [scrollbar-width:thin] [scrollbar-color:rgba(28,25,23,0.35)_transparent] flex flex-col gap-3">
           {tab === 'credits' ? (
             <>
           {/* Dev & Pixel Art */}
@@ -419,7 +481,76 @@ export function CreditsModal({
               ))}
             </div>
           )}
+
             </>
+          ) : tab === 'support' ? (
+            <section
+              aria-labelledby="support-fund-heading"
+              className="shrink-0 bg-[#FFFDF7] zine-card-sm overflow-hidden"
+            >
+              <div className="bg-[#FFE194]/60 border-b-2 border-dashed border-[#1C1917]/35 px-3 py-1.5 flex flex-col items-center justify-center text-center">
+                <div className="flex justify-center mb-1.5">
+                  <TipJarSprite scale={4} durationSec={3.0} reducedMotionFrame="last" />
+                </div>
+                <h3
+                  id="support-fund-heading"
+                  className="font-pixel text-[9.5px] sm:text-[10px] text-[#1C1917] tracking-wider leading-snug"
+                >
+                  BUILDING MAINTENANCE FUND~
+                </h3>
+              </div>
+
+              <div className="px-3 py-3 flex flex-col gap-3">
+                <p className="text-[12.5px] text-[#3E3934] leading-snug">
+                  Every coffee goes straight to the 'building maintenance fund' - keeping our servers running, the lights on, and the virtual water flowing. Thanks for being a great neighbor :3
+                </p>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <a
+                    href="https://rzp.io/rzp/qsMnMrnb"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Support via Razorpay: ₹49 for coffee (opens in a new tab)"
+                    className="zine-btn-sm bg-[#FFE194] text-[#1C1917] min-h-[54px] px-2 py-2 flex flex-col items-center justify-center gap-0.5 text-center"
+                  >
+                    <span className="font-pixel text-[13px] text-[#1C1917] leading-none tabular-nums">
+                      ₹49
+                    </span>
+                    <span className="font-pixel text-[7.5px] text-[#1C1917] tracking-wide uppercase leading-tight">
+                      COFFEE
+                    </span>
+                  </a>
+                  <a
+                    href="https://rzp.io/rzp/atR7Miu7"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Support via Razorpay: ₹149 for electricity bill (opens in a new tab)"
+                    className="zine-btn-sm bg-[#FFE194] text-[#1C1917] min-h-[54px] px-2 py-2 flex flex-col items-center justify-center gap-0.5 text-center"
+                  >
+                    <span className="font-pixel text-[13px] text-[#1C1917] leading-none tabular-nums">
+                      ₹149
+                    </span>
+                    <span className="font-pixel text-[7.5px] text-[#1C1917] tracking-wide uppercase leading-tight">
+                      ELECTRICITY BILL
+                    </span>
+                  </a>
+                </div>
+
+                <a
+                  href="https://razorpay.me/@marjiba"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Support via Razorpay: custom amount (opens in a new tab)"
+                  className="zine-btn-sm bg-[#FAF6EC] text-[#1C1917] font-pixel text-[8px] min-h-[42px] w-full px-2.5 py-2 flex items-center justify-center text-center leading-tight"
+                >
+                  CUSTOM · CHIP IN ANY AMOUNT →
+                </a>
+
+                <p className="text-[11px] text-[#6B625A] leading-snug text-center">
+                  Opens Razorpay in a new tab. Virtual rent stays ₹0 forever - no evictions here.
+                </p>
+              </div>
+            </section>
           ) : (
             <form onSubmit={handleSubmitFeedback} className="flex flex-col gap-2.5">
               <p className="text-[12.5px] text-[#3E3934] leading-snug">

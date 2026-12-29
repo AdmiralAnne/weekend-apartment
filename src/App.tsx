@@ -100,10 +100,10 @@ import {
 } from './lib/todos';
 import { filterActiveGifts, GIFT_BY_ID, type GiftId } from './lib/gifts';
 import { formatRentPaymentBody, RENT_PAID_PROMPT } from './lib/rentBills';
+import { getStampCardByKey } from './lib/stampCards';
 import {
   filterActiveStamps,
   normalizeWallTileId,
-  pickVisitorStampToast,
   UNIT_ORDER_BOTTOM_UP,
   type AtmosphereMode,
   type HotspotId,
@@ -140,6 +140,7 @@ import {
   type LeavingTowerSummary,
 } from './components/AccountModals';
 import { CustomizeSheet, type RoomDraft } from './components/CustomizeSheet';
+import { TarotRevealModal, type TarotRevealState } from './components/TarotRevealModal';
 import {
   DisplayNameSheet,
   DropGiftModal,
@@ -512,6 +513,7 @@ function TinyWalkUpApp() {
   const [stampBusy, setStampBusy] = useState(false);
   const [floatingStamp, setFloatingStamp] = useState<{ key: number; stampId: StampId } | null>(null);
   const [lastLeftStampByUnit, setLastLeftStampByUnit] = useState<Record<string, StampId>>({});
+  const [tarotReveal, setTarotReveal] = useState<TarotRevealState | null>(null);
   const [activeUnitGifts, setActiveUnitGifts] = useState<UnitGift[]>([]);
   const [myGifts, setMyGifts] = useState<UnitGift[]>([]);
   const [dropGiftModalOpen, setDropGiftModalOpen] = useState(false);
@@ -1901,9 +1903,19 @@ function TinyWalkUpApp() {
           setFloatingStamp(null);
           floatingStampTimerRef.current = null;
         }, 950);
-        showToast(pickVisitorStampToast());
-      } catch {
-        showToast('Could not leave a stamp right now.');
+        setTarotReveal({
+          mode: 'sent',
+          targetLabel: `Room ${action.unitId}`,
+          card: getStampCardByKey(result.stampId),
+        });
+      } catch (err) {
+        const errObj = err as { code?: unknown; message?: unknown } | null;
+        console.warn(
+          '[leaveDoorStamp action] failed:',
+          errObj?.code ?? 'unknown',
+          errObj?.message ?? String(err)
+        );
+        showToast('Could not leave a tarot fortune right now.');
       } finally {
         setStampBusy(false);
       }
@@ -3224,12 +3236,13 @@ function TinyWalkUpApp() {
             onMarkStampsSeen={markStampsSeen}
             onDeleteStamp={async (visitorUid) => {
               await deleteUnitStamp(tower.code, activeUnit.unitId, visitorUid);
-              showToast('Stamp removed.');
+              showToast('Tarot card removed.');
             }}
             stampBusy={stampBusy}
             lastLeftStampId={lastLeftStampByUnit[`${tower.code}_${activeUnit.unitId}`] ?? null}
             onVisitSender={handleVisitSenderFromNote}
             onLeaveStamp={() => runOrAskName({ type: 'stamp', unitId: activeUnit.unitId })}
+            onRevealTarot={setTarotReveal}
             onSlipNote={async (prompt, body) => {
               if (displayName.trim().length < 2) {
                 openDisplayNameSheet({ type: 'slipNote', unit: activeUnit, prompt, body });
@@ -3491,6 +3504,12 @@ function TinyWalkUpApp() {
             onCancel={() => closeAccountConfirmModal('signOut')}
           />
         )}
+
+        {/* Tarot Fortune Reveal Overlay */}
+        <TarotRevealModal
+          reveal={tarotReveal}
+          onClose={() => setTarotReveal(null)}
+        />
 
         {/* Crisp Toast */}
         {toast && (

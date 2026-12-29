@@ -20,7 +20,7 @@ export interface SpriteEntry {
 }
 
 export const SPRITE_MANIFEST = {
-  // === PETS / COMPANIONS (15) ===
+  // === PETS / COMPANIONS (16) ===
   calico: {
     path: 'pets/orange_tabby.png',
     enabled: true,
@@ -28,7 +28,7 @@ export const SPRITE_MANIFEST = {
     height: 16,
     frames: 2,
     fps: 1.4,
-    note: 'Sleeping calico cat. 2-frame strip: tail twitch + zZz drift.',
+    note: 'Suki (sleeping calico cat). 2-frame strip: tail twitch + zZz drift.',
   },
   black_cat: {
     path: 'pets/black_cat.png',
@@ -37,7 +37,7 @@ export const SPRITE_MANIFEST = {
     height: 16,
     frames: 2,
     fps: 1.4,
-    note: 'Black cat with collar. 2-frame strip: golden eye blink + tail.',
+    note: 'Loki (black cat with collar). 2-frame strip: golden eye blink + tail.',
   },
   shiba_pup: {
     path: 'pets/shiba_pup.png',
@@ -110,6 +110,15 @@ export const SPRITE_MANIFEST = {
     frames: 2,
     fps: 2.2,
     note: 'Cozy night bat. 2-frame strip: soft wing flutter.',
+  },
+  mitski: {
+    path: 'pets/mitski.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 2,
+    fps: 2,
+    note: 'Mitski companion. 2-frame strip: gentle idle animation (bottom-flush).',
   },
   monstera_plant: {
     path: 'pets/monstera_plant.png',
@@ -552,6 +561,15 @@ export const SPRITE_MANIFEST = {
     fps: 5,
     note: 'Animated startup loading spinner (64×16 4-frame strip = 16×16/frame, rendered 3× at 48×48px, 0.8s/loop).',
   },
+  tip_jar: {
+    path: 'ui/tip_jar.png',
+    enabled: true,
+    width: 16,
+    height: 16,
+    frames: 4,
+    fps: 5,
+    note: 'Animated Support tab Tip Jar strip: Marji looking shocked at a coin (64×16 = 4× 16×16 frames, rendered 4× at 64×64px, durationSec 1.2s in CreditsModal).',
+  },
   atmosphere_icons: {
     path: 'ui/atmosphere_icons.png',
     enabled: true,
@@ -677,16 +695,16 @@ export const SPRITE_MANIFEST = {
   },
   sky_paper_airplane: {
     path: 'weather/paper_airplane.png',
-    enabled: false,
+    enabled: true,
     width: 24,
     height: 16,
     frames: 2,
-    fps: 2,
+    fps: 0.25,
     note: 'Parked ambient paper airplane strip (48×16 = 2× 24×16 frames, pre-colored borderless, facing right →). Rendered in SkyBackdrop (morning/dusk, clear/snow) with CSS pixel fallback until enabled.',
   },
   sky_birds: {
     path: 'weather/sky_birds.png',
-    enabled: false,
+    enabled: true,
     width: 24,
     height: 16,
     frames: 4,
@@ -738,62 +756,62 @@ export const SPRITE_MANIFEST = {
     note: 'Static volume fader knob (8×12), rendered at 2× (16×24) centered on .pixel-slider track.',
   },
 
-  // === DOOR STAMPS (10) ===
+  // === DOOR STAMPS / TAROT (10 slots; 7 active) ===
   stamp_1: {
     path: 'stamps/stamp_1.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 28,
     frames: 1,
-    note: 'Vintage door postage stamp #1 (18×28 native, rendered 2× at 36×56).',
+    note: 'Tarot I · The Watcher (18×28 native RGBA, rendered 2× float / 3× inbox / 4×–5× reveal).',
   },
   stamp_2: {
     path: 'stamps/stamp_2.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 28,
     frames: 1,
-    note: 'Vintage door postage stamp #2 (18×28 native, rendered 2× at 36×56).',
+    note: 'Tarot II · The Spire (18×28 native RGBA, rendered 2× float / 3× inbox / 4×–5× reveal).',
   },
   stamp_3: {
     path: 'stamps/stamp_3.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 28,
     frames: 1,
-    note: 'Vintage door postage stamp #3 (18×28 native, rendered 2× at 36×56).',
+    note: 'Tarot III · The Ember (18×28 native RGBA, rendered 2× float / 3× inbox / 4×–5× reveal).',
   },
   stamp_4: {
     path: 'stamps/stamp_4.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 28,
     frames: 1,
-    note: 'Vintage door postage stamp #4 (18×28 native, rendered 2× at 36×56).',
+    note: 'Tarot IV · The Hermit (18×28 native RGBA, rendered 2× float / 3× inbox / 4×–5× reveal).',
   },
   stamp_5: {
     path: 'stamps/stamp_5.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 28,
     frames: 1,
-    note: 'Vintage door postage stamp #5 (18×28 native, rendered 2× at 36×56).',
+    note: 'Tarot V · The Blade (18×28 native RGBA, rendered 2× float / 3× inbox / 4×–5× reveal).',
   },
   stamp_6: {
     path: 'stamps/stamp_6.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 28,
     frames: 1,
-    note: 'Vintage door postage stamp #6 (18×28 native, rendered 2× at 36×56).',
+    note: 'Tarot VI · The Candle (18×28 native RGBA, rendered 2× float / 3× inbox / 4×–5× reveal).',
   },
   stamp_7: {
     path: 'stamps/stamp_7.png',
-    enabled: false,
+    enabled: true,
     width: 18,
     height: 28,
     frames: 1,
-    note: 'Vintage door postage stamp #7 (18×28 native, rendered 2× at 36×56).',
+    note: 'Tarot VII · The Oracle (18×28 native RGBA, rendered 2× float / 3× inbox / 4×–5× reveal).',
   },
   stamp_8: {
     path: 'stamps/stamp_8.png',
@@ -976,6 +994,7 @@ export const PET_TO_SPRITE_ID: Record<Exclude<PetType, 'none'>, SpriteId> = {
   goldfish: 'goldfish_bowl',
   bird: 'tiny_bird',
   bat: 'night_bat',
+  mitski: 'mitski',
   monstera: 'monstera_plant',
   cactus: 'flowering_cactus',
   bonsai: 'pixel_bonsai',

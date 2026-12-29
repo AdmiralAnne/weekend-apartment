@@ -384,6 +384,7 @@ export function SoundSystemDrawer({
     shuffle,
     muted,
     ambience,
+    layerLoadStatus,
     weatherSync,
     cracklePinned,
     drawerOpen,
@@ -609,6 +610,9 @@ export function SoundSystemDrawer({
                 const layer = ambience[meta.id];
                 const isActive = layer.enabled && !muted;
                 const isPinnedCrackle = meta.id === 'crackle' && cracklePinned;
+                const loadState = layerLoadStatus[meta.id];
+                const showLoading = isActive && loadState === 'loading';
+                const showError = layer.enabled && loadState === 'error';
                 return (
                   <div
                     key={meta.id}
@@ -621,11 +625,15 @@ export function SoundSystemDrawer({
                       onClick={() => toggleAmbienceLayer(meta.id)}
                       aria-pressed={layer.enabled}
                       title={
-                        isPinnedCrackle
+                        showError
+                          ? `${meta.label} failed to load — tap OFF then ON to retry`
+                          : showLoading
+                          ? `${meta.label} loading...`
+                          : isPinnedCrackle
                           ? 'Crackle manually set (stays independent of weather)'
                           : `${meta.label} ${layer.enabled ? 'ON' : 'OFF'}`
                       }
-                      className={`font-pixel text-[8px] border-2 border-[#1C1917] px-2 min-w-[98px] min-h-[36px] shrink-0 inline-flex items-center justify-center gap-1.5 transition-colors ${
+                      className={`font-pixel text-[8px] border-2 border-[#1C1917] px-2 min-w-[98px] min-h-[36px] shrink-0 inline-flex items-center justify-center gap-1 transition-colors ${
                         layer.enabled
                           ? isActive
                             ? 'bg-[#E5B85B] text-[#1C1917]'
@@ -637,7 +645,23 @@ export function SoundSystemDrawer({
                         <AudioIcon name={meta.id} className="w-3.5 h-3.5 shrink-0" />
                       </span>
                       <span className={isActive ? 'opacity-100' : 'opacity-70'}>{meta.label}</span>
-                      {isPinnedCrackle && (
+                      {showLoading && (
+                        <span
+                          className="font-pixel text-[6px] opacity-75 shrink-0 leading-none"
+                          aria-label="Loading"
+                        >
+                          ...
+                        </span>
+                      )}
+                      {showError && (
+                        <span
+                          className="font-pixel text-[7px] text-[#8B2626] shrink-0 leading-none"
+                          aria-label="Load failed"
+                        >
+                          !
+                        </span>
+                      )}
+                      {isPinnedCrackle && !showError && !showLoading && (
                         <span
                           className="inline-block w-[5px] h-[5px] bg-[#1C1917] shrink-0"
                           aria-label="Manual"
