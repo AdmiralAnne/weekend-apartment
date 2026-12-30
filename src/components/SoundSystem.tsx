@@ -272,7 +272,8 @@ export function SoundSystemPill({
 
   return (
     <div
-      className="relative z-30 shrink-0 bg-[#EFE7D4] border-t-2 border-[#1C1917] px-2 py-1.5 flex items-center gap-1.5"
+      className="relative z-30 shrink-0 bg-[#EFE7D4] border-t-2 border-[#1C1917] px-2 pt-1.5 flex items-center gap-1.5"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.375rem)' }}
       aria-label="Sound system controls"
     >
       {/* Left: Retro recessed espresso display */}

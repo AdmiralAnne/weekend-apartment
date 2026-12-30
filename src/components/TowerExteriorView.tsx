@@ -376,7 +376,7 @@ export function TowerExteriorView({
   ];
 
   return (
-    <div className="relative w-full h-full flex flex-col overflow-hidden">
+    <div className="relative w-full flex-1 min-h-0 flex flex-col overflow-hidden">
       <SkyBackdrop
         mode={atmosphere}
         timeOfDay={timeOfDay}
@@ -387,7 +387,10 @@ export function TowerExteriorView({
       />
 
       {/* Compact Top Header */}
-      <header className="relative z-20 px-2 pt-2.5 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0">
+      <header
+        className="relative z-20 px-2 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.625rem)' }}
+      >
         <button
           type="button"
           onClick={onGoHome}
@@ -472,8 +475,8 @@ export function TowerExteriorView({
       </header>
 
       {/* Main Cutaway Tower Column */}
-      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-[5px] pt-2 overflow-y-auto overflow-x-clip zine-scroll">
-        <div className="w-full max-w-[380px] mx-auto flex flex-col">
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col px-[5px] pt-2 overflow-y-auto overflow-x-clip zine-scroll">
+        <div className="w-full max-w-[380px] mx-auto mt-auto flex flex-col">
           {/* ROOFTOP (Always Accessible Shared Space) + Sibling Floating Credits Trigger */}
           <div className="relative w-full">
             {/* String lights above roof (subtle 1px stepped sway in RAIN/STORM) */}

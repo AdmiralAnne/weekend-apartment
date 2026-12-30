@@ -93,7 +93,7 @@ export function RooftopView({
   }
 
   return (
-    <div className="relative w-full h-full flex flex-col overflow-hidden">
+    <div className="relative w-full flex-1 min-h-0 flex flex-col overflow-hidden">
       <SkyBackdrop
         mode={atmosphere}
         timeOfDay={timeOfDay}
@@ -103,7 +103,10 @@ export function RooftopView({
       />
 
       {/* Top Bar */}
-      <header className="relative z-20 px-3 py-2 flex items-center justify-between gap-2 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0">
+      <header
+        className="relative z-20 px-3 pb-2 flex items-center justify-between gap-2 bg-[#F6F1E3]/95 border-b-2 border-[#1C1917] shrink-0"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.5rem)' }}
+      >
         <button
           type="button"
           onClick={onBack}

@@ -287,9 +287,12 @@ export function RoomInteriorView({
   const hasOwnerAlert = showMailAlert || showStampAlert || showRentAlert;
 
   return (
-    <div className="relative w-full h-full flex flex-col bg-[#F6F1E3] overflow-hidden">
+    <div className="relative w-full flex-1 min-h-0 flex flex-col bg-[#F6F1E3] overflow-hidden">
       {/* Top Bar */}
-      <header className="relative z-20 px-2 py-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3] border-b-2 border-[#1C1917] shrink-0">
+      <header
+        className="relative z-20 px-2 pb-2 flex items-center justify-between gap-1.5 bg-[#F6F1E3] border-b-2 border-[#1C1917] shrink-0"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.5rem)' }}
+      >
         <button
           type="button"
           onClick={onBack}

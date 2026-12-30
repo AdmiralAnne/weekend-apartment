@@ -3040,15 +3040,9 @@ function TinyWalkUpApp() {
       : 'pin a rooftop note';
 
   return (
-    <div className="min-h-dvh w-full bg-[#2C2824] flex items-center justify-center sm:p-4 overflow-hidden">
-      {/* Handheld Portrait Frame on desktop (>480px), full 100dvh on mobile */}
-      <div
-        className="relative w-full h-dvh sm:max-w-[440px] sm:h-[min(880px,95dvh)] sm:border-[3px] sm:border-[#1C1917] sm:shadow-[8px_8px_0px_#14110F] bg-[#F6F1E3] overflow-hidden flex flex-col"
-        style={{
-          paddingTop: 'env(safe-area-inset-top)',
-          paddingBottom: 'env(safe-area-inset-bottom)',
-        }}
-      >
+    <div className="h-[100dvh] w-full bg-[#2C2824] flex flex-col items-center sm:justify-center sm:p-4 overflow-hidden">
+      {/* Handheld Portrait Frame on desktop (>640px), full edge-to-edge 100dvh on mobile */}
+      <div className="relative w-full flex-1 min-h-0 sm:flex-none sm:max-w-[440px] sm:h-[min(880px,95dvh)] sm:border-[3px] sm:border-[#1C1917] sm:shadow-[8px_8px_0px_#14110F] bg-[#F6F1E3] overflow-hidden flex flex-col">
         {view === 'loading' && (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 bg-[#F6F1E3]">
             <LoadingSprite
