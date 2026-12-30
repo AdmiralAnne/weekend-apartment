@@ -144,7 +144,7 @@ export function CustomizeSheet({
         <div className="overflow-y-auto zine-scroll p-3.5 flex-1">
           {error && (
             <p
-              className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto"
+              className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto"
               role="alert"
             >
               {error}
@@ -246,7 +246,7 @@ export function CustomizeSheet({
                 </div>
               )}
 
-              <p className="text-[13px] text-[#5C554F] bg-[#EFE7D4] border-2 border-[#1C1917] p-2.5 leading-snug">
+              <p className="text-[12px] text-[#5C554F] bg-[#EFE7D4] border-2 border-[#1C1917] p-2.5 leading-snug">
                 Tap the Window for status, or the Desk, Turntable, Bookshelf, and Windowsill directly inside your room to edit your stuff.
               </p>
 
@@ -262,7 +262,7 @@ export function CustomizeSheet({
                   </button>
                 ) : (
                   <div className="bg-[#F2E0E0] border-2 border-[#1C1917] p-3">
-                    <p className="text-[14px] leading-snug mb-3">
+                    <p className="text-[12px] leading-snug mb-3">
                       Moving out clears your room data, deletes your private inbox notes, and puts {unit.unitId} back FOR RENT.
                     </p>
                     <div className="flex gap-2">

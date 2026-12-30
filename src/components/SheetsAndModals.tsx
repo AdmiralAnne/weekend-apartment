@@ -110,7 +110,7 @@ export function DisplayNameSheet({
         <div className="flex items-start justify-between gap-3 mb-3">
           <div>
             <p className="font-pixel text-[10px] text-[#6B625A] mb-1">WELCOME NEIGHBOR</p>
-            <h2 className="font-pixel text-[14px] leading-snug">PICK A NAME</h2>
+            <h2 className="font-pixel text-[11px] leading-snug">PICK A NAME</h2>
           </div>
           <button
             type="button"
@@ -122,7 +122,7 @@ export function DisplayNameSheet({
           </button>
         </div>
 
-        <p className="text-[15px] text-[#4E4944] mb-3.5 leading-snug">
+        <p className="text-[12px] text-[#4E4944] mb-3.5 leading-snug">
           No account or password needed. Enter a short name to {actionLabel}.
         </p>
 
@@ -140,13 +140,13 @@ export function DisplayNameSheet({
             autoFocus
           />
           {error && (
-            <p className="text-[14px] text-[#A32F2B] font-bold whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+            <p className="text-[12px] text-[#A32F2B] font-bold whitespace-pre-wrap break-all overflow-x-auto" role="alert">
               {error}
             </p>
           )}
           <button
             type="submit"
-            className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[12px] min-h-[48px] w-full"
+            className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[11px] min-h-[48px] w-full"
           >
             CONTINUE
           </button>
@@ -284,10 +284,10 @@ export function HostMenuSheet({
         <div className="flex items-start justify-between gap-2 pb-3 border-b-2 border-[#1C1917]">
           <div>
             <p className="font-pixel text-[10px] text-[#6B625A]">SUPERINTENDENT · {towerCode}</p>
-            <h2 className="font-pixel text-[14px] mt-1">
+            <h2 className="font-pixel text-[11px] mt-1">
               {collectRentOpen ? 'COLLECT RENT' : 'HOST MENU'}
             </h2>
-            <p className="text-[11px] text-[#5C554F] mt-1">
+            <p className="text-[12px] text-[#5C554F] mt-1">
               Landlord / Host verified · UID {hostUid.slice(0, 6)}
             </p>
           </div>
@@ -329,7 +329,7 @@ export function HostMenuSheet({
                   placeholder={DEFAULT_RENT_PROMPT}
                   className="zine-input w-full px-2.5 py-2 text-[16px] sm:text-[14px] min-h-[42px]"
                 />
-                <p className="text-[11px] text-[#6B625A] text-right mt-0.5 tabular-nums">
+                <p className="text-[12px] text-[#6B625A] text-right mt-0.5 tabular-nums">
                   {rentPrompt.length}/100
                 </p>
               </div>
@@ -350,7 +350,7 @@ export function HostMenuSheet({
               </div>
 
               {occupied.length === 0 ? (
-                <p className="text-[14px] text-center text-[#6B625A] py-4">
+                <p className="text-[12px] text-center text-[#6B625A] py-4">
                   No occupied apartments to bill yet.
                 </p>
               ) : (
@@ -374,7 +374,7 @@ export function HostMenuSheet({
                             className="w-4 h-4 accent-[#1C1917] shrink-0"
                           />
                           <span className="font-pixel text-[10px] shrink-0">{u.unitId}</span>
-                          <span className="text-[14px] truncate">{u.ownerName}</span>
+                          <span className="text-[12px] truncate">{u.ownerName}</span>
                           {isHostOwn && (
                             <span className="font-pixel text-[7px] bg-[#EFE7D4] border border-[#1C1917] px-1 py-0.5 shrink-0">
                               YOU
@@ -394,7 +394,7 @@ export function HostMenuSheet({
 
               {rentError && (
                 <p
-                  className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 whitespace-pre-wrap break-all overflow-x-auto"
+                  className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 whitespace-pre-wrap break-all overflow-x-auto"
                   role="alert"
                 >
                   {rentError}
@@ -443,15 +443,15 @@ export function HostMenuSheet({
                 </button>
               </div>
 
-              <p className="text-[14px] text-[#4E4944] mb-3 leading-snug">
+              <p className="text-[12px] text-[#4E4944] mb-3 leading-snug">
                 If a friend switched phones or lost their browser session, you can reset their unit back to FOR RENT.
               </p>
-              <p className="text-[13px] bg-[#EFE7D4] border-2 border-[#1C1917] p-2.5 mb-3 leading-snug">
+              <p className="text-[12px] bg-[#EFE7D4] border-2 border-[#1C1917] p-2.5 mb-3 leading-snug">
                 Privacy note: Evicting a unit does <strong>not</strong> expose anyone&apos;s private under-the-door notes.
               </p>
 
               {evictError && (
-                <p className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+                <p className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto" role="alert">
                   {evictError}
                 </p>
               )}
@@ -459,7 +459,7 @@ export function HostMenuSheet({
               {confirmUnit ? (
                 <div className="bg-[#F7DFCF] zine-card-sm p-3.5">
                   <p className="font-pixel text-[11px] mb-1.5">RESET UNIT {confirmUnit.unitId}?</p>
-                  <p className="text-[14px] mb-3 leading-snug">
+                  <p className="text-[12px] mb-3 leading-snug">
                     This frees {confirmUnit.ownerName}&apos;s apartment back to FOR RENT so it can be claimed again.
                   </p>
                   <div className="flex gap-2">
@@ -485,7 +485,7 @@ export function HostMenuSheet({
                   </div>
                 </div>
               ) : occupied.length === 0 ? (
-                <p className="text-[15px] text-center text-[#6B625A] py-5">All 8 units are currently vacant.</p>
+                <p className="text-[12px] text-center text-[#6B625A] py-5">All 8 units are currently vacant.</p>
               ) : (
                 <div className="flex flex-col gap-2">
                   {occupied.map((u) => (
@@ -495,7 +495,7 @@ export function HostMenuSheet({
                     >
                       <div className="min-w-0">
                         <span className="font-pixel text-[11px] mr-2">{u.unitId}</span>
-                        <span className="text-[15px] truncate">{u.ownerName}</span>
+                        <span className="text-[12px] truncate">{u.ownerName}</span>
                       </div>
                       <button
                         type="button"
@@ -1006,7 +1006,7 @@ export function HotspotModal({
             <p className="font-pixel text-[10px] opacity-90">
               {unit.unitId} · {unit.ownerName}
             </p>
-            <h2 className="font-pixel text-[13px] truncate mt-0.5">{titles[hotspot]}</h2>
+            <h2 className="font-pixel text-[11px] truncate mt-0.5">{titles[hotspot]}</h2>
           </div>
           <button
             type="button"
@@ -1021,7 +1021,7 @@ export function HotspotModal({
         {/* Body */}
         <div className="overflow-y-auto zine-scroll p-4 flex-1">
           {crudError && (
-            <p className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+            <p className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border-2 border-[#1C1917] p-2 mb-3 whitespace-pre-wrap break-all overflow-x-auto" role="alert">
               {crudError}
             </p>
           )}
@@ -1059,7 +1059,7 @@ export function HotspotModal({
 
                 {todoState.archived.length === 0 ? (
                   <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
-                    <p className="text-[13.5px] text-[#5C554F]">
+                    <p className="text-[12px] text-[#5C554F]">
                       No archived tasks yet. Done items move here after 12h.
                     </p>
                   </div>
@@ -1071,7 +1071,7 @@ export function HotspotModal({
                         className="bg-[#FFFDF7] border-2 border-[#1C1917] px-2.5 py-2 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-[13.5px] text-[#4E4944] line-through decoration-[#6B625A]/70 leading-snug break-words">
+                          <p className="text-[12px] text-[#4E4944] line-through decoration-[#6B625A]/70 leading-snug break-words">
                             {item.text}
                           </p>
                           <p className="font-mono text-[10px] text-[#6B625A] mt-0.5 tabular-nums">
@@ -1108,7 +1108,7 @@ export function HotspotModal({
                   <div className="pt-1 flex items-center justify-end gap-2">
                     {confirmClearArchive ? (
                       <>
-                        <span className="text-[11px] text-[#7D1F1C] font-bold">Clear all?</span>
+                        <span className="text-[12px] text-[#7D1F1C] font-bold">Clear all?</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -1199,7 +1199,7 @@ export function HotspotModal({
                         )}
                       </form>
                       {watchingError && (
-                        <p className="text-[11.5px] font-bold text-[#99332E]" role="alert">
+                        <p className="text-[12px] font-bold text-[#99332E]" role="alert">
                           {watchingError}
                         </p>
                       )}
@@ -1207,11 +1207,11 @@ export function HotspotModal({
                   ) : (
                     <div className="bg-[#FFFDF7] border-2 border-[#1C1917] px-3 py-2.5">
                       {nowWatching ? (
-                        <p className="text-[14.5px] font-bold text-[#1C1917] leading-snug break-words">
+                        <p className="text-[12px] font-bold text-[#1C1917] leading-snug break-words">
                           {nowWatching}
                         </p>
                       ) : (
-                        <p className="text-[13.5px] text-[#6B625A] italic">
+                        <p className="text-[12px] text-[#6B625A] italic">
                           Nothing set right now.
                         </p>
                       )}
@@ -1276,7 +1276,7 @@ export function HotspotModal({
                     </form>
 
                     {todoState.active.length === 0 ? (
-                      <p className="text-[12.5px] text-[#6B625A] py-2 text-center bg-[#EFE7D4]/60 border border-dashed border-[#1C1917]/25">
+                      <p className="text-[12px] text-[#6B625A] py-2 text-center bg-[#EFE7D4]/60 border border-dashed border-[#1C1917]/25">
                         Clear list for now.
                       </p>
                     ) : (
@@ -1341,7 +1341,7 @@ export function HotspotModal({
                                     className="w-full text-left min-h-[34px] flex flex-col justify-center cursor-pointer focus-ring rounded-sm px-0.5"
                                   >
                                     <span
-                                      className={`text-[13.5px] leading-snug break-words ${
+                                      className={`text-[12px] leading-snug break-words ${
                                         item.done
                                           ? 'line-through text-[#6B625A] decoration-[#6B625A]/80'
                                           : 'text-[#1C1917]'
@@ -1407,7 +1407,7 @@ export function HotspotModal({
           {hotspot === 'music' && (
             <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center flex flex-col gap-2">
               <p className="font-pixel text-[10px] text-[#1C1917]">USE THE SOUND SYSTEM BAR</p>
-              <p className="text-[13px] text-[#4E4944] leading-snug">
+              <p className="text-[12px] text-[#4E4944] leading-snug">
                 Tap <strong>MIXER</strong> at the bottom of the screen to adjust Radio and Room Sounds.
               </p>
             </div>
@@ -1556,7 +1556,7 @@ export function HotspotModal({
                     {unit.shelf.length === 0 ? (
                       editingIndex === null && (
                         <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
-                          <p className="text-[15px] text-[#4E4944]">
+                          <p className="text-[12px] text-[#4E4944]">
                             {isOwner ? 'The bookshelf is empty.' : 'No books, films, or shows shelved yet.'}
                           </p>
                         </div>
@@ -1568,7 +1568,7 @@ export function HotspotModal({
                           className={`zine-card-sm p-3 ${editingIndex === idx ? 'bg-[#FAF0CA]' : 'bg-[#FFFDF7]'}`}
                         >
                           <div className="flex items-start justify-between gap-2 mb-1.5">
-                            <p className="font-bold text-[16px] leading-snug break-words flex-1">{s.title}</p>
+                            <p className="font-bold text-[12px] leading-snug break-words flex-1">{s.title}</p>
                             <span className="font-pixel text-[9px] text-[#4E4944] bg-[#EFE7D4] border border-[#1C1917] px-1.5 py-0.5 shrink-0">
                               {s.kind}
                             </span>
@@ -1649,7 +1649,7 @@ export function HotspotModal({
 
                     {SHELF_DECOR_OPTIONS.length === 0 ? (
                       <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-4 text-center">
-                        <p className="text-[14px] text-[#4E4944]">More shelf items coming soon</p>
+                        <p className="text-[12px] text-[#4E4944]">More shelf items coming soon</p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1812,7 +1812,7 @@ export function HotspotModal({
                   {/* 14 Corner Companion picker grouped cleanly */}
                   <div className="bg-[#FFFDF7] zine-card-sm p-3 flex flex-col gap-3">
                     <div>
-                      <p className="font-pixel text-[9px] text-[#5C554F] mb-1.5">CRITTERS (10)</p>
+                      <p className="font-pixel text-[9px] text-[#5C554F] mb-1.5">CRITTERS ({critters.length})</p>
                       <div className="grid grid-cols-3 gap-1.5">
                         {critters.map((opt) => {
                           const active = currentPet === opt.id;
@@ -1869,7 +1869,7 @@ export function HotspotModal({
                                 : 'bg-[#EFE7D4]'
                             }`}
                           >
-                            <span className="font-pixel text-[14px] py-1">Ø</span>
+                            <span className="font-pixel text-[11px] py-1">Ø</span>
                             <span className="text-[10px] font-bold leading-tight text-center">
                               None
                             </span>
@@ -1884,17 +1884,17 @@ export function HotspotModal({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="bg-[#FFFDF7] zine-card-sm p-3">
                       <p className="font-pixel text-[9px] text-[#6B625A] mb-1">COMPANION</p>
-                      <p className="text-[15px] font-bold">{petLabel}</p>
+                      <p className="text-[12px] font-bold">{petLabel}</p>
                     </div>
                     <div className="bg-[#FFFDF7] zine-card-sm p-3">
                       <p className="font-pixel text-[9px] text-[#6B625A] mb-1">OUTSIDE</p>
-                      <p className="text-[15px] font-bold">{formatAtmosphereBadge(timeOfDay, weather)}</p>
+                      <p className="text-[12px] font-bold">{formatAtmosphereBadge(timeOfDay, weather)}</p>
                     </div>
                   </div>
 
                   <div className="bg-[#FFFDF7] zine-card-sm p-3">
                     <p className="font-pixel text-[9px] text-[#6B625A] mb-1">DOOR STATUS</p>
-                    <p className="text-[16px] font-bold">{unit.status || 'No status posted'}</p>
+                    <p className="text-[12px] font-bold">{unit.status || 'No status posted'}</p>
                   </div>
                 </>
               )}
@@ -1957,7 +1957,7 @@ export function HotspotModal({
                   </button>
                 </div>
 
-                <p className="text-[14px] italic text-[#3E3934]">{currentPrompt}</p>
+                <p className="text-[12px] italic text-[#3E3934]">{currentPrompt}</p>
 
                 <textarea
                   rows={3}
@@ -1971,19 +1971,19 @@ export function HotspotModal({
                   className="zine-input w-full p-2.5 text-[16px] sm:text-[15px] resize-none"
                 />
 
-                <div className="flex items-center justify-between text-[13px] text-[#5C554F]">
+                <div className="flex items-center justify-between text-[12px] text-[#5C554F]">
                   <span>Strictly private</span>
                   <span className="tabular-nums">{noteBody.length}/140</span>
                 </div>
 
                 {noteError && (
-                  <p className="text-[14px] text-[#A32F2B] font-bold whitespace-pre-wrap break-all overflow-x-auto" role="alert">
+                  <p className="text-[12px] text-[#A32F2B] font-bold whitespace-pre-wrap break-all overflow-x-auto" role="alert">
                     {noteError}
                   </p>
                 )}
 
                 {sentSuccess && (
-                  <p className="text-[14px] text-[#2D5940] font-bold flex items-center gap-1">
+                  <p className="text-[12px] text-[#2D5940] font-bold flex items-center gap-1">
                     <Check className="w-4 h-4" /> Slipped under {unit.unitId}&apos;s door.
                   </p>
                 )}
@@ -2046,14 +2046,14 @@ export function HotspotModal({
               </div>
 
               {mailTab !== 'stamps' && (
-                <p className="text-[13px] text-[#5C554F]">
+                <p className="text-[12px] text-[#5C554F]">
                   Private mail is visible only to you and the sender.
                 </p>
               )}
 
               {mailTab === 'inbox' && (
                 myRoomInbox.length === 0 ? (
-                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[15px] text-[#4E4944]">
+                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[12px] text-[#4E4944]">
                     No notes under your door yet.
                   </div>
                 ) : (
@@ -2137,7 +2137,7 @@ export function HotspotModal({
                                     {isPaid ? 'PAID' : 'UNPAID'}
                                   </span>
                                 </div>
-                                <p className="text-[11px] text-[#5C554F] mt-0.5 tabular-nums">
+                                <p className="text-[12px] text-[#5C554F] mt-0.5 tabular-nums">
                                   {billDate} · From {note.authorName}
                                   {landlordUnit ? ` · Unit ${landlordUnit.unitId}` : ''}
                                 </p>
@@ -2155,7 +2155,7 @@ export function HotspotModal({
                             </div>
 
                             {/* Landlord's actual rent-slip message */}
-                            <p className="text-[14px] leading-snug text-[#1C1917] break-words">
+                            <p className="text-[12px] leading-snug text-[#1C1917] break-words">
                               {rentBill.message}
                             </p>
 
@@ -2186,7 +2186,7 @@ export function HotspotModal({
                                 </p>
                               </div>
                             ) : !landlordUnit ? (
-                              <p className="text-[11.5px] italic text-[#6B625A] border-t border-dashed border-[#1C1917]/25 pt-1.5">
+                              <p className="text-[12px] italic text-[#6B625A] border-t border-dashed border-[#1C1917]/25 pt-1.5">
                                 Landlord moved out — bill waived.
                               </p>
                             ) : (
@@ -2255,7 +2255,7 @@ export function HotspotModal({
                                 </div>
                                 {payErr && (
                                   <p
-                                    className="text-[11.5px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-1.5 whitespace-pre-wrap break-all overflow-x-auto"
+                                    className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-1.5 whitespace-pre-wrap break-all overflow-x-auto"
                                     role="alert"
                                   >
                                     {payErr}
@@ -2342,19 +2342,19 @@ export function HotspotModal({
                                 <span className="w-2.5 h-2.5 bg-[#D9534F] border border-[#1C1917] shrink-0" title="Unread" />
                               )}
                               {!isWaitlist && (
-                                <span className="font-bold text-[14px] truncate">{note.authorName}</span>
+                                <span className="font-bold text-[12px] truncate">{note.authorName}</span>
                               )}
                             </div>
-                            <span className="text-[11px] text-[#5C554F] shrink-0 whitespace-nowrap pt-0.5">
+                            <span className="text-[12px] text-[#5C554F] shrink-0 whitespace-nowrap pt-0.5">
                               {formatMessageTimestamp(note.createdAt)}
                             </span>
                           </div>
 
                           {!rentPayment && !isWaitlist && note.prompt && (
-                            <p className="text-[13px] italic text-[#5C554F] mb-1">{note.prompt}</p>
+                            <p className="text-[12px] italic text-[#5C554F] mb-1">{note.prompt}</p>
                           )}
 
-                          <p className={`text-[15px] leading-snug mb-2 break-words ${isWaitlist ? 'font-bold' : ''}`}>
+                          <p className={`text-[12px] leading-snug mb-2 break-words ${isWaitlist ? 'font-bold' : ''}`}>
                             {rentPayment ? rentPayment.text : note.body}
                           </p>
 
@@ -2429,11 +2429,11 @@ export function HotspotModal({
                   <div className="flex flex-col gap-2.5">
                     <div className="bg-[#EFE7D4] border-2 border-[#1C1917] px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
                       <div className="min-w-0">
-                        <p className="font-pixel text-[9.5px] text-[#1C1917]">
+                        <p className="font-mono text-[10.5px] font-bold text-[#1C1917]">
                           {totalVisits} {totalVisits === 1 ? 'visit' : 'visits'} · {visibleStamps.length}{' '}
                           {visibleStamps.length === 1 ? 'neighbor' : 'neighbors'}
                         </p>
-                        <p className="text-[11.5px] text-[#5C554F] mt-0.5">
+                        <p className="text-[12px] text-[#5C554F] mt-0.5">
                           One tarot card per neighbor — updates on repeat drop-ins.
                         </p>
                       </div>
@@ -2488,7 +2488,7 @@ export function HotspotModal({
                     )}
 
                     {visibleStamps.length === 0 ? (
-                      <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[14px] text-[#4E4944] leading-snug">
+                      <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[12px] text-[#4E4944] leading-snug">
                         No tarot fortunes yet. When a neighbor visits, their card shows up here.
                       </div>
                     ) : (
@@ -2619,7 +2619,7 @@ export function HotspotModal({
 
               {mailTab === 'sent' && (
                 sentNotes.length === 0 ? (
-                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[15px] text-[#4E4944]">
+                  <div className="bg-[#EFE7D4] border-2 border-[#1C1917] p-5 text-center text-[12px] text-[#4E4944]">
                     You haven&apos;t slipped any notes under neighbors&apos; doors yet.
                   </div>
                 ) : (
@@ -2657,11 +2657,11 @@ export function HotspotModal({
                                 </span>
                               )}
                             </div>
-                            <span className="text-[11px] text-[#5C554F] shrink-0 whitespace-nowrap">
+                            <span className="text-[12px] text-[#5C554F] shrink-0 whitespace-nowrap">
                               {formatMessageTimestamp(note.createdAt)}
                             </span>
                           </div>
-                          <p className="text-[15px] leading-snug mb-2 break-words">
+                          <p className="text-[12px] leading-snug mb-2 break-words">
                             {sentPayment
                               ? sentPayment.text
                               : isRent
@@ -2670,11 +2670,11 @@ export function HotspotModal({
                           </p>
                           {isRentPaid && (
                             <div className="bg-[#FFFDF7] border border-[#1C1917] p-2 mb-2">
-                              <p className="font-pixel text-[8px] text-[#3F6340] break-words">
+                              <p className="font-sans font-bold text-[11px] text-[#3F6340] break-words">
                                 PAID · {note.rentAnswer}
                               </p>
                               {note.paidAt && (
-                                <p className="text-[11px] text-[#5C554F] mt-0.5">
+                                <p className="text-[12px] text-[#5C554F] mt-0.5">
                                   Paid {formatMessageTimestamp(note.paidAt)}
                                 </p>
                               )}
@@ -2779,7 +2779,7 @@ export function WaitlistModal({
         <div className="p-4 flex flex-col gap-3">
           {done ? (
             <>
-              <p className="text-[14px] leading-snug text-[#2F2924]">
+              <p className="text-[12px] leading-snug text-[#2F2924]">
                 You&apos;re on the list! Thanks — I&apos;ll reach out soon.
               </p>
               <button
@@ -2792,7 +2792,7 @@ export function WaitlistModal({
             </>
           ) : (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-              <p className="text-[14px] leading-snug text-[#3E3934]">
+              <p className="text-[12px] leading-snug text-[#3E3934]">
                 We&apos;re all full right now! Leave your name below and I&apos;ll reach out when a new apartment opens up.
               </p>
 
@@ -2813,7 +2813,7 @@ export function WaitlistModal({
 
               {error && (
                 <p
-                  className="text-[13px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-2 whitespace-pre-wrap break-all overflow-x-auto"
+                  className="text-[12px] font-bold text-[#99332E] bg-[#F2E0E0] border border-[#1C1917] p-2 whitespace-pre-wrap break-all overflow-x-auto"
                   role="alert"
                 >
                   {error}
@@ -2862,7 +2862,7 @@ export function DropGiftModal({
             <p className="font-pixel text-[9px] text-[#6B625A] mb-0.5">
               {unit.unitId} · {unit.ownerName.toUpperCase()}
             </p>
-            <h2 className="font-pixel text-[13px] leading-snug">DROP GIFT</h2>
+            <h2 className="font-pixel text-[11px] leading-snug">DROP GIFT</h2>
           </div>
           <button
             type="button"
@@ -2898,7 +2898,7 @@ export function DropGiftModal({
             })}
           </div>
 
-          <p className="text-[11px] text-[#6B625A] text-center mt-3">
+          <p className="text-[12px] text-[#6B625A] text-center mt-3">
             One gift per visitor — swap anytime.
           </p>
         </div>
@@ -2953,7 +2953,7 @@ export function OwnerGiftModal({
                 ? 'ON THEIR DESK'
                 : 'ON YOUR DESK'}
             </p>
-            <h2 className="font-pixel text-[13px] leading-snug truncate">{meta.label}</h2>
+            <h2 className="font-pixel text-[11px] leading-snug truncate">{meta.label}</h2>
           </div>
           <button
             type="button"
@@ -2971,11 +2971,11 @@ export function OwnerGiftModal({
             <GiftSprite giftId={gift.giftId} size={64} />
           </div>
 
-          <p className="text-[13px] text-[#3E3934] leading-snug max-w-[260px]">
+          <p className="text-[12px] text-[#3E3934] leading-snug max-w-[260px]">
             {meta.flavorLine}
           </p>
 
-          <p className="text-[11px] font-bold text-[#5C554F]">
+          <p className="text-[12px] font-bold text-[#5C554F]">
             From {gift.fromName}
             {gift.fromUnitId ? ` (${gift.fromUnitId})` : ''}
             {createdTs ? ` · ${formatRelativeTime(createdTs)}` : ''}

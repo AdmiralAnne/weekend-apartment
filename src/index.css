@@ -1,9 +1,127 @@
 @import "tailwindcss";
 
-@theme {
-  --font-pixel: "Silkscreen", monospace;
-  --font-mono-zine: "Space Mono", monospace;
-  --font-retro: "VT323", monospace;
+/* =====================================================================
+ * OPTIONAL LOCAL @font-face DECLARATIONS (commented out while Silkscreen
+ * is active so local .ttf files are NOT eagerly downloaded)
+ * Assets remain untouched in public/fonts/m5x7/ and public/fonts/pixel_operator/.
+ * =====================================================================
+@font-face {
+  font-family: "m5x7";
+  src: url("/fonts/m5x7/m5x7.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator";
+  src: url("/fonts/pixel_operator/PixelOperator.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator";
+  src: url("/fonts/pixel_operator/PixelOperator-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator 8";
+  src: url("/fonts/pixel_operator/PixelOperator8.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator 8";
+  src: url("/fonts/pixel_operator/PixelOperator8-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator Mono";
+  src: url("/fonts/pixel_operator/PixelOperatorMono.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator Mono";
+  src: url("/fonts/pixel_operator/PixelOperatorMono-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator SC";
+  src: url("/fonts/pixel_operator/PixelOperatorSC.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator SC";
+  src: url("/fonts/pixel_operator/PixelOperatorSC-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator HB";
+  src: url("/fonts/pixel_operator/PixelOperatorHB.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator HB8";
+  src: url("/fonts/pixel_operator/PixelOperatorHB8.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel Operator HBSC";
+  src: url("/fonts/pixel_operator/PixelOperatorHBSC.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+*/
+
+/* =====================================================================
+ * FONT SYSTEM — Single source of truth (edit here to swap app-wide)
+ * Active: "Silkscreen" (short UI chrome) + "Space Mono" (readable body/mono, pre-0.25.13 default)
+ * ===================================================================== */
+:root {
+  /* Simple, readable font (exact pre-0.25.13 body/mono font from v0.25.7/v0.25.12) */
+  --font-simple: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Master switch */
+  --font-main: var(--font-simple);
+
+  /* Role tokens — set --font-display and --font-ui to var(--font-simple) to switch everything */
+  --font-display: "Silkscreen", var(--font-simple); /* short headers, modal titles, tab bars, compact buttons ONLY */
+  --font-ui: "Silkscreen", var(--font-simple);      /* short 1-2 word button labels, badges, nav pills */
+  --font-body: var(--font-simple);                  /* QOTD questions, Rooftop answers, textareas, Tarot fortunes, modal copy, notes */
+  --font-mono: var(--font-simple);                  /* timestamps, room codes, counters, version footer */
+
+  color-scheme: light;
+  --ink: #1C1917;
+  --paper: #F6F1E3;
+  --shadow-pixel: 3px 3px 0px #1C1917;
+  --shadow-pixel-sm: 2px 2px 0px #1C1917;
+}
+
+@theme inline {
+  --font-pixel: var(--font-ui);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-mono);
+  --font-mono-zine: var(--font-body);
+  --font-retro: var(--font-display);
   --color-ink: #1C1917;
   --color-parchment: #F6F1E3;
   --color-paper: #EFE7D4;
@@ -12,14 +130,6 @@
   --color-cobalt: #2D5D9B;
   --color-sage: #5A7D5B;
   --color-amber: #E8A849;
-}
-
-:root {
-  color-scheme: light;
-  --ink: #1C1917;
-  --paper: #F6F1E3;
-  --shadow-pixel: 3px 3px 0px #1C1917;
-  --shadow-pixel-sm: 2px 2px 0px #1C1917;
 }
 
 * {
@@ -36,7 +146,7 @@ body,
   overscroll-behavior: none;
   background-color: #2C2824;
   color: #1C1917;
-  font-family: "Space Mono", monospace;
+  font-family: var(--font-body);
 }
 
 button,
@@ -50,15 +160,19 @@ a {
 }
 
 .font-pixel {
-  font-family: "Silkscreen", monospace;
+  font-family: var(--font-ui);
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 .font-zine {
-  font-family: "Space Mono", monospace;
+  font-family: var(--font-body);
 }
 
 .font-retro {
-  font-family: "VT323", monospace;
+  font-family: var(--font-display);
 }
 
 .zine-border {
@@ -121,7 +235,7 @@ a {
   border: 2px solid #1C1917;
   background-color: #FFFDF7;
   color: #1C1917;
-  font-family: "Space Mono", monospace;
+  font-family: var(--font-body);
   outline: none;
 }
 

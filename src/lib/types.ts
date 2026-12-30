@@ -28,6 +28,8 @@ export type PetType =
   | 'bird'
   | 'bat'
   | 'mitski'
+  | 'yuri'
+  | 'ginger'
   | 'monstera'
   | 'cactus'
   | 'bonsai'
@@ -194,6 +196,8 @@ export const PET_OPTIONS: { id: PetType; label: string; shortLabel: string; grou
   { id: 'bird', label: 'Tiny Bird', shortLabel: 'Bird', group: 'critter' },
   { id: 'bat', label: 'Night Bat', shortLabel: 'Night Bat', group: 'critter' },
   { id: 'mitski', label: 'Mitski', shortLabel: 'Mitski', group: 'critter' },
+  { id: 'yuri', label: 'Yuri', shortLabel: 'Yuri', group: 'critter' },
+  { id: 'ginger', label: 'Ginger', shortLabel: 'Ginger', group: 'critter' },
   { id: 'monstera', label: 'Monstera Plant', shortLabel: 'Monstera', group: 'buddy' },
   { id: 'cactus', label: 'Flowering Cactus', shortLabel: 'Cactus', group: 'buddy' },
   { id: 'bonsai', label: 'Pixel Bonsai', shortLabel: 'Bonsai', group: 'buddy' },

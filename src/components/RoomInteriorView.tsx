@@ -304,7 +304,7 @@ export function RoomInteriorView({
             <span className="font-pixel text-[9px] bg-[#1C1917] text-[#F6F1E3] px-1.5 py-0.5 shrink-0">
               {unit.unitId}
             </span>
-            <span className="font-bold text-[14px] truncate">{unit.ownerName}</span>
+            <span className="font-bold text-[12px] truncate">{unit.ownerName}</span>
           </div>
           {unit.status && (
             <p className="text-[10px] text-[#5C554F] truncate leading-tight mt-0.5 inline-flex items-center justify-center gap-1 max-w-full">
@@ -890,7 +890,7 @@ export function RoomInteriorView({
                             <span className="relative z-10 font-pixel text-[7px] text-[#8EE08D] tracking-wider mb-[3px] leading-none">
                               NOW WATCHING
                             </span>
-                            <span className="relative z-10 font-pixel text-[8.5px] text-[#F1F5CF] leading-[1.15] line-clamp-2 break-words max-w-full">
+                            <span className="relative z-10 font-sans font-bold text-[9.5px] text-[#F1F5CF] leading-[1.15] line-clamp-2 break-words max-w-full">
                               {displayWatching}
                             </span>
                           </>
@@ -1006,7 +1006,7 @@ export function RoomInteriorView({
                                 NOW WATCHING
                               </span>
                             )}
-                            <span className="relative z-10 font-pixel text-[9px] text-[#F1F5CF] leading-tight line-clamp-2">
+                            <span className={`relative z-10 ${displayWatching ? 'font-sans font-bold text-[9.5px]' : 'font-pixel text-[9px]'} text-[#F1F5CF] leading-tight line-clamp-2`}>
                               {displayWatching || 'PC IDLE'}
                             </span>
                             {!displayWatching && isOwner && (

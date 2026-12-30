@@ -417,7 +417,7 @@ export function TowerExteriorView({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[#5C554F] mt-0.5 tabular-nums">
+          <div className="flex items-center gap-1.5 text-[12px] text-[#5C554F] mt-0.5 tabular-nums">
             <span className="font-bold text-[#1C1917]">{occupiedCount} / 8</span>
             <span aria-hidden="true">·</span>
             <span>{tower.code}</span>
@@ -765,14 +765,14 @@ export function TowerExteriorView({
                         }`}
                       >
                         <p
-                          className="inline-block w-fit max-w-full px-1 py-[1px] font-bold text-[13.5px] leading-tight truncate"
+                          className="inline-block w-fit max-w-full px-1 py-[1px] font-bold text-[12px] leading-tight truncate"
                           style={{ backgroundColor: wallMeta.scrimBg, color: wallMeta.textInk }}
                         >
                           {unit.ownerName}
                         </p>
                         {unit.status && (
                           <p
-                            className="inline-block w-fit max-w-full px-1 py-[1px] text-[11px] truncate leading-tight"
+                            className="inline-block w-fit max-w-full px-1 py-[1px] text-[12px] truncate leading-tight"
                             style={{ backgroundColor: wallMeta.scrimBg, color: wallMeta.subtextInk }}
                           >
                             {unit.status}
@@ -823,7 +823,7 @@ export function TowerExteriorView({
                 setNoticeError(null);
               }}
               placeholder={DEFAULT_TOWER_NOTICE}
-              className="zine-input w-full px-2 py-1.5 text-[13px] bg-[#FFFDF7] text-[#1C1917]"
+              className="zine-input w-full px-2 py-1.5 text-[16px] bg-[#FFFDF7] text-[#1C1917]"
             />
             <div className="flex items-center justify-end gap-1.5">
               <button
@@ -858,7 +858,7 @@ export function TowerExteriorView({
               </button>
             </div>
             {noticeError && (
-              <p className="text-[11px] font-bold text-[#A32F2B]">{noticeError}</p>
+              <p className="text-[12px] font-bold text-[#A32F2B]">{noticeError}</p>
             )}
           </form>
         ) : (

@@ -63,12 +63,12 @@ export const InstallModal: React.FC<InstallModalProps> = ({
       >
         <div className="flex items-start justify-between gap-2 border-b-2 border-[#1C1917] pb-2">
           <div>
-            <div className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#6D645A]">
+            <div className="text-[12px] font-bold tracking-[0.14em] uppercase text-[#6D645A]">
               HOME SCREEN APP
             </div>
             <h2
               id="install-modal-title"
-              className="text-[16px] font-bold uppercase tracking-[0.06em] text-[#1C1917] leading-tight mt-0.5"
+              className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#1C1917] leading-tight mt-0.5"
             >
               INSTALL TINY APARTMENTS
             </h2>
@@ -78,7 +78,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
             onClick={() => {
               onClose();
             }}
-            className="w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center border-2 border-[#1C1917] bg-[#EFE7D2] text-[#1C1917] font-bold text-[13px] active:translate-y-[1px] shrink-0"
+            className="w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center border-2 border-[#1C1917] bg-[#EFE7D2] text-[#1C1917] font-bold text-[12px] active:translate-y-[1px] shrink-0"
             style={{ boxShadow: '2px 2px 0 #1C1917' }}
             aria-label="Close install instructions"
           >
@@ -111,7 +111,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
             <StepRow number={2}>
               Scroll all the way down past <strong>Print</strong> and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.
             </StepRow>
-            <p className="text-[11px] text-[#5C554F] leading-snug pt-1 border-t border-[#1C1917]/15">
+            <p className="text-[12px] text-[#5C554F] leading-snug pt-1 border-t border-[#1C1917]/15">
               Don&apos;t see it or want full-screen? Open this link in Safari and use Safari&apos;s Share menu instead.
             </p>
           </div>
@@ -139,7 +139,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
               Open your browser menu (<strong>⋮</strong> or <strong>⋯</strong>) and choose{' '}
               <strong>Install app</strong> or <strong>Add to Home screen</strong>.
             </p>
-            <p className="text-[11px] text-[#5C554F] pt-1.5 border-t border-[#1C1917]/15">
+            <p className="text-[12px] text-[#5C554F] pt-1.5 border-t border-[#1C1917]/15">
               On desktop, resize the installed window narrow beside your work and pin it with an OS utility (e.g., PowerToys Always on Top on Windows).
             </p>
           </div>
@@ -147,7 +147,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
 
         <div className="flex flex-col gap-1.5">
           {isIOS && !isInAppBrowser && (
-            <p className="text-[11px] text-[#5C554F] text-center leading-snug">
+            <p className="text-[12px] text-[#5C554F] text-center leading-snug">
               Close this popup first, then tap Share above.
             </p>
           )}

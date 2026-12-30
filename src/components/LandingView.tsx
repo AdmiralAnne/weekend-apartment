@@ -425,7 +425,7 @@ export function LandingView({
         </div>
 
         {authError && (
-          <div className="mb-4 bg-[#F7DFCF] zine-card-sm p-3 text-[14px] leading-snug">
+          <div className="mb-4 bg-[#F7DFCF] zine-card-sm p-3 text-[12px] leading-snug">
             <p className="font-pixel text-[10px] mb-1 text-[#99332E]">SETUP NEEDED</p>
             <p className="mb-2">{authError}</p>
             {onRetryAuth && (
@@ -441,7 +441,7 @@ export function LandingView({
         )}
 
         {mode === 'home' && missingSavedTower && (
-          <div className="mb-4 bg-[#F7DFCF] zine-card-sm p-3 text-[14px] leading-snug">
+          <div className="mb-4 bg-[#F7DFCF] zine-card-sm p-3 text-[12px] leading-snug">
             <p className="font-pixel text-[10px] mb-1 text-[#99332E]">TOWER NOT FOUND</p>
             <p className="mb-2.5">
               <strong>{missingSavedTower.name}</strong> ({missingSavedTower.code}) no longer exists.
@@ -476,7 +476,7 @@ export function LandingView({
                       <div key={s.towerId} className="bg-[#FFFDF7] zine-card-sm p-2.5 flex flex-col gap-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <p className="font-bold text-[15px] leading-tight truncate text-[#1C1917]">
+                            <p className="font-bold text-[12px] leading-tight truncate text-[#1C1917]">
                               {s.name}
                             </p>
                             <div className="flex items-center gap-1.5 mt-1 flex-wrap">
@@ -545,7 +545,7 @@ export function LandingView({
             {savedTowers.length === 0 && isGoogleLinked && (
               <section className="pb-3 border-b-2 border-[#1C1917]" aria-label="Your apartments">
                 <p className="font-pixel text-[10px] text-[#5C554F] mb-1.5">YOUR APARTMENTS</p>
-                <p className="text-[12.5px] text-[#5C554F] bg-[#FFFDF7] border-2 border-[#1C1917] p-2.5 leading-snug">
+                <p className="text-[12px] text-[#5C554F] bg-[#FFFDF7] border-2 border-[#1C1917] p-2.5 leading-snug">
                   No apartments synced yet. Create a tower or join with an invite code to save it to your account.
                 </p>
               </section>
@@ -558,7 +558,7 @@ export function LandingView({
                 setError(null);
                 updateMode('create');
               }}
-              className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[12px] min-h-[48px] px-4 w-full"
+              className="zine-btn bg-[#E8A849] text-[#1C1917] font-pixel text-[11px] min-h-[48px] px-4 w-full"
             >
               CREATE TOWER
             </button>
@@ -570,7 +570,7 @@ export function LandingView({
                 setError(null);
                 updateMode('join');
               }}
-              className="zine-btn bg-[#FFFDF7] text-[#1C1917] font-pixel text-[12px] min-h-[48px] px-4 w-full"
+              className="zine-btn bg-[#FFFDF7] text-[#1C1917] font-pixel text-[11px] min-h-[48px] px-4 w-full"
             >
               JOIN BY CODE
             </button>
@@ -631,7 +631,7 @@ export function LandingView({
             </div>
 
             {error && (
-              <p className="text-[14px] text-[#A32F2B] font-bold" role="alert">
+              <p className="text-[12px] text-[#A32F2B] font-bold" role="alert">
                 {error}
               </p>
             )}
@@ -677,7 +677,7 @@ export function LandingView({
             </div>
 
             {error && (
-              <p className="text-[14px] text-[#A32F2B] font-bold" role="alert">
+              <p className="text-[12px] text-[#A32F2B] font-bold" role="alert">
                 {error}
               </p>
             )}

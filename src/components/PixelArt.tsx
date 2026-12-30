@@ -1723,6 +1723,36 @@ export function PetSprite({ pet, size = 32, frame: externalFrame }: { pet: PetTy
           <rect x="5" y="12" width="6" height="2" fill="#A6A6A6" />
         </svg>
       );
+
+    case 'yuri':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Yuri">
+          <rect x="4" y={f === 0 ? 3 : 4} width="4" height="3" fill="#B81D24" />
+          <rect x="5" y={f === 0 ? 2 : 3} width="2" height="1" fill="#E63946" />
+          <rect x="3" y={f === 0 ? 6 : 7} width="8" height="8" fill="#D98A3A" />
+          <rect x="4" y={f === 0 ? 7 : 8} width="6" height="6" fill="#F2B15D" />
+          <rect x="5" y={f === 0 ? 8 : 9} width="1" height="1" fill="#1C1917" />
+          <rect x="8" y={f === 0 ? 8 : 9} width="1" height="1" fill="#1C1917" />
+          <rect x="6" y={f === 0 ? 9 : 10} width="2" height="1" fill="#F7C6D0" />
+          <rect x="4" y={f === 0 ? 11 : 12} width="6" height="1" fill="#2D5D9B" />
+          <rect x="11" y={f === 0 ? 6 : 7} width="2" height="6" fill="#D98A3A" />
+        </svg>
+      );
+
+    case 'ginger':
+      return (
+        <svg className="pixel-art block" style={pixelStyle} width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-label="Ginger">
+          <rect x="4" y={f === 0 ? 5 : 6} width="8" height="9" fill="#AC8A62" />
+          <rect x="5" y={f === 0 ? 6 : 7} width="6" height="7" fill="#F9C57E" />
+          <rect x="5" y={f === 0 ? 3 : 4} width="2" height="2" fill="#E39F49" />
+          <rect x="9" y={f === 0 ? 3 : 4} width="2" height="2" fill="#E39F49" />
+          <rect x="6" y={f === 0 ? 8 : 9} width="1" height="1" fill="#1C1917" />
+          <rect x="9" y={f === 0 ? 8 : 9} width="1" height="1" fill="#1C1917" />
+          <rect x="7" y={f === 0 ? 9 : 10} width="2" height="1" fill="#FBF418" />
+          <rect x="5" y={f === 0 ? 11 : 12} width="6" height="1" fill="#C0D0D9" />
+          <rect x="11" y={f === 0 ? 7 : 8} width="2" height="5" fill="#E39F49" />
+        </svg>
+      );
       }
   };
 

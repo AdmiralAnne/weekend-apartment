@@ -37,7 +37,7 @@ service cloud.firestore {
 
     function isValidPet(pet) {
       return pet is string && pet in [
-        'cat', 'black_cat', 'shiba', 'dog', 'bunny', 'frog', 'capybara', 'goldfish', 'bird', 'bat', 'mitski',
+        'cat', 'black_cat', 'shiba', 'dog', 'bunny', 'frog', 'capybara', 'goldfish', 'bird', 'bat', 'mitski', 'yuri', 'ginger',
         'monstera', 'cactus', 'bonsai', 'mug', 'lava_lamp', 'none'
       ];
     }

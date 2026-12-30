@@ -99,6 +99,39 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.18] - 2026-12-30
+
+#### Added
+- Added pet **`Ginger`** (`public/sprites/pets/ginger.png`, `id: 'ginger'`) to `src/sprites/manifest.ts`, pet types/options/picker/room rendering, `ASSET_GUIDE.md`, and `firestore.rules` `isValidPet()`. **(Manual publish of `firestore.rules` in Firebase Console required for `'ginger'` to pass full-unit validations.)** Bumped `package.json` to `0.25.18`.
+
+### [0.25.17] - 2026-12-30
+
+#### Changed
+- Restored **`Space Mono`** (`400`/`700`/`400 italic`) alongside `Silkscreen` in `index.html` and mapped `--font-body`/`--font-mono` (via `--font-simple`) back to `Space Mono` in `src/index.css` so Rooftop answers, QOTD prompts, textareas, Tarot fortunes, music titles, artist names, rent answers, and modal copy render in readable monospace while keeping **`Silkscreen`** strictly on short headers, tabs, badges, and buttons. Bumped `package.json` to `0.25.17`.
+
+### [0.25.16] - 2026-12-30
+
+#### Added
+- Added pet **`Yuri`** (`public/sprites/pets/yuri.png`, `id: 'yuri'`) to `manifest.ts`, pet options/picker/room rendering, `ASSET_GUIDE.md`, and `firestore.rules` `isValidPet()`.
+
+#### Fixed
+- Confirmed `firestore.rules` `units/{unitId}` Action 3 (visitor knock/tarot update) is decoupled from full-document `isValidUnit()` so new pets and legacy room fields cannot break `LEAVE TAROT`, and updated `CRITTERS ({critters.length})` in the pet picker. **(Manual publish in Firebase Console required for `'yuri'` in `isValidPet()`.)** Bumped `package.json` to `0.25.16`.
+
+### [0.25.15] - 2026-12-30
+
+#### Changed
+- Reverted active `:root` font variables from `m5x7` back to Google Fonts **`Silkscreen`** (`400`/`700`) and restored pre-`0.25.13` component text sizes (keeping the centralized CSS variable block in `src/index.css` and leaving `public/fonts/pixel_operator/` and `public/fonts/m5x7/` on disk as optional assets). Bumped `package.json` to `0.25.15`.
+
+### [0.25.14] - 2026-12-30
+
+#### Changed
+- Switched the centralized `:root` font variables in `src/index.css` from `Pixel Operator` to self-hosted **`m5x7`** (`public/fonts/m5x7/m5x7.ttf`, keeping `pixel_operator/` as backup) and snapped UI/body text sizes onto `m5x7`'s crisp `16px` native grid for clearer small-screen readability. Bumped `package.json` to `0.25.14`.
+
+### [0.25.13] - 2026-12-30
+
+#### Changed
+- Replaced Google Fonts `Silkscreen` with self-hosted **Pixel Operator** (`public/fonts/pixel_operator/`, CC0 `LICENSE.txt`), centralized all typography under `:root` CSS variables (`--font-main`, `--font-display`, `--font-ui`, `--font-body`, `--font-mono`) in `src/index.css` mapped into Tailwind classes, and bumped cramped micro-labels for crisp `360px` readability. Bumped `package.json` to `0.25.13`.
+
 ### [0.25.12] - 2026-12-30
 
 #### Changed

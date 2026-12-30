@@ -123,7 +123,7 @@ export function SpriteContactSheet() {
         <header className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b-2 border-[#1C1917]">
           <div>
             <p className="font-pixel text-[10px] text-[#5C554F]">READ-ONLY QA CONTACT SHEET (?sprites=1)</p>
-            <h1 className="font-pixel text-[16px] mt-1">TINY WALK-UP SPRITES</h1>
+            <h1 className="font-pixel text-[11px] mt-1">TINY WALK-UP SPRITES</h1>
           </div>
           <div className="flex items-center gap-2 font-pixel text-[10px]">
             <span className="bg-[#EFE7D4] border-2 border-[#1C1917] px-2.5 py-1">

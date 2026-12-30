@@ -114,8 +114,8 @@ export function RooftopView({
         </button>
 
         <div className="min-w-0 text-center flex-1">
-          <h1 className="font-pixel text-[12px] truncate">ROOFTOP</h1>
-          <p className="text-[11px] text-[#5C554F] truncate">{tower.name}</p>
+          <h1 className="font-pixel text-[11px] truncate">ROOFTOP</h1>
+          <p className="text-[12px] text-[#5C554F] truncate">{tower.name}</p>
         </div>
 
         <button
@@ -172,13 +172,13 @@ export function RooftopView({
             >
               <div className="flex items-center justify-between gap-2 border-b border-[#1C1917]/20 pb-1.5">
                 <h2 className="font-pixel text-[9px] text-[#1C1917]">CURRENTLY INTO</h2>
-                <span className="text-[11px] text-[#5C554F] tabular-nums">
+                <span className="text-[12px] text-[#5C554F] tabular-nums">
                   {occupiedUnits.length} / 8
                 </span>
               </div>
 
               {occupiedUnits.length === 0 ? (
-                <p className="text-[13px] italic text-[#5C554F] text-center py-4">
+                <p className="text-[12px] italic text-[#5C554F] text-center py-4">
                   No neighbors have moved in yet.
                 </p>
               ) : (
@@ -198,7 +198,7 @@ export function RooftopView({
                             <span className="font-pixel text-[8.5px] bg-[#EFE7D4] border border-[#1C1917] px-1.5 py-[2px] shrink-0 text-[#1C1917]">
                               {u.unitId}
                             </span>
-                            <span className="font-bold text-[13.5px] text-[#1C1917] truncate">
+                            <span className="font-bold text-[12px] text-[#1C1917] truncate">
                               {u.ownerName}
                             </span>
                             {isMe && (
@@ -225,7 +225,7 @@ export function RooftopView({
                           </button>
                         </div>
                         <p
-                          className={`text-[12.5px] leading-snug break-words w-full ${
+                          className={`text-[12px] leading-snug break-words w-full ${
                             watching ? 'text-[#2F2924]' : 'italic text-[#6B625A]'
                           }`}
                         >
@@ -237,7 +237,7 @@ export function RooftopView({
                 </div>
               )}
 
-              <p className="text-[11px] text-[#6B625A] text-center pt-1 border-t border-[#1C1917]/15 tabular-nums">
+              <p className="text-[12px] text-[#6B625A] text-center pt-1 border-t border-[#1C1917]/15 tabular-nums">
                 {occupiedUnits.length} of 8 rooms occupied
               </p>
             </section>
@@ -324,11 +324,11 @@ export function RooftopView({
                     <span className="font-pixel text-[7px] text-[#7A5922] tracking-wide">
                       {qotd.tag}
                     </span>
-                    <span className="font-pixel text-[7px] text-[#6B625A] tracking-wide tabular-nums whitespace-nowrap">
+                    <span className="font-mono text-[9px] text-[#6B625A] tracking-wide tabular-nums whitespace-nowrap">
                       DAY {qotd.dayInCycle}/3 · NEXT IN {qotd.daysLeft}D
                     </span>
                   </div>
-                  <p className="text-[13.5px] font-bold leading-snug text-[#1C1917]">
+                  <p className="text-[12px] font-bold leading-snug text-[#1C1917]">
                     {qotd.prompt}
                   </p>
                 </div>
@@ -377,14 +377,14 @@ export function RooftopView({
                   {posting ? 'PINNING...' : postMode === 'qotd' ? 'POST ANSWER' : 'PIN NOTE'}
                 </button>
               </div>
-              {error && <p className="text-[13px] font-bold text-[#A32F2B]">{error}</p>}
+              {error && <p className="text-[12px] font-bold text-[#A32F2B]">{error}</p>}
             </form>
 
         {/* Sticky Note Wall (QOTD answers grouped under Question Header Cards; CUSTOM standalone) */}
         {notes.length === 0 ? (
           <div className="bg-[#F6F1E3]/90 zine-card-sm p-5 text-center">
             <p className="font-pixel text-[11px] mb-1">QUIET ROOFTOP</p>
-            <p className="text-[14px] text-[#4E4944]">Be the first neighbor to pin a note to the board.</p>
+            <p className="text-[12px] text-[#4E4944]">Be the first neighbor to pin a note to the board.</p>
           </div>
         ) : (() => {
           type QotdGroupItem = {
@@ -453,7 +453,7 @@ export function RooftopView({
                     <span aria-hidden="true">·</span>
                     <span className="font-pixel text-[9px] shrink-0">{note.unitId || 'GUEST'}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="text-[11px] opacity-80 shrink-0">
+                    <span className="text-[12px] opacity-80 shrink-0">
                       {formatRelativeTime(note.createdAt)}
                     </span>
                   </div>
@@ -469,7 +469,7 @@ export function RooftopView({
                   )}
                 </div>
 
-                <p className="text-[15px] leading-snug break-words text-[#1C1917]">{answerText}</p>
+                <p className="text-[12px] leading-snug break-words text-[#1C1917]">{answerText}</p>
 
                 <div className="flex items-center gap-2 pt-1">
                   {reactions.map((rKey) => {
@@ -514,11 +514,11 @@ export function RooftopView({
                         <span className="font-pixel text-[7.5px] text-[#7A5922] tracking-wide">
                           {item.tag}
                         </span>
-                        <span className="font-pixel text-[7px] text-[#6B625A] tracking-wide tabular-nums whitespace-nowrap">
+                        <span className="font-mono text-[9px] text-[#6B625A] tracking-wide tabular-nums whitespace-nowrap">
                           {count} {count === 1 ? 'ANSWER' : 'ANSWERS'}
                         </span>
                       </div>
-                      <p className="text-[13.5px] font-bold leading-snug text-[#1C1917]">
+                      <p className="text-[12px] font-bold leading-snug text-[#1C1917]">
                         {item.questionText || `ROOFTOP PROMPT · ${item.tag}`}
                       </p>
                     </div>

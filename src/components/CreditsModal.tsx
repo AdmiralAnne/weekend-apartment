@@ -419,7 +419,7 @@ export function CreditsModal({
                       className="px-2.5 py-2 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-pixel text-[9px] text-[#1C1917] leading-snug break-words">
+                        <p className="font-sans font-bold text-[12px] text-[#1C1917] leading-snug break-words">
                           {artist.name}
                         </p>
                         {note && (

@@ -111,7 +111,7 @@ export function AccountSyncCard({
           onClick={onConnectGoogle}
           className={`bg-[#FFFDF7] text-[#1C1917] font-pixel flex items-center justify-center gap-2 w-full ${
             variant === 'landing'
-              ? 'zine-btn text-[11px] min-h-[46px] px-4'
+              ? 'zine-btn text-[12px] min-h-[46px] px-4'
               : 'zine-btn-sm text-[10px] min-h-[44px] px-3'
           }`}
         >
@@ -123,7 +123,7 @@ export function AccountSyncCard({
       )}
 
       {!isGoogleLinked && variant === 'settings' && (
-        <p className="text-[11.5px] text-[#5C554F] leading-snug">
+        <p className="text-[12px] text-[#5C554F] leading-snug">
           Link Google to sync your apartments and To-Dos across devices.
         </p>
       )}
@@ -131,7 +131,7 @@ export function AccountSyncCard({
       {error && (
         <p
           role="alert"
-          className="text-[11.5px] font-bold text-[#7D1F1C] bg-[#F2E0E0] border-2 border-[#1C1917] px-2.5 py-1.5 leading-snug"
+          className="text-[12px] font-bold text-[#7D1F1C] bg-[#F2E0E0] border-2 border-[#1C1917] px-2.5 py-1.5 leading-snug"
         >
           {error}
         </p>
@@ -206,7 +206,7 @@ export function SwitchAccountModal({
         </div>
 
         <div className="p-3.5 flex flex-col gap-3 overflow-y-auto zine-scroll">
-          <p className="text-[13px] text-[#1C1917] leading-snug">
+          <p className="text-[12px] text-[#1C1917] leading-snug">
             <strong className="break-all">{email}</strong> is already linked to another Tiny Apartments account.
           </p>
 
@@ -231,7 +231,7 @@ export function SwitchAccountModal({
                         className="bg-[#FFFDF7] border-2 border-[#1C1917] px-2 py-1.5 flex flex-col gap-1"
                       >
                         <div className="flex items-baseline justify-between gap-2 min-w-0">
-                          <span className="text-[12.5px] font-bold text-[#1C1917] truncate">
+                          <span className="text-[12px] font-bold text-[#1C1917] truncate">
                             {t.name}
                           </span>
                           <span className="font-mono text-[10.5px] font-bold text-[#5C554F] shrink-0">
@@ -283,7 +283,7 @@ export function SwitchAccountModal({
               </label>
             </>
           ) : (
-            <p className="text-[12.5px] text-[#5C554F] bg-[#FFFDF7] border-2 border-[#1C1917] p-2.5 leading-snug">
+            <p className="text-[12px] text-[#5C554F] bg-[#FFFDF7] border-2 border-[#1C1917] p-2.5 leading-snug">
               No rooms or hosted towers detected on this browser. Switching loads your Google account&apos;s apartments cleanly.
             </p>
           )}
@@ -354,10 +354,10 @@ export function SignOutModal({
         </div>
 
         <div className="p-3.5 flex flex-col gap-3">
-          <p className="text-[13.5px] text-[#1C1917] leading-snug">
+          <p className="text-[12px] text-[#1C1917] leading-snug">
             Sign out of <strong className="break-all">{email || 'your Google account'}</strong>?
           </p>
-          <p className="text-[12.5px] text-[#5C554F] leading-snug">
+          <p className="text-[12px] text-[#5C554F] leading-snug">
             Your linked rooms and To-Dos stay safely attached to your Google account. This device will start a fresh anonymous guest session.
           </p>
 

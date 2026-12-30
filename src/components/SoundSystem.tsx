@@ -286,7 +286,7 @@ export function SoundSystemPill({
           <DeckPlayerSprite playing={deckPlaying} />
           <div className="min-w-0 flex-1">
             <p
-              className={`font-pixel text-[9px] truncate leading-none ${
+              className={`font-sans font-bold text-[10.5px] truncate leading-none ${
                 muted ? 'text-[#8F8478]' : musicPlaying ? 'text-[#FFE194]' : 'text-[#EFE7D4]'
               }`}
             >
@@ -484,12 +484,12 @@ export function SoundSystemDrawer({
                 <div className="flex items-center justify-between gap-2 min-w-0">
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <DeckPlayerSprite playing={deckPlaying} />
-                    <p className="font-pixel text-[11px] text-[#FFE194] truncate">
+                    <p className="font-sans font-bold text-[12px] text-[#FFE194] truncate">
                       {activeTrack.title}
                     </p>
                   </div>
                   {activeTrack.duration && (
-                    <span className="font-pixel text-[9px] text-[#D8D0C4] tabular-nums shrink-0">
+                    <span className="font-mono text-[10px] text-[#D8D0C4] tabular-nums shrink-0">
                       {activeTrack.duration}
                     </span>
                   )}
@@ -497,7 +497,7 @@ export function SoundSystemDrawer({
               ) : (
                 <div className="text-center py-1">
                   <p className="font-pixel text-[10px] text-[#FFE194]">NO TRACKS YET</p>
-                  <p className="text-[11.5px] text-[#C8C0B4] mt-1 leading-snug">
+                  <p className="text-[11px] text-[#C8C0B4] mt-1 leading-snug">
                     Ambience works below while tracks are added.
                   </p>
                 </div>

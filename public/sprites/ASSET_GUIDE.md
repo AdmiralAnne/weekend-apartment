@@ -1,7 +1,7 @@
 # TINY WALK-UP — Custom Sprite Asset Guide
 
-**Current Registry Count:** **114 total slots** in `src/sprites/manifest.ts`
-- `pets/` — **16** slots
+**Current Registry Count:** **116 total slots** in `src/sprites/manifest.ts`
+- `pets/` — **18** slots
 - `room/` — **17** slots
 - `exterior/` — **9** slots
 - `rooftop/` — **2** slots
@@ -11,7 +11,7 @@
 - `stamps/` — **10** slots
 - `walls/` — **5** slots (`public/sprites/room/walls/`)
 - `gifts/` — **12** slots (`public/sprites/gifts/`)
-- **Enabled status:** `83` enabled (`enabled: true`) / `31` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
+- **Enabled status:** `85` enabled (`enabled: true`) / `31` disabled (`enabled: false`). Disabled slots safely render procedural SVG/CSS/Lucide fallbacks with zero network requests until flipped to `enabled: true`.
 
 ---
 
@@ -39,9 +39,9 @@
 
 ---
 
-## Pets / Companions (`pets/`, 16 slots)
+## Pets / Companions (`pets/`, 18 slots)
 
-> **Filename mismatch note:** Most PNG filenames in `PET_TO_SPRITE_ID` differ from the internal `PetType` key stored in Firestore. Only `black_cat`, `dog`, `capybara`, `mitski`, and `lava_lamp` match verbatim (e.g., `cat` → manifest key `calico` / file `orange_tabby.png`, `mug` → `steaming_mug.png`, `bonsai` → `pixel_bonsai.png`).
+> **Filename mismatch note:** Most PNG filenames in `PET_TO_SPRITE_ID` differ from the internal `PetType` key stored in Firestore. Only `black_cat`, `dog`, `capybara`, `mitski`, `yuri`, `ginger`, and `lava_lamp` match verbatim (e.g., `cat` → manifest key `calico` / file `orange_tabby.png`, `mug` → `steaming_mug.png`, `bonsai` → `pixel_bonsai.png`).
 
 | `PET_TO_SPRITE_ID` Key | Sprite ID | Path (`public/sprites/…`) | Frame Size | Frames | Strip PNG Size | `fps` (`~ms/frame`) | Live Wiring | Note |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
@@ -56,6 +56,8 @@
 | `bird` | `tiny_bird` | `pets/tiny_bird.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Small perched bird. 2-frame strip: quick hop + head bob. |
 | `bat` | `night_bat` | `pets/night_bat.png` | `16×16` | 2 | `32×16` | `2.2` (`455 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Cozy night bat. 2-frame strip: soft wing flutter. |
 | `mitski` | `mitski` | `pets/mitski.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Mitski companion. 2-frame strip: gentle idle animation (bottom-flush). |
+| `yuri` | `yuri` | `pets/yuri.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Yuri companion. 2-frame strip: gentle idle animation (bottom-flush). |
+| `ginger` | `ginger` | `pets/ginger.png` | `16×16` | 2 | `32×16` | `2` (`500 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Ginger companion. 2-frame strip: gentle idle animation (bottom-flush). |
 | `monstera` | `monstera_plant` | `pets/monstera_plant.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Potted monstera desk buddy. 2-frame strip: gentle leaf sway. |
 | `cactus` | `flowering_cactus` | `pets/flowering_cactus.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Terracotta cactus. 2-frame strip: tiny flower bob. |
 | `bonsai` | `pixel_bonsai` | `pets/pixel_bonsai.png` | `16×16` | 2 | `32×16` | `1` (`1000 ms`) | `Wired (live)` — Interior sill (`64×64`), Exterior window (`32×32`), Windowsill modal | Mini bonsai in ceramic tray. 2-frame strip: canopy sway. |
