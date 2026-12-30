@@ -1,0 +1,7 @@
+/*.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
+
+/icons/*.png
+  Content-Type: image/png
+  Cache-Control: public, max-age=86400
