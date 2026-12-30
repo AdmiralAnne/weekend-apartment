@@ -152,8 +152,11 @@ export function SoundSystemPill({
   onDrawerOpenChange?: (open: boolean) => void;
 } = {}) {
   const {
+    audioMode,
     tracks,
     activeTrack,
+    activeStation,
+    radioStatus,
     musicPlaying,
     muted,
     ambience,
@@ -164,8 +167,13 @@ export function SoundSystemPill({
   } = useAudio();
   const updateDrawerOpen = onDrawerOpenChange ?? setDrawerOpen;
 
-  const hasTracks = tracks.length > 0;
-  const displayTitle = activeTrack ? activeTrack.title : 'RADIO';
+  const isRadio = audioMode === 'radio';
+  const canPlay = isRadio || tracks.length > 0;
+  const displayTitle = isRadio
+    ? activeStation.title
+    : activeTrack
+    ? activeTrack.title
+    : 'RADIO';
   const deckPlaying = musicPlaying && !muted;
 
   return (
@@ -210,6 +218,21 @@ export function SoundSystemPill({
                   />
                 );
               })}
+              {isRadio && !muted && (
+                <span
+                  className={`font-pixel text-[6px] leading-none px-1 py-[2px] border border-[#1C1917] shrink-0 ${
+                    radioStatus === 'playing'
+                      ? 'bg-[#D9534F] text-[#FFFDF7]'
+                      : radioStatus === 'connecting'
+                      ? 'bg-[#E5B85B] text-[#1C1917]'
+                      : radioStatus === 'error'
+                      ? 'bg-[#8B2626] text-[#FFFDF7]'
+                      : 'bg-[#4A4138] text-[#EFE7D4]'
+                  }`}
+                >
+                  {radioStatus === 'connecting' ? '...' : radioStatus === 'error' ? 'ERR' : 'LIVE'}
+                </span>
+              )}
               {muted && (
                 <span className="font-pixel text-[6px] text-[#A89E91] leading-none tracking-wide">
                   MUTED
@@ -224,10 +247,26 @@ export function SoundSystemPill({
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          disabled={!hasTracks}
+          disabled={!canPlay}
           onClick={togglePlay}
-          aria-label={musicPlaying ? 'Pause music' : 'Play music'}
-          title={musicPlaying ? 'Pause music' : 'Play music'}
+          aria-label={
+            isRadio
+              ? musicPlaying
+                ? 'Stop radio'
+                : 'Play radio'
+              : musicPlaying
+              ? 'Pause music'
+              : 'Play music'
+          }
+          title={
+            isRadio
+              ? musicPlaying
+                ? 'Stop radio'
+                : 'Play radio'
+              : musicPlaying
+              ? 'Pause music'
+              : 'Play music'
+          }
           className={`zine-btn-sm min-w-[36px] min-h-[40px] flex items-center justify-center ${
             deckPlaying ? 'bg-[#E5B85B] text-[#1C1917]' : 'bg-[#E6DEC8] text-[#1C1917]'
           }`}
@@ -237,10 +276,10 @@ export function SoundSystemPill({
 
         <button
           type="button"
-          disabled={!hasTracks}
+          disabled={!canPlay}
           onClick={nextTrack}
-          aria-label="Next track"
-          title="Next track"
+          aria-label={isRadio ? 'Next station' : 'Next track'}
+          title={isRadio ? 'Next station' : 'Next track'}
           className="zine-btn-sm bg-[#E6DEC8] text-[#1C1917] min-w-[36px] min-h-[40px] flex items-center justify-center"
         >
           <AudioIcon name="next" className="w-3.5 h-3.5" />
@@ -276,8 +315,13 @@ export function SoundSystemDrawer({
   onDrawerOpenChange?: (open: boolean) => void;
 }) {
   const {
+    audioMode,
     tracks,
     activeTrack,
+    radioStations,
+    activeStation,
+    radioStatus,
+    radioError,
     musicPlaying,
     musicVolume,
     shuffle,
@@ -288,8 +332,10 @@ export function SoundSystemDrawer({
     cracklePinned,
     drawerOpen,
     setDrawerOpen,
+    setAudioMode,
     togglePlay,
     selectTrack,
+    selectStation,
     nextTrack,
     prevTrack,
     toggleShuffle,
@@ -316,7 +362,9 @@ export function SoundSystemDrawer({
 
   if (!drawerOpen) return null;
 
+  const isRadio = audioMode === 'radio';
   const hasTracks = tracks.length > 0;
+  const canPlay = isRadio || hasTracks;
   const deckPlaying = musicPlaying && !muted;
 
   return (
@@ -372,15 +420,96 @@ export function SoundSystemDrawer({
 
         {/* Body */}
         <div className="p-3 overflow-y-auto zine-scroll flex flex-col gap-3">
-          {/* SECTION 1 — RADIO (Music Deck) */}
+          {/* SECTION 1 — TRACKS / LIVE RADIO */}
           <section className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between">
-              <span className="font-pixel text-[9px] text-[#5C554F] tracking-wider">RADIO</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-pixel text-[9px] text-[#5C554F] tracking-wider">
+                {isRadio ? 'LIVE RADIO' : 'MUSIC'}
+              </span>
+              <div
+                className="inline-flex border-2 border-[#1C1917] bg-[#EFE7D4] shrink-0"
+                role="tablist"
+                aria-label="Audio source mode"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isRadio}
+                  onClick={() => setAudioMode('tracks')}
+                  className={`font-pixel text-[7.5px] px-2.5 min-h-[28px] cursor-pointer transition-colors ${
+                    !isRadio
+                      ? 'bg-[#E5B85B] text-[#1C1917]'
+                      : 'bg-transparent text-[#5C554F] hover:text-[#1C1917]'
+                  }`}
+                >
+                  TRACKS
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isRadio}
+                  onClick={() => setAudioMode('radio')}
+                  className={`font-pixel text-[7.5px] px-2.5 min-h-[28px] border-l-2 border-[#1C1917] cursor-pointer transition-colors ${
+                    isRadio
+                      ? 'bg-[#E5B85B] text-[#1C1917]'
+                      : 'bg-transparent text-[#5C554F] hover:text-[#1C1917]'
+                  }`}
+                >
+                  RADIO
+                </button>
+              </div>
             </div>
 
             {/* Inset screen */}
             <div className="bg-[#2A241E] text-[#F6F1E3] border-2 border-[#1C1917] shadow-[inset_0_2px_0_rgba(0,0,0,0.45)] px-2.5 py-2">
-              {hasTracks && activeTrack ? (
+              {isRadio ? (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <DeckPlayerSprite playing={deckPlaying && radioStatus === 'playing'} />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-sans font-bold text-[12px] text-[#FFE194] truncate leading-tight">
+                          {activeStation.title}
+                        </p>
+                        <p className="font-mono text-[10px] text-[#D8D0C4] leading-tight mt-0.5 truncate">
+                          {radioStatus === 'connecting'
+                            ? 'Connecting...'
+                            : radioStatus === 'playing'
+                            ? 'Live Stream'
+                            : radioStatus === 'error'
+                            ? 'Stream unavailable'
+                            : activeStation.subtitle}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`font-pixel text-[7px] px-1.5 py-0.5 border border-[#1C1917] shrink-0 leading-none ${
+                        radioStatus === 'playing'
+                          ? 'bg-[#D9534F] text-[#FFFDF7]'
+                          : radioStatus === 'connecting'
+                          ? 'bg-[#E5B85B] text-[#1C1917]'
+                          : radioStatus === 'error'
+                          ? 'bg-[#8B2626] text-[#FFFDF7]'
+                          : 'bg-[#4A4138] text-[#EFE7D4]'
+                      }`}
+                    >
+                      {radioStatus === 'connecting'
+                        ? 'WAIT'
+                        : radioStatus === 'error'
+                        ? 'ERR'
+                        : 'LIVE'}
+                    </span>
+                  </div>
+                  {radioError && (
+                    <p
+                      className="font-mono text-[10px] text-[#F7B08A] leading-snug pt-1 border-t border-[#4A4138]"
+                      role="status"
+                    >
+                      {radioError}
+                    </p>
+                  )}
+                </div>
+              ) : hasTracks && activeTrack ? (
                 <div className="flex items-center justify-between gap-2 min-w-0">
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <DeckPlayerSprite playing={deckPlaying} />
@@ -405,23 +534,31 @@ export function SoundSystemDrawer({
             </div>
 
             {/* Transport row */}
-            <div className="grid grid-cols-4 gap-2">
+            <div className={`grid gap-2 ${isRadio ? 'grid-cols-3' : 'grid-cols-4'}`}>
               <button
                 type="button"
-                disabled={!hasTracks}
+                disabled={!canPlay}
                 onClick={prevTrack}
-                aria-label="Previous track"
+                aria-label={isRadio ? 'Previous station' : 'Previous track'}
                 className="zine-btn-sm bg-[#E6DEC8] text-[#1C1917] min-h-[40px] flex items-center justify-center"
               >
                 <AudioIcon name="prev" className="w-4 h-4" />
               </button>
               <button
                 type="button"
-                disabled={!hasTracks}
+                disabled={!canPlay}
                 onClick={togglePlay}
-                aria-label={musicPlaying ? 'Pause music' : 'Play music'}
+                aria-label={
+                  isRadio
+                    ? musicPlaying
+                      ? 'Stop radio'
+                      : 'Play radio'
+                    : musicPlaying
+                    ? 'Pause music'
+                    : 'Play music'
+                }
                 className={`zine-btn-sm min-h-[40px] flex items-center justify-center ${
-                  hasTracks
+                  canPlay
                     ? musicPlaying
                       ? 'bg-[#E5B85B] text-[#1C1917]'
                       : 'bg-[#E6DEC8] text-[#1C1917]'
@@ -432,25 +569,27 @@ export function SoundSystemDrawer({
               </button>
               <button
                 type="button"
-                disabled={!hasTracks}
+                disabled={!canPlay}
                 onClick={nextTrack}
-                aria-label="Next track"
+                aria-label={isRadio ? 'Next station' : 'Next track'}
                 className="zine-btn-sm bg-[#E6DEC8] text-[#1C1917] min-h-[40px] flex items-center justify-center"
               >
                 <AudioIcon name="next" className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                disabled={!hasTracks}
-                onClick={toggleShuffle}
-                aria-label="Toggle shuffle"
-                className={`zine-btn-sm min-h-[40px] font-pixel text-[8px] flex items-center justify-center gap-1 ${
-                  shuffle && hasTracks ? 'bg-[#E5B85B] text-[#1C1917]' : 'bg-[#E6DEC8] text-[#1C1917]'
-                }`}
-              >
-                <AudioIcon name="shuffle" className="w-3.5 h-3.5" />
-                <span>SHUF</span>
-              </button>
+              {!isRadio && (
+                <button
+                  type="button"
+                  disabled={!hasTracks}
+                  onClick={toggleShuffle}
+                  aria-label="Toggle shuffle"
+                  className={`zine-btn-sm min-h-[40px] font-pixel text-[8px] flex items-center justify-center gap-1 ${
+                    shuffle && hasTracks ? 'bg-[#E5B85B] text-[#1C1917]' : 'bg-[#E6DEC8] text-[#1C1917]'
+                  }`}
+                >
+                  <AudioIcon name="shuffle" className="w-3.5 h-3.5" />
+                  <span>SHUF</span>
+                </button>
+              )}
             </div>
 
             {/* Music volume slider */}
@@ -461,10 +600,10 @@ export function SoundSystemDrawer({
                 min={0}
                 max={1}
                 step={0.02}
-                disabled={!hasTracks}
+                disabled={!canPlay}
                 value={musicVolume}
                 onChange={(e) => setMusicVolume(Number(e.target.value))}
-                aria-label="Radio volume"
+                aria-label={isRadio ? 'Live radio volume' : 'Music volume'}
                 className={`${sliderClass} flex-1 min-w-0`}
               />
               <span className="font-pixel text-[9px] text-[#1C1917] tabular-nums w-8 text-right shrink-0">
@@ -472,32 +611,75 @@ export function SoundSystemDrawer({
               </span>
             </div>
 
-            {/* Compact tracklist preview (title + M:SS only) */}
-            {hasTracks && (
-              <div className="flex flex-col gap-1.5 max-h-[162px] overflow-y-auto zine-scroll pr-0.5">
-                {tracks.map((track) => {
-                  const selected = activeTrack?.id === track.id;
+            {/* Tracklist or Radio station presets */}
+            {isRadio ? (
+              <div className="flex flex-col gap-1.5">
+                {radioStations.map((station) => {
+                  const selected = activeStation.id === station.id;
+                  const isLive = selected && radioStatus === 'playing' && !muted;
                   return (
                     <button
-                      key={track.id}
+                      key={station.id}
                       type="button"
-                      onClick={() => selectTrack(track.id)}
-                      className={`w-full text-left px-2.5 py-2 border-2 border-[#1C1917] flex items-center justify-between gap-2 transition-colors ${
+                      onClick={() => selectStation(station.id)}
+                      className={`w-full text-left px-2.5 py-2 border-2 border-[#1C1917] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         selected ? 'bg-[#FFE194]' : 'bg-[#FFFDF7] hover:bg-[#FAF0CA]'
                       }`}
                     >
-                      <span className="min-w-0 flex-1 text-[12px] font-bold text-[#1C1917] truncate leading-tight">
-                        {track.title}
-                      </span>
-                      {track.duration && (
-                        <span className="font-pixel text-[8px] text-[#5C554F] tabular-nums shrink-0">
-                          {track.duration}
+                      <span className="min-w-0 flex-1 flex flex-col">
+                        <span className="text-[12px] font-bold text-[#1C1917] truncate leading-tight">
+                          {station.title}
                         </span>
-                      )}
+                        <span className="font-mono text-[10px] text-[#5C554F] leading-tight mt-0.5">
+                          {station.subtitle}
+                        </span>
+                      </span>
+                      <span
+                        className={`font-pixel text-[7px] px-1.5 py-0.5 border border-[#1C1917] shrink-0 leading-none ${
+                          isLive
+                            ? 'bg-[#D9534F] text-[#FFFDF7]'
+                            : selected && radioStatus === 'connecting'
+                            ? 'bg-[#E5B85B] text-[#1C1917]'
+                            : 'bg-[#EFE7D4] text-[#5C554F]'
+                        }`}
+                      >
+                        {isLive
+                          ? 'LIVE'
+                          : selected && radioStatus === 'connecting'
+                          ? '...'
+                          : 'PLAY'}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+            ) : (
+              hasTracks && (
+                <div className="flex flex-col gap-1.5 max-h-[162px] overflow-y-auto zine-scroll pr-0.5">
+                  {tracks.map((track) => {
+                    const selected = activeTrack?.id === track.id;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => selectTrack(track.id)}
+                        className={`w-full text-left px-2.5 py-2 border-2 border-[#1C1917] flex items-center justify-between gap-2 transition-colors ${
+                          selected ? 'bg-[#FFE194]' : 'bg-[#FFFDF7] hover:bg-[#FAF0CA]'
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1 text-[12px] font-bold text-[#1C1917] truncate leading-tight">
+                          {track.title}
+                        </span>
+                        {track.duration && (
+                          <span className="font-pixel text-[8px] text-[#5C554F] tabular-nums shrink-0">
+                            {track.duration}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )
             )}
           </section>
 

@@ -19,6 +19,12 @@ import {
   type AmbienceState,
 } from './ambience';
 import { ENABLED_TRACKS, type AudioTrack } from './tracks';
+import {
+  RADIO_STATIONS,
+  type AudioMode,
+  type RadioStation,
+  type RadioStatus,
+} from './radioStations';
 import type { AtmosphereMode } from '../lib/types';
 
 const STORAGE_KEY = 'tiny_apts_audio_v1';
@@ -26,10 +32,12 @@ const FADE_STEPS = 16;
 const AUTO_ADVANCE_FADE_MS = 500;
 const MANUAL_PLAY_FADE_MS = 600;
 const MANUAL_PAUSE_FADE_MS = 350;
+const RADIO_ERROR_MESSAGE = 'Stream unavailable — try next station';
 
 interface PersistedAudioPrefs {
   musicVolume: number;
   activeTrackId: string | null;
+  activeStationId: string;
   shuffle: boolean;
   muted: boolean;
   ambience: AmbienceState;
@@ -62,14 +70,18 @@ function isAbortError(err: unknown): boolean {
   );
 }
 
-function updateMediaSession(track: AudioTrack | null, isPlayingAny: boolean): void {
+function updateMediaSession(
+  title: string | null,
+  artist: string,
+  isPlayingAny: boolean
+): void {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   try {
     const ms = navigator.mediaSession;
-    if (track && 'MediaMetadata' in window) {
+    if (title && 'MediaMetadata' in window) {
       ms.metadata = new window.MediaMetadata({
-        title: track.title,
-        artist: '',
+        title,
+        artist,
         album: 'Tiny Apartments',
         artwork: [
           {
@@ -90,6 +102,7 @@ function loadPrefs(): PersistedAudioPrefs {
   const defaults: PersistedAudioPrefs = {
     musicVolume: 0.75,
     activeTrackId: ENABLED_TRACKS[0]?.id ?? null,
+    activeStationId: RADIO_STATIONS[0].id,
     shuffle: false,
     muted: false,
     ambience: {
@@ -107,6 +120,10 @@ function loadPrefs(): PersistedAudioPrefs {
     const parsed = JSON.parse(raw) as Partial<PersistedAudioPrefs>;
     const savedId = typeof parsed.activeTrackId === 'string' ? parsed.activeTrackId : null;
     const validTrack = ENABLED_TRACKS.find((t) => t.id === savedId)?.id ?? defaults.activeTrackId;
+    const savedStationId =
+      typeof parsed.activeStationId === 'string' ? parsed.activeStationId : null;
+    const validStation =
+      RADIO_STATIONS.find((s) => s.id === savedStationId)?.id ?? defaults.activeStationId;
 
     const readLayer = (id: AmbienceLayerId) => {
       const candidate = parsed.ambience?.[id];
@@ -119,6 +136,7 @@ function loadPrefs(): PersistedAudioPrefs {
     return {
       musicVolume: clamp01(parsed.musicVolume ?? NaN, defaults.musicVolume),
       activeTrackId: validTrack,
+      activeStationId: validStation,
       shuffle: Boolean(parsed.shuffle),
       muted: Boolean(parsed.muted),
       ambience: {
@@ -144,8 +162,13 @@ function savePrefs(prefs: PersistedAudioPrefs): void {
 }
 
 export interface AudioContextValue {
+  audioMode: AudioMode;
   tracks: AudioTrack[];
   activeTrack: AudioTrack | null;
+  radioStations: readonly RadioStation[];
+  activeStation: RadioStation;
+  radioStatus: RadioStatus;
+  radioError: string | null;
   musicPlaying: boolean;
   musicVolume: number;
   shuffle: boolean;
@@ -158,8 +181,10 @@ export interface AudioContextValue {
   anySoundActive: boolean;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  setAudioMode: (mode: AudioMode) => void;
   togglePlay: () => void;
   selectTrack: (trackId: string) => void;
+  selectStation: (stationId: string) => void;
   nextTrack: () => void;
   prevTrack: () => void;
   toggleShuffle: () => void;
@@ -176,8 +201,13 @@ const AudioStoreContext = createContext<AudioContextValue | null>(null);
 
 export function AudioProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(() => loadPrefs(), []);
+  // Always start in local 'tracks' mode so initial load stays instant with zero stream buffering
+  const [audioMode, setAudioModeState] = useState<AudioMode>('tracks');
   const [musicVolume, setMusicVolumeState] = useState(initial.musicVolume);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(initial.activeTrackId);
+  const [activeStationId, setActiveStationId] = useState<string>(initial.activeStationId);
+  const [radioStatus, setRadioStatus] = useState<RadioStatus>('idle');
+  const [radioError, setRadioError] = useState<string | null>(null);
   const [shuffle, setShuffle] = useState(initial.shuffle);
   const [muted, setMuted] = useState(initial.muted);
   const [ambience, setAmbience] = useState<AmbienceState>(initial.ambience);
@@ -191,8 +221,15 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const [loadedDurations, setLoadedDurations] = useState<Record<string, string>>({});
 
   // Persistent refs kept synchronously in sync with state so DOM events never read stale closures
+  const audioModeRef = useRef<AudioMode>('tracks');
   const enabledTracksRef = useRef<AudioTrack[]>(ENABLED_TRACKS);
   const activeTrackIdRef = useRef<string | null>(initial.activeTrackId);
+  const activeStationIdRef = useRef<string>(initial.activeStationId);
+  const radioStatusRef = useRef<RadioStatus>('idle');
+  const radioShouldPlayRef = useRef<boolean>(false);
+  const radioTriedFallbackRef = useRef<string | null>(null);
+  const isRadioStoppingRef = useRef<boolean>(false);
+  const radioRequestIdRef = useRef<number>(0);
   const shuffleRef = useRef<boolean>(initial.shuffle);
   const musicVolumeRef = useRef<number>(initial.musicVolume);
   const mutedRef = useRef<boolean>(initial.muted);
@@ -207,6 +244,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCleanupRef = useRef<(() => void) | null>(null);
+  const radioAudioRef = useRef<HTMLAudioElement | null>(null);
+  const radioCleanupRef = useRef<(() => void) | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
   const retryTimerRef = useRef<number | null>(null);
   const retriedTrackRef = useRef<string | null>(null);
@@ -215,13 +254,23 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     savePrefs({
       musicVolume,
       activeTrackId,
+      activeStationId,
       shuffle,
       muted,
       ambience,
       weatherSync,
       cracklePinned,
     });
-  }, [musicVolume, activeTrackId, shuffle, muted, ambience, weatherSync, cracklePinned]);
+  }, [
+    musicVolume,
+    activeTrackId,
+    activeStationId,
+    shuffle,
+    muted,
+    ambience,
+    weatherSync,
+    cracklePinned,
+  ]);
 
   useEffect(() => subscribeAmbienceLoadStatus(setLayerLoadStatus), []);
 
@@ -237,6 +286,11 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const activeTrack = useMemo(
     () => tracks.find((t) => t.id === activeTrackId) ?? tracks[0] ?? null,
     [tracks, activeTrackId]
+  );
+
+  const activeStation = useMemo(
+    () => RADIO_STATIONS.find((s) => s.id === activeStationId) ?? RADIO_STATIONS[0],
+    [activeStationId]
   );
 
   const clearFade = useCallback(() => {
@@ -336,7 +390,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         const current =
           enabledTracksRef.current.find((t) => t.id === activeTrackIdRef.current) ?? null;
         updateMediaSession(
-          current,
+          current?.title ?? null,
+          '',
           !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
         );
       }
@@ -438,6 +493,213 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     return el;
   }, [clearRetry, fadeAudioTo, getAdjacentTrack]);
 
+  const stopRadioElement = useCallback(
+    (nextStatus: RadioStatus = 'idle', nextError: string | null = null) => {
+      radioRequestIdRef.current += 1;
+      radioShouldPlayRef.current = false;
+      radioStatusRef.current = nextStatus;
+      setRadioStatus(nextStatus);
+      setRadioError(nextError);
+
+      const el = radioAudioRef.current;
+      if (el) {
+        isRadioStoppingRef.current = true;
+        try {
+          el.pause();
+          el.src = '';
+          el.removeAttribute('src');
+          el.load();
+        } catch {
+          // Ignore unload errors on older browsers
+        }
+        isRadioStoppingRef.current = false;
+      }
+    },
+    []
+  );
+
+  const pauseLocalTrackImmediate = useCallback(() => {
+    playRequestIdRef.current += 1;
+    clearRetry();
+    clearFade();
+    shouldPlayRef.current = false;
+    const el = audioRef.current;
+    if (el) {
+      isSwitchingRef.current = true;
+      try {
+        el.pause();
+        el.volume = 0;
+      } catch {
+        // Ignore pause errors
+      }
+      isSwitchingRef.current = false;
+    }
+  }, [clearFade, clearRetry]);
+
+  const startRadioStreamRef = useRef<
+    | ((station: RadioStation, opts: { fromUserGesture: boolean; useFallback?: boolean }) => void)
+    | null
+  >(null);
+
+  const ensureRadioAudioElement = useCallback((): HTMLAudioElement => {
+    if (radioAudioRef.current) return radioAudioRef.current;
+
+    const el = new Audio();
+    // Explicitly omit crossOrigin so CORS-less Shoutcast/Icecast streams play reliably
+    el.preload = 'none';
+    el.loop = false;
+    el.volume = mutedRef.current ? 0 : musicVolumeRef.current;
+
+    const handlePlaying = () => {
+      if (isRadioStoppingRef.current || !radioShouldPlayRef.current) return;
+      radioStatusRef.current = 'playing';
+      setRadioStatus('playing');
+      setRadioError(null);
+      musicPlayingRef.current = true;
+      setMusicPlaying(true);
+      const station =
+        RADIO_STATIONS.find((s) => s.id === activeStationIdRef.current) ?? RADIO_STATIONS[0];
+      updateMediaSession(station.title, station.subtitle, !mutedRef.current);
+    };
+
+    const handleWaiting = () => {
+      if (isRadioStoppingRef.current || !radioShouldPlayRef.current) return;
+      radioStatusRef.current = 'connecting';
+      setRadioStatus('connecting');
+    };
+
+    const handlePause = () => {
+      if (isRadioStoppingRef.current) return;
+      if (radioShouldPlayRef.current || audioModeRef.current === 'radio') {
+        radioShouldPlayRef.current = false;
+        radioStatusRef.current = 'idle';
+        setRadioStatus('idle');
+        musicPlayingRef.current = false;
+        setMusicPlaying(false);
+        const station =
+          RADIO_STATIONS.find((s) => s.id === activeStationIdRef.current) ?? RADIO_STATIONS[0];
+        updateMediaSession(
+          station.title,
+          station.subtitle,
+          !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+        );
+      }
+    };
+
+    const handleError = () => {
+      if (isRadioStoppingRef.current || !radioShouldPlayRef.current) return;
+      const station =
+        RADIO_STATIONS.find((s) => s.id === activeStationIdRef.current) ?? RADIO_STATIONS[0];
+      if (station.fallbackUrl && radioTriedFallbackRef.current !== station.id) {
+        radioTriedFallbackRef.current = station.id;
+        startRadioStreamRef.current?.(station, { fromUserGesture: false, useFallback: true });
+        return;
+      }
+      radioTriedFallbackRef.current = null;
+      stopRadioElement('error', RADIO_ERROR_MESSAGE);
+      musicPlayingRef.current = false;
+      setMusicPlaying(false);
+      updateMediaSession(
+        station.title,
+        station.subtitle,
+        !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+      );
+    };
+
+    el.addEventListener('playing', handlePlaying);
+    el.addEventListener('canplay', handlePlaying);
+    el.addEventListener('waiting', handleWaiting);
+    el.addEventListener('pause', handlePause);
+    el.addEventListener('error', handleError);
+
+    radioCleanupRef.current = () => {
+      el.removeEventListener('playing', handlePlaying);
+      el.removeEventListener('canplay', handlePlaying);
+      el.removeEventListener('waiting', handleWaiting);
+      el.removeEventListener('pause', handlePause);
+      el.removeEventListener('error', handleError);
+    };
+
+    radioAudioRef.current = el;
+    return el;
+  }, [stopRadioElement]);
+
+  const startRadioStream = useCallback(
+    (station: RadioStation, opts: { fromUserGesture: boolean; useFallback?: boolean }) => {
+      // Guarantee local tracks and live radio never overlap
+      pauseLocalTrackImmediate();
+
+      if (opts.fromUserGesture) {
+        unlockAmbienceContext();
+        radioTriedFallbackRef.current = null;
+      }
+      if (opts.fromUserGesture && mutedRef.current) {
+        mutedRef.current = false;
+        setMuted(false);
+        syncAmbience(ambienceRef.current, false, true);
+      }
+
+      audioModeRef.current = 'radio';
+      setAudioModeState('radio');
+      activeStationIdRef.current = station.id;
+      setActiveStationId(station.id);
+
+      const el = ensureRadioAudioElement();
+      const requestId = ++radioRequestIdRef.current;
+      const streamUrl = opts.useFallback && station.fallbackUrl ? station.fallbackUrl : station.url;
+
+      isRadioStoppingRef.current = true;
+      try {
+        el.pause();
+        el.src = streamUrl;
+        el.volume = mutedRef.current ? 0 : musicVolumeRef.current;
+        el.load();
+      } catch {
+        // Ignore load errors and handle below
+      }
+      isRadioStoppingRef.current = false;
+
+      radioShouldPlayRef.current = true;
+      radioStatusRef.current = 'connecting';
+      setRadioStatus('connecting');
+      setRadioError(null);
+      musicPlayingRef.current = true;
+      setMusicPlaying(true);
+      updateMediaSession(station.title, station.subtitle, !mutedRef.current);
+
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.catch((err) => {
+          if (requestId !== radioRequestIdRef.current || isRadioStoppingRef.current) return;
+          if (isAbortError(err)) return;
+          if (station.fallbackUrl && radioTriedFallbackRef.current !== station.id) {
+            radioTriedFallbackRef.current = station.id;
+            startRadioStreamRef.current?.(station, { fromUserGesture: false, useFallback: true });
+            return;
+          }
+          radioTriedFallbackRef.current = null;
+          stopRadioElement('error', RADIO_ERROR_MESSAGE);
+          musicPlayingRef.current = false;
+          setMusicPlaying(false);
+          updateMediaSession(
+            station.title,
+            station.subtitle,
+            !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+          );
+        });
+      }
+    },
+    [ensureRadioAudioElement, pauseLocalTrackImmediate, stopRadioElement]
+  );
+
+  startRadioStreamRef.current = startRadioStream;
+
+  const getAdjacentStation = useCallback((currentId: string, dir: 1 | -1): RadioStation => {
+    const idx = RADIO_STATIONS.findIndex((s) => s.id === currentId);
+    const nextIdx = idx === -1 ? 0 : (idx + dir + RADIO_STATIONS.length) % RADIO_STATIONS.length;
+    return RADIO_STATIONS[nextIdx];
+  }, []);
+
   const startTrackNow = useCallback(
     (
       track: AudioTrack,
@@ -449,6 +711,10 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       }
     ) => {
       if (!track.enabled) return;
+      // Guarantee live radio stops and unloads before any local track plays
+      stopRadioElement('idle', null);
+      audioModeRef.current = 'tracks';
+      setAudioModeState('tracks');
       clearRetry();
       clearFade();
 
@@ -485,7 +751,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         el.volume = 0;
         isSwitchingRef.current = false;
         updateMediaSession(
-          track,
+          track.title,
+          '',
           !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
         );
         return;
@@ -497,7 +764,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
       const targetVol = mutedRef.current ? 0 : musicVolumeRef.current;
       el.volume = 0;
-      updateMediaSession(track, !mutedRef.current);
+      updateMediaSession(track.title, '', !mutedRef.current);
 
       const p = el.play();
       if (p && typeof p.then === 'function') {
@@ -515,7 +782,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
           musicPlayingRef.current = false;
           setMusicPlaying(false);
           updateMediaSession(
-            track,
+            track.title,
+            '',
             !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
           );
         });
@@ -524,12 +792,76 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         fadeAudioTo(el, targetVol, opts.fadeInMs);
       }
     },
-    [clearFade, clearRetry, ensureAudioElement, fadeAudioTo]
+    [clearFade, clearRetry, ensureAudioElement, fadeAudioTo, stopRadioElement]
   );
 
   startTrackRef.current = startTrackNow;
 
+  const setAudioMode = useCallback(
+    (nextMode: AudioMode) => {
+      if (nextMode === audioModeRef.current) return;
+      if (nextMode === 'radio') {
+        pauseLocalTrackImmediate();
+        musicPlayingRef.current = false;
+        setMusicPlaying(false);
+        radioStatusRef.current = 'idle';
+        setRadioStatus('idle');
+        setRadioError(null);
+        audioModeRef.current = 'radio';
+        setAudioModeState('radio');
+        const station =
+          RADIO_STATIONS.find((s) => s.id === activeStationIdRef.current) ?? RADIO_STATIONS[0];
+        updateMediaSession(
+          station.title,
+          station.subtitle,
+          !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+        );
+      } else {
+        stopRadioElement('idle', null);
+        musicPlayingRef.current = false;
+        setMusicPlaying(false);
+        audioModeRef.current = 'tracks';
+        setAudioModeState('tracks');
+        const current =
+          enabledTracksRef.current.find((t) => t.id === activeTrackIdRef.current) ??
+          enabledTracksRef.current[0] ??
+          null;
+        updateMediaSession(
+          current?.title ?? null,
+          '',
+          !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+        );
+      }
+    },
+    [pauseLocalTrackImmediate, stopRadioElement]
+  );
+
   const togglePlay = useCallback(() => {
+    if (audioModeRef.current === 'radio') {
+      unlockAmbienceContext();
+      if (
+        radioShouldPlayRef.current ||
+        radioStatusRef.current === 'connecting' ||
+        radioStatusRef.current === 'playing'
+      ) {
+        stopRadioElement('idle', null);
+        musicPlayingRef.current = false;
+        setMusicPlaying(false);
+        const station =
+          RADIO_STATIONS.find((s) => s.id === activeStationIdRef.current) ?? RADIO_STATIONS[0];
+        updateMediaSession(
+          station.title,
+          station.subtitle,
+          !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+        );
+        return;
+      }
+      const station =
+        RADIO_STATIONS.find((s) => s.id === activeStationIdRef.current) ?? RADIO_STATIONS[0];
+      startRadioStream(station, { fromUserGesture: true });
+      return;
+    }
+
     if (enabledTracksRef.current.length === 0) return;
     unlockAmbienceContext();
 
@@ -551,7 +883,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       const current =
         enabledTracksRef.current.find((t) => t.id === activeTrackIdRef.current) ?? null;
       updateMediaSession(
-        current,
+        current?.title ?? null,
+        '',
         !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
       );
       return;
@@ -568,7 +901,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         fadeInMs: MANUAL_PLAY_FADE_MS,
       });
     }
-  }, [clearRetry, fadeAudioTo, startTrackNow]);
+  }, [clearRetry, fadeAudioTo, startRadioStream, startTrackNow, stopRadioElement]);
 
   const selectTrack = useCallback(
     (trackId: string) => {
@@ -584,7 +917,33 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     [startTrackNow]
   );
 
+  const selectStation = useCallback(
+    (stationId: string) => {
+      const station = RADIO_STATIONS.find((s) => s.id === stationId);
+      if (!station) return;
+      startRadioStream(station, { fromUserGesture: true });
+    },
+    [startRadioStream]
+  );
+
   const nextTrack = useCallback(() => {
+    if (audioModeRef.current === 'radio') {
+      const next = getAdjacentStation(activeStationIdRef.current, 1);
+      if (radioShouldPlayRef.current || radioStatusRef.current === 'error') {
+        startRadioStream(next, { fromUserGesture: true });
+      } else {
+        activeStationIdRef.current = next.id;
+        setActiveStationId(next.id);
+        setRadioError(null);
+        updateMediaSession(
+          next.title,
+          next.subtitle,
+          !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+        );
+      }
+      return;
+    }
+
     const next = getAdjacentTrack(activeTrackIdRef.current, 1);
     if (!next) return;
     startTrackNow(next, {
@@ -593,9 +952,26 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       unmuteIfNeeded: false,
       fadeInMs: AUTO_ADVANCE_FADE_MS,
     });
-  }, [getAdjacentTrack, startTrackNow]);
+  }, [getAdjacentStation, getAdjacentTrack, startRadioStream, startTrackNow]);
 
   const prevTrack = useCallback(() => {
+    if (audioModeRef.current === 'radio') {
+      const prev = getAdjacentStation(activeStationIdRef.current, -1);
+      if (radioShouldPlayRef.current || radioStatusRef.current === 'error') {
+        startRadioStream(prev, { fromUserGesture: true });
+      } else {
+        activeStationIdRef.current = prev.id;
+        setActiveStationId(prev.id);
+        setRadioError(null);
+        updateMediaSession(
+          prev.title,
+          prev.subtitle,
+          !mutedRef.current && isAnyAmbienceEnabled(ambienceRef.current)
+        );
+      }
+      return;
+    }
+
     const prev = getAdjacentTrack(activeTrackIdRef.current, -1);
     if (!prev) return;
     startTrackNow(prev, {
@@ -604,7 +980,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       unmuteIfNeeded: false,
       fadeInMs: AUTO_ADVANCE_FADE_MS,
     });
-  }, [getAdjacentTrack, startTrackNow]);
+  }, [getAdjacentStation, getAdjacentTrack, startRadioStream, startTrackNow]);
 
   const toggleShuffle = useCallback(() => {
     const next = !shuffleRef.current;
@@ -622,6 +998,10 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         clearFade();
         el.volume = clamped;
       }
+      const radioEl = radioAudioRef.current;
+      if (radioEl && !mutedRef.current) {
+        radioEl.volume = clamped;
+      }
     },
     [clearFade]
   );
@@ -638,6 +1018,10 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         nextMuted ? 0 : shouldPlayRef.current ? musicVolumeRef.current : 0,
         220
       );
+    }
+    const radioEl = radioAudioRef.current;
+    if (radioEl) {
+      radioEl.volume = nextMuted ? 0 : musicVolumeRef.current;
     }
   }, [fadeAudioTo]);
 
@@ -766,8 +1150,20 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   // Keep Media Session metadata & playbackState synced with React state
   useEffect(() => {
-    updateMediaSession(activeTrack, !muted && (musicPlaying || anyAmbienceActive));
-  }, [activeTrack, anyAmbienceActive, musicPlaying, muted]);
+    if (audioMode === 'radio') {
+      updateMediaSession(
+        activeStation.title,
+        activeStation.subtitle,
+        !muted && (musicPlaying || anyAmbienceActive)
+      );
+    } else {
+      updateMediaSession(
+        activeTrack?.title ?? null,
+        '',
+        !muted && (musicPlaying || anyAmbienceActive)
+      );
+    }
+  }, [activeStation, activeTrack, anyAmbienceActive, audioMode, musicPlaying, muted]);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -780,13 +1176,14 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       }
     };
     bind('play', () => {
-      if (enabledTracksRef.current.length > 0 && !shouldPlayRef.current) togglePlay();
+      const canPlay = audioModeRef.current === 'radio' || enabledTracksRef.current.length > 0;
+      if (canPlay && !musicPlayingRef.current) togglePlay();
     });
     bind('pause', () => {
-      if (shouldPlayRef.current) togglePlay();
+      if (musicPlayingRef.current) togglePlay();
     });
-    bind('previoustrack', enabledTracksRef.current.length > 0 ? prevTrack : null);
-    bind('nexttrack', enabledTracksRef.current.length > 0 ? nextTrack : null);
+    bind('previoustrack', prevTrack);
+    bind('nexttrack', nextTrack);
     return () => {
       bind('play', null);
       bind('pause', null);
@@ -809,16 +1206,35 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         audioRef.current.src = '';
         audioRef.current = null;
       }
+      if (radioCleanupRef.current) {
+        radioCleanupRef.current();
+        radioCleanupRef.current = null;
+      }
+      if (radioAudioRef.current) {
+        isRadioStoppingRef.current = true;
+        radioAudioRef.current.pause();
+        radioAudioRef.current.src = '';
+        radioAudioRef.current.removeAttribute('src');
+        radioAudioRef.current.load();
+        radioAudioRef.current = null;
+      }
       isSwitchingRef.current = false;
+      isRadioStoppingRef.current = false;
       shouldPlayRef.current = false;
+      radioShouldPlayRef.current = false;
       musicPlayingRef.current = false;
     };
   }, [clearFade, clearRetry]);
 
   const value = useMemo<AudioContextValue>(
     () => ({
+      audioMode,
       tracks,
       activeTrack,
+      radioStations: RADIO_STATIONS,
+      activeStation,
+      radioStatus,
+      radioError,
       musicPlaying,
       musicVolume,
       shuffle,
@@ -831,8 +1247,10 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       anySoundActive,
       drawerOpen,
       setDrawerOpen,
+      setAudioMode,
       togglePlay,
       selectTrack,
+      selectStation,
       nextTrack,
       prevTrack,
       toggleShuffle,
@@ -845,8 +1263,12 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       setWeatherSync,
     }),
     [
+      audioMode,
       tracks,
       activeTrack,
+      activeStation,
+      radioStatus,
+      radioError,
       ambience,
       layerLoadStatus,
       weatherSync,
@@ -861,6 +1283,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       prevTrack,
       quickToggleActive,
       selectTrack,
+      selectStation,
+      setAudioMode,
       setAmbienceVolume,
       setMusicVolume,
       shuffle,
