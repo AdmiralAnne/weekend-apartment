@@ -217,6 +217,32 @@ service cloud.firestore {
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
 
+    function isValidVoiceNote(data, unitId) {
+      return data.keys().hasAll([
+          'roomId', 'senderId', 'senderName', 'audioData',
+          'mimeType', 'durationSec', 'createdAt', 'expireAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'senderId', 'senderName', 'audioData',
+          'mimeType', 'durationSec', 'createdAt', 'expireAt'
+        ])
+        && isValidUnitId(data.roomId)
+        && data.roomId == unitId
+        && data.senderId is string && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 14
+        && data.mimeType is string && data.mimeType.size() >= 6 && data.mimeType.size() <= 64
+        && data.mimeType.matches('^audio/[a-zA-Z0-9.+-]+(;.*)?$')
+        && data.audioData is string
+        && data.audioData.size() >= 32
+        && data.audioData.size() <= 650000
+        && data.audioData[0:11] == 'data:audio/'
+        && data.durationSec is int && data.durationSec >= 1 && data.durationSec <= 20
+        && data.createdAt is timestamp && data.createdAt == request.time
+        && data.expireAt is timestamp
+        && data.expireAt > request.time
+        && data.expireAt <= request.time + duration.value(25, 'h');
+    }
+
     function isValidAppFeedback(data) {
       return data.keys().hasAll([
           'uid', 'name', 'platform', 'note',
@@ -587,6 +613,39 @@ service cloud.firestore {
             && isValidUnitId(unitId)
             && isValidId(visitorUid)
             && (isUnitOwner(towerId, unitId) || isTowerHost(towerId));
+        }
+
+        // /towers/{towerId}/units/{unitId}/voiceNotes/{noteId}
+        // 24-hour expiring voice notes (max 20s, low-bitrate base64 data URL).
+        // Privacy matches stamps/privateNotes: list is unit-owner only; sender or owner can get/delete.
+        match /voiceNotes/{noteId} {
+          allow get: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(noteId)
+            && (isUnitOwner(towerId, unitId) || existing().senderId == request.auth.uid);
+
+          allow list: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isUnitOwner(towerId, unitId);
+
+          allow create: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(noteId)
+            && exists(unitPath(towerId, unitId))
+            && get(unitPath(towerId, unitId)).data.occupied == true
+            && get(unitPath(towerId, unitId)).data.ownerUid != request.auth.uid
+            && isValidVoiceNote(incoming(), unitId);
+
+          allow update: if false;
+
+          allow delete: if isSignedIn()
+            && isValidTowerCode(towerId)
+            && isValidUnitId(unitId)
+            && isValidId(noteId)
+            && (isUnitOwner(towerId, unitId) || existing().senderId == request.auth.uid);
         }
       }
 

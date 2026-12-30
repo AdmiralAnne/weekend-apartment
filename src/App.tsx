@@ -141,6 +141,7 @@ import {
 } from './components/AccountModals';
 import { CustomizeSheet, type RoomDraft } from './components/CustomizeSheet';
 import { TarotRevealModal, type TarotRevealState } from './components/TarotRevealModal';
+import { VoiceNoteModal } from './components/VoiceNoteModal';
 import {
   DisplayNameSheet,
   DropGiftModal,
@@ -334,7 +335,7 @@ function TinyWalkUpApp() {
 
   const [activeUnitId, setActiveUnitId] = useState<UnitId | null>(null);
   const [activeHotspot, setActiveHotspot] = useState<HotspotId | null>(null);
-  const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>('inbox');
+  const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'voice' | 'sent'>('inbox');
   const [shelfTab, setShelfTab] = useState<'books' | 'decor'>('books');
   const [nowWatchingOptimistic, setNowWatchingOptimistic] = useState<{
     key: string;
@@ -519,6 +520,7 @@ function TinyWalkUpApp() {
   const [dropGiftModalOpen, setDropGiftModalOpen] = useState(false);
   const [ownerGiftModalOpen, setOwnerGiftModalOpen] = useState(false);
   const [peekGiftModalOpen, setPeekGiftModalOpen] = useState(false);
+  const [voiceNoteModalOpen, setVoiceNoteModalOpen] = useState(false);
   const [giftBusy, setGiftBusy] = useState(false);
   const [slideDir, setSlideDir] = useState<'up' | 'down' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -558,6 +560,7 @@ function TinyWalkUpApp() {
     setShowInstallModal(false);
     setShowWaitlistModal(false);
     setWeatherMenuOpen(false);
+    setVoiceNoteModalOpen(false);
     setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
@@ -583,6 +586,7 @@ function TinyWalkUpApp() {
     setShowInstallModal(false);
     setShowWaitlistModal(false);
     setWeatherMenuOpen(false);
+    setVoiceNoteModalOpen(false);
     setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
@@ -602,6 +606,7 @@ function TinyWalkUpApp() {
     setShowInstallModal(false);
     setShowWaitlistModal(false);
     setWeatherMenuOpen(false);
+    setVoiceNoteModalOpen(false);
     setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
@@ -3126,15 +3131,18 @@ function TinyWalkUpApp() {
             rentDueCount={isOwnerOfActive ? rentDueCount : 0}
             totalStampVisits={isOwnerOfActive ? totalStampVisits : 0}
             hasUnreadStamps={isOwnerOfActive ? hasUnreadStamps : false}
-            stampBusy={stampBusy}
-            floatingStamp={floatingStamp}
             slideDir={slideDir}
             onBack={handleBackToTower}
             onOpenWeatherMenu={handleOpenWeatherMenu}
             onOpenEdit={handleOpenEdit}
             onSelectHotspot={handleOpenHotspot}
-            onLeaveStamp={() => {
-              runOrAskName({ type: 'stamp', unitId: activeUnit.unitId });
+            onOpenVoiceNote={() => {
+              if (!uid) {
+                showToast('Sign in first to leave a voice note.');
+                initAuth();
+                return;
+              }
+              setVoiceNoteModalOpen(true);
             }}
             nowWatching={activeNowWatching}
             gifts={visibleUnitGifts}
@@ -3484,6 +3492,20 @@ function TinyWalkUpApp() {
             busy={accountBusy}
             onConfirm={handleConfirmSignOut}
             onCancel={() => closeAccountConfirmModal('signOut')}
+          />
+        )}
+
+        {/* 24-Hour Expiring Voice Note Modal */}
+        {voiceNoteModalOpen && activeUnit && tower && !isOwnerOfActive && (
+          <VoiceNoteModal
+            towerId={tower.code}
+            roomId={activeUnit.unitId}
+            roomOwnerName={activeUnit.ownerName}
+            senderUid={uid}
+            initialSenderName={displayName}
+            onSaveSenderName={saveDisplayName}
+            onSent={() => showToast(`Voice note left for ${activeUnit.unitId}!`)}
+            onClose={() => setVoiceNoteModalOpen(false)}
           />
         )}
 

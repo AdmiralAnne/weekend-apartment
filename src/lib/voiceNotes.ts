@@ -1,0 +1,231 @@
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  Timestamp,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import type { UnitId } from './types';
+
+export const VOICE_NOTE_MAX_DURATION_SEC = 20;
+export const VOICE_NOTE_TTL_MS = 24 * 60 * 60 * 1000;
+/** Target low bitrate (24 kbps) keeps a 20s recording around ~60 KB (~80 KB base64). */
+export const VOICE_NOTE_AUDIO_BPS = 24_000;
+/** Hard ceiling well beneath Firestore's 1 MiB document size limit. */
+export const VOICE_NOTE_MAX_AUDIO_CHARS = 650_000;
+export const VOICE_NOTE_QUERY_LIMIT = 25;
+
+export const VOICE_NOTE_MIME_CANDIDATES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/mp4',
+] as const;
+
+export interface VoiceNoteDoc {
+  id: string;
+  roomId: UnitId;
+  senderId: string;
+  senderName: string;
+  audioData: string;
+  mimeType: string;
+  durationSec: number;
+  createdAt: Timestamp | null;
+  expireAt: Timestamp | null;
+}
+
+export function pickSupportedVoiceMimeType(): string | null {
+  if (typeof window === 'undefined' || typeof MediaRecorder === 'undefined') {
+    return null;
+  }
+  if (typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  for (const candidate of VOICE_NOTE_MIME_CANDIDATES) {
+    try {
+      if (MediaRecorder.isTypeSupported(candidate)) {
+        return candidate;
+      }
+    } catch {
+      // Ignore browser quirks and continue fallback probing
+    }
+  }
+  return '';
+}
+
+export function normalizeVoiceMimeType(raw: string): string {
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned.startsWith('audio/')) {
+    return cleaned.slice(0, 64);
+  }
+  return 'audio/webm';
+}
+
+export function isValidAudioDataUrl(dataUrl: string): boolean {
+  if (typeof dataUrl !== 'string') return false;
+  if (dataUrl.length < 32 || dataUrl.length > VOICE_NOTE_MAX_AUDIO_CHARS) return false;
+  return /^data:audio\/[a-zA-Z0-9.+-]+(?:;[a-zA-Z0-9.,=_-]+)*;base64,[A-Za-z0-9+/=]+$/.test(
+    dataUrl
+  );
+}
+
+export function blobToBase64DataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Could not encode audio recording.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Could not read audio recording.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function formatVoiceDuration(seconds: number): string {
+  const safe = Math.max(0, Math.min(VOICE_NOTE_MAX_DURATION_SEC, Math.round(seconds)));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function getVoiceNoteExpireMs(note: Pick<VoiceNoteDoc, 'expireAt' | 'createdAt'>): number {
+  if (note.expireAt && typeof note.expireAt.toMillis === 'function') {
+    return note.expireAt.toMillis();
+  }
+  if (note.createdAt && typeof note.createdAt.toMillis === 'function') {
+    return note.createdAt.toMillis() + VOICE_NOTE_TTL_MS;
+  }
+  return 0;
+}
+
+export function formatVoiceExpiryLeft(expireMs: number, nowMs = Date.now()): string {
+  const remainingMs = expireMs - nowMs;
+  if (remainingMs <= 0) return 'Expired';
+  const totalMinutes = Math.ceil(remainingMs / 60_000);
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m left`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  return mins === 0 ? `${hours}h left` : `${hours}h ${mins}m left`;
+}
+
+export function filterActiveVoiceNotes(
+  notes: VoiceNoteDoc[],
+  nowMs = Date.now(),
+  claimedAt?: Timestamp | null
+): VoiceNoteDoc[] {
+  const claimedMs =
+    claimedAt && typeof claimedAt.toMillis === 'function' ? claimedAt.toMillis() : null;
+  return notes.filter((note) => {
+    const expireMs = getVoiceNoteExpireMs(note);
+    if (expireMs <= nowMs) return false;
+    if (claimedMs !== null && note.createdAt && typeof note.createdAt.toMillis === 'function') {
+      if (note.createdAt.toMillis() < claimedMs) return false;
+    }
+    return isValidAudioDataUrl(note.audioData);
+  });
+}
+
+export async function saveVoiceNote(
+  towerId: string,
+  roomId: UnitId,
+  payload: {
+    senderId: string;
+    senderName: string;
+    audioData: string;
+    mimeType: string;
+    durationSec: number;
+  }
+): Promise<string> {
+  const cleanName = payload.senderName.trim().replace(/\s+/g, ' ').slice(0, 14);
+  if (cleanName.length < 1) {
+    throw new Error('Add a short name before sending.');
+  }
+
+  const safeDuration = Math.max(
+    1,
+    Math.min(VOICE_NOTE_MAX_DURATION_SEC, Math.round(payload.durationSec))
+  );
+  const safeMime = normalizeVoiceMimeType(payload.mimeType);
+
+  if (!isValidAudioDataUrl(payload.audioData)) {
+    if (payload.audioData.length > VOICE_NOTE_MAX_AUDIO_CHARS) {
+      throw new Error('Recording is too large. Try a shorter voice note.');
+    }
+    throw new Error('Invalid audio recording format.');
+  }
+
+  const expireAt = Timestamp.fromMillis(Date.now() + VOICE_NOTE_TTL_MS);
+  const colPath = `towers/${towerId}/units/${roomId}/voiceNotes`;
+
+  try {
+    const ref = await addDoc(collection(db, 'towers', towerId, 'units', roomId, 'voiceNotes'), {
+      roomId,
+      senderId: payload.senderId,
+      senderName: cleanName,
+      audioData: payload.audioData,
+      mimeType: safeMime,
+      durationSec: safeDuration,
+      createdAt: serverTimestamp(),
+      expireAt,
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, colPath);
+  }
+}
+
+export async function loadRoomVoiceNotes(
+  towerId: string,
+  roomId: UnitId,
+  claimedAt?: Timestamp | null
+): Promise<VoiceNoteDoc[]> {
+  const colPath = `towers/${towerId}/units/${roomId}/voiceNotes`;
+  try {
+    const q = query(
+      collection(db, 'towers', towerId, 'units', roomId, 'voiceNotes'),
+      orderBy('createdAt', 'desc'),
+      limit(VOICE_NOTE_QUERY_LIMIT)
+    );
+    const snap = await getDocs(q);
+    const raw: VoiceNoteDoc[] = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        roomId: (data.roomId as UnitId) ?? roomId,
+        senderId: String(data.senderId ?? ''),
+        senderName: String(data.senderName ?? 'Neighbor'),
+        audioData: String(data.audioData ?? ''),
+        mimeType: String(data.mimeType ?? 'audio/webm'),
+        durationSec: Number(data.durationSec ?? 0),
+        createdAt: data.createdAt instanceof Timestamp ? data.createdAt : null,
+        expireAt: data.expireAt instanceof Timestamp ? data.expireAt : null,
+      };
+    });
+    return filterActiveVoiceNotes(raw, Date.now(), claimedAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function deleteVoiceNote(
+  towerId: string,
+  roomId: UnitId,
+  noteId: string
+): Promise<void> {
+  const path = `towers/${towerId}/units/${roomId}/voiceNotes/${noteId}`;
+  try {
+    await deleteDoc(doc(db, 'towers', towerId, 'units', roomId, 'voiceNotes', noteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

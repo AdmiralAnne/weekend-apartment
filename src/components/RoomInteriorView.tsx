@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Mail, Stamp, X } from 'lucide-react';
+import { ArrowLeft, Mail, X } from 'lucide-react';
 import { useAudio } from '../audio/audioStore';
 import {
   formatAtmosphereBadge,
@@ -19,7 +19,6 @@ import {
   type AtmosphereMode,
   type HotspotId,
   type RoomPalette,
-  type StampId,
   type StormStrike,
   type Unit,
   type UnitGift,
@@ -35,10 +34,10 @@ import {
   ShelfBookSprite,
   ShelfDecorSprite,
   SkyBackdrop,
-  StampSprite,
   WindowSnowSill,
 } from './PixelArt';
 import { SpriteSlot } from './SpriteSlot';
+import { PixelMicIcon } from './VoiceNoteModal';
 
 interface RoomInteriorViewProps {
   unit: Unit;
@@ -53,14 +52,12 @@ interface RoomInteriorViewProps {
   rentDueCount?: number;
   totalStampVisits: number;
   hasUnreadStamps: boolean;
-  stampBusy: boolean;
-  floatingStamp: { key: number; stampId: StampId } | null;
   slideDir: 'up' | 'down' | null;
   onBack: () => void;
   onOpenWeatherMenu: () => void;
   onOpenEdit: (tab?: 'style' | 'room') => void;
   onSelectHotspot: (hotspot: HotspotId, options?: { shelfTab?: 'books' | 'decor' }) => void;
-  onLeaveStamp: () => void;
+  onOpenVoiceNote: () => void;
   gifts?: UnitGift[];
   onOpenOwnerGift?: () => void;
   onOpenPeekGift?: () => void;
@@ -150,14 +147,12 @@ export function RoomInteriorView({
   rentDueCount = 0,
   totalStampVisits,
   hasUnreadStamps,
-  stampBusy,
-  floatingStamp,
   slideDir,
   onBack,
   onOpenWeatherMenu,
   onOpenEdit,
   onSelectHotspot,
-  onLeaveStamp,
+  onOpenVoiceNote,
   gifts = [],
   onOpenOwnerGift,
   onOpenPeekGift,
@@ -1278,26 +1273,14 @@ export function RoomInteriorView({
             </button>
           ) : (
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="relative">
-                {floatingStamp && (
-                  <div
-                    key={floatingStamp.key}
-                    className="pointer-events-none absolute left-1/2 -top-2 z-30 animate-stamp-float"
-                    aria-hidden="true"
-                  >
-                    <StampSprite stampId={floatingStamp.stampId} />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  disabled={stampBusy}
-                  onClick={onLeaveStamp}
-                  className="zine-btn w-full bg-[#E8A849] text-[#1C1917] font-pixel text-[9.5px] min-[380px]:text-[10.5px] min-h-[50px] px-2 flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <Stamp className="w-4 h-4 shrink-0" />
-                  <span>{stampBusy ? 'DRAWING...' : 'LEAVE TAROT'}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onOpenVoiceNote}
+                className="zine-btn w-full bg-[#E8A849] text-[#1C1917] font-pixel text-[9.5px] min-[380px]:text-[10.5px] min-h-[50px] px-2 flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <PixelMicIcon className="w-4 h-4 shrink-0" />
+                <span>VOICE NOTE</span>
+              </button>
               <button
                 type="button"
                 onClick={() => onSelectHotspot('door')}

@@ -71,6 +71,7 @@ import {
 } from './PixelArt';
 import { SpriteSlot } from './SpriteSlot';
 import type { TarotRevealState } from './TarotRevealModal';
+import { VoiceNoteInboxPanel } from './VoiceNoteModal';
 
 export const WAITLIST_PROMPT = 'NO VACANCIES · WAITLIST';
 
@@ -626,7 +627,7 @@ export function HotspotModal({
   inboxNotes: PrivateNote[];
   sentNotes: PrivateNote[];
   stamps?: UnitStamp[];
-  initialMailTab?: 'inbox' | 'stamps' | 'sent';
+  initialMailTab?: 'inbox' | 'stamps' | 'voice' | 'sent';
   hasUnreadStamps?: boolean;
   onMarkStampsSeen?: () => void;
   onDeleteStamp?: (visitorUid: string) => Promise<void>;
@@ -646,7 +647,8 @@ export function HotspotModal({
   onSavePet: (pet: PetType) => Promise<void>;
   onClose: () => void;
 }) {
-  const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'sent'>(initialMailTab);
+  const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'voice' | 'sent'>(initialMailTab);
+  const [voiceNoteCount, setVoiceNoteCount] = useState<number | null>(null);
   const [seenTarots, setSeenTarots] = useState<Record<string, number>>(() => readSeenTarots());
   const [hiddenBills, setHiddenBills] = useState<Record<string, boolean>>({});
   const [optimisticPaidBills, setOptimisticPaidBills] = useState<Record<string, string>>({});
@@ -2001,21 +2003,21 @@ export function HotspotModal({
 
           {hotspot === 'door' && isOwner && (
             <div className="flex flex-col gap-3">
-              {/* Inbox / Stamps / Sent segmented tabs */}
-              <div className="grid grid-cols-3 gap-1.5">
+              {/* Inbox / Tarot / Voice / Sent segmented tabs */}
+              <div className="grid grid-cols-4 gap-1">
                 <button
                   type="button"
                   onClick={() => {
                     setMailTab('inbox');
                   }}
-                  className={`zine-btn-sm font-pixel text-[8.5px] min-[380px]:text-[9.5px] min-h-[36px] px-1 whitespace-nowrap flex items-center justify-center gap-1 ${
+                  className={`zine-btn-sm font-pixel text-[7.5px] min-[380px]:text-[8.5px] min-h-[36px] px-0.5 whitespace-nowrap flex items-center justify-center gap-1 ${
                     mailTab === 'inbox' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                   }`}
                 >
                   {unreadCount > 0 && (
-                    <span className="w-2 h-2 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
+                    <span className="w-1.5 h-1.5 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
                   )}
-                  <span>INBOX {myRoomInbox.length}</span>
+                  <span>MAIL {myRoomInbox.length}</span>
                 </button>
                 <button
                   type="button"
@@ -2023,21 +2025,32 @@ export function HotspotModal({
                     setMailTab('stamps');
                     onMarkStampsSeen?.();
                   }}
-                  className={`zine-btn-sm font-pixel text-[8.5px] min-[380px]:text-[9.5px] min-h-[36px] px-1 whitespace-nowrap flex items-center justify-center gap-1 ${
+                  className={`zine-btn-sm font-pixel text-[7.5px] min-[380px]:text-[8.5px] min-h-[36px] px-0.5 whitespace-nowrap flex items-center justify-center gap-1 ${
                     mailTab === 'stamps' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                   }`}
                 >
                   {hasUnreadStamps && (
-                    <span className="w-2 h-2 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
+                    <span className="w-1.5 h-1.5 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
                   )}
                   <span>TAROT {stamps.length}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    setMailTab('voice');
+                  }}
+                  className={`zine-btn-sm font-pixel text-[7.5px] min-[380px]:text-[8.5px] min-h-[36px] px-0.5 whitespace-nowrap flex items-center justify-center gap-1 ${
+                    mailTab === 'voice' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
+                  }`}
+                >
+                  <span>{voiceNoteCount !== null ? `VOICE ${voiceNoteCount}` : 'VOICE'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setMailTab('sent');
                   }}
-                  className={`zine-btn-sm font-pixel text-[8.5px] min-[380px]:text-[9.5px] min-h-[36px] px-1 whitespace-nowrap flex items-center justify-center gap-1 ${
+                  className={`zine-btn-sm font-pixel text-[7.5px] min-[380px]:text-[8.5px] min-h-[36px] px-0.5 whitespace-nowrap flex items-center justify-center gap-1 ${
                     mailTab === 'sent' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                   }`}
                 >
@@ -2045,7 +2058,7 @@ export function HotspotModal({
                 </button>
               </div>
 
-              {mailTab !== 'stamps' && (
+              {mailTab !== 'stamps' && mailTab !== 'voice' && (
                 <p className="text-[12px] text-[#5C554F]">
                   Private mail is visible only to you and the sender.
                 </p>
@@ -2611,6 +2624,15 @@ export function HotspotModal({
                   </div>
                 );
               })()}
+
+              {mailTab === 'voice' && towerId && (
+                <VoiceNoteInboxPanel
+                  towerId={towerId}
+                  roomId={unit.unitId}
+                  claimedAt={unit.claimedAt}
+                  onCountChange={setVoiceNoteCount}
+                />
+              )}
 
               {mailTab === 'sent' && (
                 sentNotes.length === 0 ? (
