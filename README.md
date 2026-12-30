@@ -99,6 +99,11 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.26] - 2026-12-31
+
+#### Added
+- Added Voice Note notification indicators — red alert on the owner's inbox button, live count badge (`1`, `2`, etc.) on the `VOICE` tab, and the existing exterior message notification icon on rooms with active voice notes. Bumped `package.json` to `0.25.26`.
+
 ### [0.25.25] - 2026-12-30
 
 #### Added

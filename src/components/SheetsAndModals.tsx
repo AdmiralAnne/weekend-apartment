@@ -591,6 +591,8 @@ export function HotspotModal({
   stamps = [],
   initialMailTab = 'inbox',
   hasUnreadStamps = false,
+  voiceNoteCount = 0,
+  onVoiceNoteCountChange,
   onMarkStampsSeen,
   onDeleteStamp,
   stampBusy,
@@ -629,6 +631,8 @@ export function HotspotModal({
   stamps?: UnitStamp[];
   initialMailTab?: 'inbox' | 'stamps' | 'voice' | 'sent';
   hasUnreadStamps?: boolean;
+  voiceNoteCount?: number;
+  onVoiceNoteCountChange?: (count: number) => void;
   onMarkStampsSeen?: () => void;
   onDeleteStamp?: (visitorUid: string) => Promise<void>;
   stampBusy: boolean;
@@ -648,7 +652,8 @@ export function HotspotModal({
   onClose: () => void;
 }) {
   const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'voice' | 'sent'>(initialMailTab);
-  const [voiceNoteCount, setVoiceNoteCount] = useState<number | null>(null);
+  const [localVoiceCount, setLocalVoiceCount] = useState<number | null>(null);
+  const displayedVoiceCount = localVoiceCount !== null ? localVoiceCount : voiceNoteCount;
   const [seenTarots, setSeenTarots] = useState<Record<string, number>>(() => readSeenTarots());
   const [hiddenBills, setHiddenBills] = useState<Record<string, boolean>>({});
   const [optimisticPaidBills, setOptimisticPaidBills] = useState<Record<string, string>>({});
@@ -2043,7 +2048,10 @@ export function HotspotModal({
                     mailTab === 'voice' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                   }`}
                 >
-                  <span>{voiceNoteCount !== null ? `VOICE ${voiceNoteCount}` : 'VOICE'}</span>
+                  {displayedVoiceCount > 0 && (
+                    <span className="w-1.5 h-1.5 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
+                  )}
+                  <span>VOICE {displayedVoiceCount}</span>
                 </button>
                 <button
                   type="button"
@@ -2630,7 +2638,10 @@ export function HotspotModal({
                   towerId={towerId}
                   roomId={unit.unitId}
                   claimedAt={unit.claimedAt}
-                  onCountChange={setVoiceNoteCount}
+                  onCountChange={(count) => {
+                    setLocalVoiceCount(count);
+                    onVoiceNoteCountChange?.(count);
+                  }}
                 />
               )}
 

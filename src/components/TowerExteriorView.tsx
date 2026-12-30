@@ -20,6 +20,7 @@ interface TowerExteriorViewProps {
   unreadCount: number;
   rentDueCount?: number;
   unreadStampCount?: number;
+  voiceNoteCount?: number;
   giftCount?: number;
   rooftopCount: number;
   atmosphere: AtmosphereMode;
@@ -308,6 +309,7 @@ export function TowerExteriorView({
   unreadCount,
   rentDueCount = 0,
   unreadStampCount = 0,
+  voiceNoteCount = 0,
   giftCount = 0,
   rooftopCount,
   atmosphere,
@@ -624,7 +626,13 @@ export function TowerExteriorView({
                       : timeOfDay === 'dusk'
                       ? `0 0 10px 1px ${unit.palette.lamp}`
                       : 'none';
-                  const mailBadgeTitle = `${unreadCount} unread ${unreadCount === 1 ? 'message' : 'messages'}`;
+                  const totalMailCount = unreadCount + voiceNoteCount;
+                  const mailBadgeTitle =
+                    unreadCount > 0 && voiceNoteCount > 0
+                      ? `${unreadCount} unread ${unreadCount === 1 ? 'message' : 'messages'}, ${voiceNoteCount} voice ${voiceNoteCount === 1 ? 'note' : 'notes'}`
+                      : voiceNoteCount > 0
+                      ? `${voiceNoteCount} voice ${voiceNoteCount === 1 ? 'note' : 'notes'}`
+                      : `${unreadCount} unread ${unreadCount === 1 ? 'message' : 'messages'}`;
                   const stampBadgeTitle = `${unreadStampCount} new door ${unreadStampCount === 1 ? 'stamp' : 'stamps'}`;
                   const giftBadgeTitle = `${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'} waiting`;
                   const hasRecentKnock = Boolean(
@@ -692,14 +700,14 @@ export function TowerExteriorView({
                             RENT DUE
                           </span>
                         )}
-                        {isMine && unreadCount > 0 && (
+                        {isMine && totalMailCount > 0 && (
                           <span
                             className="animate-mail-bob inline-flex items-center gap-[2px] h-[18px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-[3px] font-pixel text-[8px] leading-none tabular-nums whitespace-nowrap shrink-0"
                             title={mailBadgeTitle}
                             aria-label={mailBadgeTitle}
                           >
                             <PixelEnvelope size={10} hasUnread />
-                            <span>{unreadCount}</span>
+                            <span>{totalMailCount}</span>
                           </span>
                         )}
                         {isMine && unreadStampCount > 0 && (

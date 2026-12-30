@@ -99,6 +99,7 @@ import {
   type TodoState,
 } from './lib/todos';
 import { filterActiveGifts, GIFT_BY_ID, type GiftId } from './lib/gifts';
+import { countActiveRoomVoiceNotes } from './lib/voiceNotes';
 import { formatRentPaymentBody, RENT_PAID_PROMPT } from './lib/rentBills';
 import { getStampCardByKey } from './lib/stampCards';
 import {
@@ -521,6 +522,7 @@ function TinyWalkUpApp() {
   const [ownerGiftModalOpen, setOwnerGiftModalOpen] = useState(false);
   const [peekGiftModalOpen, setPeekGiftModalOpen] = useState(false);
   const [voiceNoteModalOpen, setVoiceNoteModalOpen] = useState(false);
+  const [voiceNoteCount, setVoiceNoteCount] = useState(0);
   const [giftBusy, setGiftBusy] = useState(false);
   const [slideDir, setSlideDir] = useState<'up' | 'down' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -561,6 +563,7 @@ function TinyWalkUpApp() {
     setShowWaitlistModal(false);
     setWeatherMenuOpen(false);
     setVoiceNoteModalOpen(false);
+    setVoiceNoteCount(0);
     setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
@@ -1533,6 +1536,38 @@ function TinyWalkUpApp() {
     () => filterActiveGifts(myGifts, myUnit?.claimedAt).length,
     [myGifts, myUnit?.claimedAt]
   );
+
+  // Lightweight server-side count of active non-expired voice notes for owner's room
+  // (uses getCountFromServer so zero audioData base64 payloads are transferred on tower overview)
+  useEffect(() => {
+    if (
+      (view !== 'tower' && view !== 'room') ||
+      !authReady ||
+      !uid ||
+      !towerCode ||
+      !myUnitId ||
+      !myUnitClaimed ||
+      movingOutRef.current
+    ) {
+      if (!myUnitId || !towerCode || !uid) {
+        setVoiceNoteCount(0);
+      }
+      return;
+    }
+    let cancelled = false;
+    countActiveRoomVoiceNotes(towerCode, myUnitId)
+      .then((count) => {
+        if (!cancelled) {
+          setVoiceNoteCount(count);
+        }
+      })
+      .catch(() => {
+        // Ignore transient or permission errors silently so tower load is never blocked
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [view, authReady, uid, towerCode, myUnitId, myUnitClaimed]);
 
   const visibleUnitGifts = useMemo(
     () => filterActiveGifts(activeUnitGifts, activeUnit?.claimedAt),
@@ -2712,7 +2747,14 @@ function TinyWalkUpApp() {
       setShelfTab(options?.shelfTab ?? 'books');
     }
     if (h === 'door' && isOwnerOfActive) {
-      const nextTab = hasUnreadStamps && unreadCount === 0 ? 'stamps' : 'inbox';
+      const nextTab =
+        unreadCount > 0
+          ? 'inbox'
+          : hasUnreadStamps
+          ? 'stamps'
+          : voiceNoteCount > 0
+          ? 'voice'
+          : 'inbox';
       setMailTab(nextTab);
       if (nextTab === 'stamps') {
         markStampsSeen();
@@ -3092,6 +3134,7 @@ function TinyWalkUpApp() {
             unreadCount={unreadCount}
             rentDueCount={rentDueCount}
             unreadStampCount={unreadStampCount}
+            voiceNoteCount={voiceNoteCount}
             giftCount={myGiftCount}
             rooftopCount={rooftopNotes.length}
             atmosphere={atmosphere}
@@ -3131,6 +3174,7 @@ function TinyWalkUpApp() {
             rentDueCount={isOwnerOfActive ? rentDueCount : 0}
             totalStampVisits={isOwnerOfActive ? totalStampVisits : 0}
             hasUnreadStamps={isOwnerOfActive ? hasUnreadStamps : false}
+            voiceNoteCount={isOwnerOfActive ? voiceNoteCount : 0}
             slideDir={slideDir}
             onBack={handleBackToTower}
             onOpenWeatherMenu={handleOpenWeatherMenu}
@@ -3223,6 +3267,8 @@ function TinyWalkUpApp() {
             stamps={isOwnerOfActive ? activeStamps : []}
             initialMailTab={mailTab}
             hasUnreadStamps={isOwnerOfActive ? hasUnreadStamps : false}
+            voiceNoteCount={isOwnerOfActive ? voiceNoteCount : 0}
+            onVoiceNoteCountChange={isOwnerOfActive ? setVoiceNoteCount : undefined}
             onMarkStampsSeen={markStampsSeen}
             onDeleteStamp={async (visitorUid) => {
               await deleteUnitStamp(tower.code, activeUnit.unitId, visitorUid);

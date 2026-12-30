@@ -52,6 +52,7 @@ interface RoomInteriorViewProps {
   rentDueCount?: number;
   totalStampVisits: number;
   hasUnreadStamps: boolean;
+  voiceNoteCount?: number;
   slideDir: 'up' | 'down' | null;
   onBack: () => void;
   onOpenWeatherMenu: () => void;
@@ -147,6 +148,7 @@ export function RoomInteriorView({
   rentDueCount = 0,
   totalStampVisits,
   hasUnreadStamps,
+  voiceNoteCount = 0,
   slideDir,
   onBack,
   onOpenWeatherMenu,
@@ -278,8 +280,9 @@ export function RoomInteriorView({
   const isCozyGlow = timeOfDay === 'night' || timeOfDay === 'dusk';
   const showStampAlert = isOwner && hasUnreadStamps;
   const showMailAlert = isOwner && unreadCount > 0;
+  const showVoiceAlert = isOwner && voiceNoteCount > 0;
   const showRentAlert = isOwner && rentDueCount > 0;
-  const hasOwnerAlert = showMailAlert || showStampAlert || showRentAlert;
+  const hasOwnerAlert = showMailAlert || showStampAlert || showVoiceAlert || showRentAlert;
 
   return (
     <div className="relative w-full flex-1 min-h-0 flex flex-col bg-[#F6F1E3] overflow-hidden">
@@ -1237,7 +1240,7 @@ export function RoomInteriorView({
                     id="mail_slot"
                     width={20}
                     height={14}
-                    fallback={<PixelEnvelope size={16} hasUnread={showMailAlert || showRentAlert} />}
+                    fallback={<PixelEnvelope size={16} hasUnread={showMailAlert || showVoiceAlert || showRentAlert} />}
                   />
                   <span className="font-pixel text-[10px] text-[#1C1917]">
                     {showMailAlert ? `${unreadCount} NEW MAIL` : 'MAIL SLOT'}
@@ -1249,6 +1252,13 @@ export function RoomInteriorView({
                       aria-label="New tarot fortune"
                     />
                   )}
+                  {showVoiceAlert && (
+                    <span
+                      className="w-2.5 h-2.5 bg-[#D9534F] border border-[#1C1917] shrink-0"
+                      title={`${voiceNoteCount} voice ${voiceNoteCount === 1 ? 'note' : 'notes'}`}
+                      aria-label={`${voiceNoteCount} voice ${voiceNoteCount === 1 ? 'note' : 'notes'}`}
+                    />
+                  )}
                   {showRentAlert && (
                     <span className="font-pixel text-[8px] bg-[#D9534F] text-[#FFFDF7] border border-[#1C1917] px-1.5 py-0.5 whitespace-nowrap">
                       RENT DUE
@@ -1258,6 +1268,8 @@ export function RoomInteriorView({
                 <p className="text-[12px] text-[#4E4944] truncate mt-0.5">
                   {showRentAlert
                     ? `${rentDueCount} rent slip${rentDueCount > 1 ? 's' : ''} waiting for 1 rec`
+                    : showVoiceAlert
+                    ? `${voiceNoteCount} voice ${voiceNoteCount === 1 ? 'note' : 'notes'} · Private inbox`
                     : totalStampVisits > 0
                     ? `${totalStampVisits} ${totalStampVisits === 1 ? 'visit' : 'visits'} · Private inbox`
                     : 'No tarot cards yet · Private inbox'}

@@ -3,12 +3,14 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDocs,
   limit,
   orderBy,
   query,
   serverTimestamp,
   Timestamp,
+  where,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { UnitId } from './types';
@@ -212,6 +214,23 @@ export async function loadRoomVoiceNotes(
       };
     });
     return filterActiveVoiceNotes(raw, Date.now(), claimedAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function countActiveRoomVoiceNotes(
+  towerId: string,
+  roomId: UnitId
+): Promise<number> {
+  const colPath = `towers/${towerId}/units/${roomId}/voiceNotes`;
+  try {
+    const q = query(
+      collection(db, 'towers', towerId, 'units', roomId, 'voiceNotes'),
+      where('expireAt', '>', Timestamp.fromMillis(Date.now()))
+    );
+    const snap = await getCountFromServer(q);
+    return snap.data().count;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
   }
