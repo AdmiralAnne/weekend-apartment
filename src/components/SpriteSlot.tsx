@@ -13,6 +13,10 @@ interface SpriteSlotProps {
   frame?: number;
   className?: string;
   alt?: string;
+  /** Optional native image loading priority hint */
+  loading?: 'eager' | 'lazy';
+  /** Optional native image decoding mode */
+  decoding?: 'sync' | 'async' | 'auto';
   fallback: ReactNode;
 }
 
@@ -30,6 +34,8 @@ export function SpriteSlot({
   frame: externalFrame,
   className = '',
   alt = '',
+  loading,
+  decoding,
   fallback,
 }: SpriteSlotProps) {
   const entry: SpriteEntry = SPRITE_MANIFEST[id];
@@ -79,6 +85,8 @@ export function SpriteSlot({
         <img
           src={src}
           alt=""
+          loading={loading}
+          decoding={decoding}
           draggable={false}
           onError={handleError}
           className="block max-w-none pixel-art select-none"
@@ -97,6 +105,8 @@ export function SpriteSlot({
     <img
       src={src}
       alt={alt}
+      loading={loading}
+      decoding={decoding}
       aria-hidden={alt ? undefined : true}
       draggable={false}
       onError={handleError}

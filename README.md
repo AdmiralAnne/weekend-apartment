@@ -99,6 +99,11 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.19] - 2026-12-30
+
+#### Changed
+- Permanently removed legacy inline SVG pet fallbacks across the app so all rooms and pickers exclusively render the new PNG pet sprites (`public/sprites/pets/*.png`) with zero SVG fallback flash on slow networks. Bumped `package.json` to `0.25.19`.
+
 ### [0.25.18] - 2026-12-30
 
 #### Added
