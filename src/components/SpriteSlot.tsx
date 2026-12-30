@@ -17,15 +17,17 @@ interface SpriteSlotProps {
   loading?: 'eager' | 'lazy';
   /** Optional native image decoding mode */
   decoding?: 'sync' | 'async' | 'auto';
-  fallback: ReactNode;
+  /** Optional fallback rendered ONLY for disabled slots (or when explicitly provided) */
+  fallback?: ReactNode;
 }
 
 /**
- * Reusable fail-safe custom PNG swap slot.
- * - When manifest[id].enabled is false, renders `fallback` with zero network requests.
+ * Reusable custom PNG sprite slot.
+ * - When manifest[id].enabled is false, renders `fallback` (if any) with zero network requests.
  * - When enabled is true, renders the authored PNG crisply with image-rendering: pixelated
  *   and zero CSS color filters.
- * - Automatically falls back to `fallback` (with one clean warning) if loading fails.
+ * - On error for enabled sprites with no fallback, keeps a fixed-size transparent box so
+ *   layout never shifts and legacy SVGs never flash.
  */
 export function SpriteSlot({
   id,
@@ -36,12 +38,14 @@ export function SpriteSlot({
   alt = '',
   loading,
   decoding,
-  fallback,
+  fallback = null,
 }: SpriteSlotProps) {
   const entry: SpriteEntry = SPRITE_MANIFEST[id];
   const [failed, setFailed] = useState(false);
   const [internalFrame, setInternalFrame] = useState(0);
 
+  const renderW = width ?? entry.width;
+  const renderH = height ?? entry.height;
   const shouldAnimate = entry.enabled && !failed && entry.frames > 1 && externalFrame === undefined;
 
   useEffect(() => {
@@ -53,19 +57,37 @@ export function SpriteSlot({
     return () => window.clearInterval(timer);
   }, [shouldAnimate, entry.fps, entry.frames]);
 
-  if (!entry.enabled || failed) {
+  if (!entry.enabled) {
     return <>{fallback}</>;
   }
 
-  const renderW = width ?? entry.width;
-  const renderH = height ?? entry.height;
+  if (failed) {
+    if (fallback != null) {
+      return <>{fallback}</>;
+    }
+    return (
+      <span
+        className={`inline-block shrink-0 ${className}`}
+        style={{
+          width: `${renderW}px`,
+          height: `${renderH}px`,
+        }}
+        aria-hidden="true"
+      />
+    );
+  }
+
   const activeFrame = (externalFrame ?? internalFrame) % entry.frames;
   const src = getSpriteUrl(entry.path);
 
   const handleError = () => {
     if (!warnedSprites.has(id)) {
       warnedSprites.add(id);
-      console.warn(`[SpriteSlot] Missing or unreadable custom sprite "${id}" at ${src}. Falling back to procedural art.`);
+      console.warn(
+        `[SpriteSlot] Missing or unreadable custom sprite "${id}" at ${src}.${
+          fallback != null ? ' Falling back to procedural art.' : ''
+        }`
+      );
     }
     setFailed(true);
   };
@@ -126,21 +148,24 @@ export function SpriteSlot({
  * Renders 3 side-by-side 2× native (128×24px for 64×12) string-lights strip tiles
  * overlapped by 2px on Tiles 2 and 3 (128 + 126 + 126 = 380px total, uniform 2px posts)
  * inside an overflow-hidden row, animating both strip frames in sync.
- * Falls back cleanly to procedural lights if disabled or unreadable.
  */
 export function StringLightsStrip({
-  fallback,
+  fallback = null,
   tiles = 3,
   tileWidth = 128,
   tileHeight = 24,
   overlapPx = 2,
+  loading,
+  decoding,
   className = 'items-end',
 }: {
-  fallback: ReactNode;
+  fallback?: ReactNode;
   tiles?: number;
   tileWidth?: number;
   tileHeight?: number;
   overlapPx?: number;
+  loading?: 'eager' | 'lazy';
+  decoding?: 'sync' | 'async' | 'auto';
   className?: string;
 }) {
   const entry: SpriteEntry = SPRITE_MANIFEST.string_lights;
@@ -159,14 +184,18 @@ export function StringLightsStrip({
   }, [shouldAnimate, entry.fps]);
 
   if (!entry.enabled || failed) {
-    return <>{fallback}</>;
+    return fallback != null ? <>{fallback}</> : null;
   }
 
   const src = getSpriteUrl(entry.path);
   const handleError = () => {
     if (!warnedSprites.has('string_lights')) {
       warnedSprites.add('string_lights');
-      console.warn(`[SpriteSlot] Missing or unreadable custom sprite "string_lights" at ${src}. Falling back to procedural art.`);
+      console.warn(
+        `[SpriteSlot] Missing or unreadable custom sprite "string_lights" at ${src}.${
+          fallback != null ? ' Falling back to procedural art.' : ''
+        }`
+      );
     }
     setFailed(true);
   };
@@ -189,6 +218,8 @@ export function StringLightsStrip({
           <img
             src={src}
             alt=""
+            loading={loading}
+            decoding={decoding}
             draggable={false}
             onError={handleError}
             className="block max-w-none pixel-art select-none"
@@ -208,7 +239,7 @@ export function StringLightsStrip({
 /**
  * Fail-safe integer-scaled repeating tile overlay (`x`, `y`, or `both`).
  * Uses explicit clipped <img> tiles for `x`/`y` strips and background-repeat + hidden
- * probe <img> for `both` (wall texture), falling back cleanly on error with one warning.
+ * probe <img> for `both` (wall texture).
  */
 export function TiledSpriteOverlay({
   id,
@@ -218,6 +249,8 @@ export function TiledSpriteOverlay({
   count = 1,
   className = '',
   flipX = false,
+  loading,
+  decoding,
   fallback = null,
 }: {
   id: SpriteId;
@@ -227,20 +260,26 @@ export function TiledSpriteOverlay({
   count?: number;
   className?: string;
   flipX?: boolean;
+  loading?: 'eager' | 'lazy';
+  decoding?: 'sync' | 'async' | 'auto';
   fallback?: ReactNode;
 }) {
   const entry: SpriteEntry = SPRITE_MANIFEST[id];
   const [failed, setFailed] = useState(false);
 
   if (!entry.enabled || failed) {
-    return <>{fallback}</>;
+    return fallback != null ? <>{fallback}</> : null;
   }
 
   const src = getSpriteUrl(entry.path);
   const handleError = () => {
     if (!warnedSprites.has(id)) {
       warnedSprites.add(id);
-      console.warn(`[SpriteSlot] Missing or unreadable custom sprite "${id}" at ${src}. Falling back to procedural art.`);
+      console.warn(
+        `[SpriteSlot] Missing or unreadable custom sprite "${id}" at ${src}.${
+          fallback != null ? ' Falling back to procedural art.' : ''
+        }`
+      );
     }
     setFailed(true);
   };
@@ -274,6 +313,8 @@ export function TiledSpriteOverlay({
           key={idx}
           src={src}
           alt=""
+          loading={loading}
+          decoding={decoding}
           draggable={false}
           onError={handleError}
           width={tileWidth}
@@ -292,30 +333,45 @@ export function TiledSpriteOverlay({
 
 /**
  * CSS steps()-animated horizontal sprite-sheet loader for the startup screen.
- * Scales integer 3× (48×48px viewport for 16×16 frames), pauses on Frame 0 under
- * prefers-reduced-motion, and falls back to the plain square indicator if disabled or on error.
+ * Scales integer 3× (48×48px viewport for 16×16 frames) and pauses on Frame 0 under
+ * prefers-reduced-motion. When no fallback is passed, keeps a fixed-size transparent
+ * box on error so the layout never shifts.
  */
 export function LoadingSprite({
   scale = 3,
   durationSec,
   reducedMotionFrame = 'first',
-  fallback,
+  fallback = null,
 }: {
   scale?: number;
   durationSec?: number;
   reducedMotionFrame?: 'first' | 'last';
-  fallback: ReactNode;
+  fallback?: ReactNode;
 }) {
   const entry: SpriteEntry = SPRITE_MANIFEST.loading_icon;
   const [failed, setFailed] = useState(false);
 
-  if (!entry.enabled || failed) {
-    return <>{fallback}</>;
+  const frameW = entry.width * scale;
+  const frameH = entry.height * scale;
+
+  if (!entry.enabled) {
+    return fallback != null ? <>{fallback}</> : null;
+  }
+
+  if (failed) {
+    if (fallback != null) {
+      return <>{fallback}</>;
+    }
+    return (
+      <div
+        className="shrink-0"
+        style={{ width: `${frameW}px`, height: `${frameH}px` }}
+        aria-hidden="true"
+      />
+    );
   }
 
   const src = getSpriteUrl(entry.path);
-  const frameW = entry.width * scale;
-  const frameH = entry.height * scale;
   const stripW = entry.width * entry.frames * scale;
   const loopSec =
     durationSec ??
@@ -328,7 +384,11 @@ export function LoadingSprite({
   const handleError = () => {
     if (!warnedSprites.has('loading_icon')) {
       warnedSprites.add('loading_icon');
-      console.warn(`[SpriteSlot] Missing or unreadable custom sprite "loading_icon" at ${src}. Falling back to procedural loader.`);
+      console.warn(
+        `[SpriteSlot] Missing or unreadable custom sprite "loading_icon" at ${src}.${
+          fallback != null ? ' Falling back to procedural loader.' : ''
+        }`
+      );
     }
     setFailed(true);
   };

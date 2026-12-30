@@ -63,7 +63,6 @@ export function RooftopView({
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isDarkSky = timeOfDay === 'night' || weather === 'storm';
   const qotd = getQuestionOfTheDay();
   const maxBodyLength = postMode === 'qotd' ? 140 - qotd.prefix.length : 140;
   const occupiedUnits = [...units]
@@ -254,21 +253,8 @@ export function RooftopView({
           >
             <StringLightsStrip
               className="items-end justify-center"
-              fallback={
-                <>
-                  <div className="absolute inset-x-0 top-2 h-[2px] bg-[#1C1917]" />
-                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                    <span
-                      key={i}
-                      className="relative z-10 w-3 h-3 border border-[#1C1917] mb-1"
-                      style={{
-                        backgroundColor: i % 2 === 0 ? '#FFE194' : '#F7DFCF',
-                        boxShadow: isDarkSky ? '0 0 10px 3px rgba(255,225,148,0.8)' : 'none',
-                      }}
-                    />
-                  ))}
-                </>
-              }
+              loading="eager"
+              decoding="sync"
             />
           </div>
 

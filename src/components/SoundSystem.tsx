@@ -1,23 +1,9 @@
 import { useEffect, useState } from 'react';
-import {
-  CloudLightning,
-  CloudRain,
-  Flame,
-  Pause,
-  Play,
-  Shuffle,
-  SkipBack,
-  SkipForward,
-  SlidersHorizontal,
-  Volume2,
-  VolumeX,
-  Wind,
-  X,
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import { AMBIENCE_LAYERS, type AmbienceLayerId } from '../audio/ambience';
 import { useAudio } from '../audio/audioStore';
 import type { AtmosphereMode } from '../lib/types';
-import { getSpriteUrl, SPRITE_MANIFEST, type SpriteId } from '../sprites/manifest';
+import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 
 export type AudioIconName =
   | 'play'
@@ -32,61 +18,6 @@ export type AudioIconName =
   | 'storm'
   | 'wind'
   | 'crackle';
-
-// Shared in-memory probe cache so each audio sprite PNG is checked at most once per session
-const spriteStatusCache = new Map<SpriteId, 'loading' | 'ok' | 'error'>();
-const spriteListeners = new Map<SpriteId, Set<(status: 'ok' | 'error') => void>>();
-
-function useAudioSpriteOk(id: SpriteId): boolean {
-  const entry = SPRITE_MANIFEST[id];
-  const [status, setStatus] = useState<'loading' | 'ok' | 'error'>(() => {
-    if (!entry.enabled) return 'error';
-    return spriteStatusCache.get(id) ?? 'loading';
-  });
-
-  useEffect(() => {
-    if (!entry.enabled) {
-      setStatus('error');
-      return;
-    }
-    const cached = spriteStatusCache.get(id);
-    if (cached === 'ok' || cached === 'error') {
-      setStatus(cached);
-      return;
-    }
-
-    let listeners = spriteListeners.get(id);
-    if (!listeners) {
-      listeners = new Set();
-      spriteListeners.set(id, listeners);
-    }
-
-    const notify = (next: 'ok' | 'error') => setStatus(next);
-    listeners.add(notify);
-
-    if (!cached) {
-      spriteStatusCache.set(id, 'loading');
-      const img = new Image();
-      img.onload = () => {
-        spriteStatusCache.set(id, 'ok');
-        spriteListeners.get(id)?.forEach((fn) => fn('ok'));
-        spriteListeners.delete(id);
-      };
-      img.onerror = () => {
-        spriteStatusCache.set(id, 'error');
-        spriteListeners.get(id)?.forEach((fn) => fn('error'));
-        spriteListeners.delete(id);
-      };
-      img.src = getSpriteUrl(entry.path);
-    }
-
-    return () => {
-      spriteListeners.get(id)?.delete(notify);
-    };
-  }, [entry.enabled, entry.path, id]);
-
-  return entry.enabled && status === 'ok';
-}
 
 const CONTROL_SPRITE_MAP: Partial<
   Record<AudioIconName, { id: 'audio_controls' | 'ambience_icons'; frame: number; flipX?: boolean }>
@@ -105,80 +36,58 @@ const CONTROL_SPRITE_MAP: Partial<
   crackle: { id: 'ambience_icons', frame: 3 },
 };
 
-function renderFallbackIcon(name: AudioIconName, className: string) {
-  switch (name) {
-    case 'play':
-      return <Play className={className} aria-hidden="true" />;
-    case 'pause':
-      return <Pause className={className} aria-hidden="true" />;
-    case 'next':
-      return <SkipForward className={className} aria-hidden="true" />;
-    case 'prev':
-      return <SkipBack className={className} aria-hidden="true" />;
-    case 'shuffle':
-      return <Shuffle className={className} aria-hidden="true" />;
-    case 'mute':
-      return <VolumeX className={className} aria-hidden="true" />;
-    case 'unmute':
-      return <Volume2 className={className} aria-hidden="true" />;
-    case 'mixer':
-      return <SlidersHorizontal className={className} aria-hidden="true" />;
-    case 'rain':
-      return <CloudRain className={className} aria-hidden="true" />;
-    case 'storm':
-      return <CloudLightning className={className} aria-hidden="true" />;
-    case 'wind':
-      return <Wind className={className} aria-hidden="true" />;
-    case 'crackle':
-      return <Flame className={className} aria-hidden="true" />;
-  }
-}
-
 /**
- * Centralized control icon wrapper backed by audio_controls.png (112×16, 7f)
- * and ambience_icons.png (64×16, 4f) at crisp 1× (16×16) integer scaling,
- * falling back cleanly to inline icons if disabled or unreadable.
+ * Centralized control icon wrapper backed exclusively by audio_controls.png (112×16, 7f)
+ * and ambience_icons.png (64×16, 4f) at crisp 1× (16×16) integer scaling.
+ * Keeps a fixed-size transparent box on error so legacy icons never flash.
  */
 function AudioIcon({
   name,
-  className = 'w-4 h-4',
   scale = 1,
 }: {
   name: AudioIconName;
   className?: string;
   scale?: 1 | 2;
 }) {
-  const controlsOk = useAudioSpriteOk('audio_controls');
-  const ambienceOk = useAudioSpriteOk('ambience_icons');
+  const [failed, setFailed] = useState(false);
   const mapping = CONTROL_SPRITE_MAP[name];
 
-  if (mapping) {
-    const meta = SPRITE_MANIFEST[mapping.id];
-    const ready = mapping.id === 'audio_controls' ? controlsOk : ambienceOk;
-    if (ready && mapping.frame < meta.frames) {
-      const displayW = meta.width * scale;
-      const displayH = meta.height * scale;
-      const sheetW = meta.width * meta.frames * scale;
-      return (
-        <span
-          className="inline-block shrink-0 pixel-art select-none"
-          aria-hidden="true"
-          style={{
-            width: `${displayW}px`,
-            height: `${displayH}px`,
-            backgroundImage: `url('${getSpriteUrl(meta.path)}')`,
-            backgroundRepeat: 'no-repeat',
-            backgroundSize: `${sheetW}px ${displayH}px`,
-            backgroundPosition: `${-mapping.frame * displayW}px 0px`,
-            transform: mapping.flipX ? 'scaleX(-1)' : undefined,
-            imageRendering: 'pixelated',
-          }}
-        />
-      );
-    }
+  if (!mapping) return null;
+
+  const meta = SPRITE_MANIFEST[mapping.id];
+  const displayW = meta.width * scale;
+  const displayH = meta.height * scale;
+
+  if (!meta.enabled || failed || mapping.frame >= meta.frames) {
+    return (
+      <span
+        className="inline-block shrink-0 select-none"
+        style={{ width: `${displayW}px`, height: `${displayH}px` }}
+        aria-hidden="true"
+      />
+    );
   }
 
-  return renderFallbackIcon(name, className);
+  const sheetW = meta.width * meta.frames * scale;
+  const src = getSpriteUrl(meta.path);
+  return (
+    <span
+      className="inline-block shrink-0 pixel-art select-none"
+      aria-hidden="true"
+      style={{
+        width: `${displayW}px`,
+        height: `${displayH}px`,
+        backgroundImage: `url('${src}')`,
+        backgroundRepeat: 'no-repeat',
+        backgroundSize: `${sheetW}px ${displayH}px`,
+        backgroundPosition: `${-mapping.frame * displayW}px 0px`,
+        transform: mapping.flipX ? 'scaleX(-1)' : undefined,
+        imageRendering: 'pixelated',
+      }}
+    >
+      <img src={src} alt="" className="hidden" onError={() => setFailed(true)} />
+    </span>
+  );
 }
 
 const LAYER_DOT_COLORS: Record<AmbienceLayerId, string> = {
@@ -188,42 +97,29 @@ const LAYER_DOT_COLORS: Record<AmbienceLayerId, string> = {
   crackle: '#E8924A',
 };
 
-function PixelEqDot({ active }: { active: boolean }) {
-  return (
-    <span className="inline-flex items-end gap-[2px] h-3.5 w-4 shrink-0" aria-hidden="true">
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className={`w-[3px] border border-[#1C1917] ${
-            active ? 'bg-[#E5B85B] animate-eq-bar' : 'bg-[#6F655A]'
-          }`}
-          style={{
-            height: active ? undefined : i === 1 ? '7px' : '4px',
-            ['--eq-dur' as string]: `${0.62 + i * 0.14}s`,
-            ['--eq-delay' as string]: `${i * 0.11}s`,
-          }}
-        />
-      ))}
-    </span>
-  );
-}
-
 /**
  * Animated cassette/player deck sprite (deck_player.png, 64×16 = 4× 16×16 frames)
  * rendered at crisp 2× (32×32px). Frame 0 when paused/idle or reduced motion;
  * loops cleanly through Frames 1–3 (~220ms/frame) while music is playing.
  */
 function DeckPlayerSprite({ playing }: { playing: boolean }) {
-  const deckOk = useAudioSpriteOk('deck_player');
+  const [failed, setFailed] = useState(false);
   const meta = SPRITE_MANIFEST.deck_player;
-
-  if (!deckOk) {
-    return <PixelEqDot active={playing} />;
-  }
-
   const displayW = meta.width * 2;
   const displayH = meta.height * 2;
+
+  if (!meta.enabled || failed) {
+    return (
+      <span
+        className="inline-block shrink-0 select-none"
+        style={{ width: `${displayW}px`, height: `${displayH}px` }}
+        aria-hidden="true"
+      />
+    );
+  }
+
   const sheetW = meta.width * meta.frames * 2;
+  const src = getSpriteUrl(meta.path);
 
   return (
     <span
@@ -232,14 +128,16 @@ function DeckPlayerSprite({ playing }: { playing: boolean }) {
       style={{
         width: `${displayW}px`,
         height: `${displayH}px`,
-        backgroundImage: `url('${getSpriteUrl(meta.path)}')`,
+        backgroundImage: `url('${src}')`,
         backgroundRepeat: 'no-repeat',
         backgroundSize: `${sheetW}px ${displayH}px`,
         backgroundPositionX: playing ? undefined : '0px',
         backgroundPositionY: '0px',
         imageRendering: 'pixelated',
       }}
-    />
+    >
+      <img src={src} alt="" className="hidden" onError={() => setFailed(true)} />
+    </span>
   );
 }
 
@@ -403,8 +301,9 @@ export function SoundSystemDrawer({
   } = useAudio();
   const updateDrawerOpen = onDrawerOpenChange ?? setDrawerOpen;
 
-  const knobOk = useAudioSpriteOk('slider_knob');
-  const sliderClass = knobOk ? 'pixel-slider' : 'pixel-slider pixel-slider-fallback';
+  const sliderClass = SPRITE_MANIFEST.slider_knob.enabled
+    ? 'pixel-slider'
+    : 'pixel-slider pixel-slider-fallback';
 
   useEffect(() => {
     if (!drawerOpen) return;

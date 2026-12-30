@@ -250,7 +250,7 @@ function CreditsIconSprite() {
       if (!warnedCreditsSprite) {
         warnedCreditsSprite = true;
         console.warn(
-          `[SpriteSlot] Missing or unreadable custom sprite "credits_icon" at ${src}. Using pixel "i" fallback.`
+          `[SpriteSlot] Missing or unreadable custom sprite "credits_icon" at ${src}.`
         );
       }
       setImgFailed(true);
@@ -271,19 +271,11 @@ function CreditsIconSprite() {
 
   if (!useCustom) {
     return (
-      <svg
-        className="pixel-art block shrink-0 select-none"
-        width="32"
-        height="32"
-        viewBox="0 0 16 16"
-        shapeRendering="crispEdges"
+      <span
+        className="block shrink-0 select-none"
+        style={{ width: `${entry.width * 2}px`, height: `${entry.height * 2}px` }}
         aria-hidden="true"
-      >
-        <rect x="2" y="2" width="12" height="12" fill="#1C1917" />
-        <rect x="3" y="3" width="10" height="10" fill="#FFE194" />
-        <rect x="7" y="5" width="2" height="2" fill="#1C1917" />
-        <rect x="7" y="8" width="2" height="4" fill="#1C1917" />
-      </svg>
+      />
     );
   }
 
@@ -485,23 +477,7 @@ export function TowerExteriorView({
                 isWindyRain ? 'light-sway-rain' : 'light-sway'
               }`}
             >
-              <StringLightsStrip
-                fallback={
-                  <>
-                    <div className="absolute inset-x-3 top-2 h-[2px] bg-[#1C1917]" />
-                    {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-                      <span
-                        key={i}
-                        className="relative z-10 w-2.5 h-2.5 border border-[#1C1917] mb-1"
-                        style={{
-                          backgroundColor: i % 2 === 0 ? '#FFE194' : '#F7B08A',
-                          boxShadow: isDarkSky ? '0 0 8px 2px rgba(255,225,148,0.85)' : 'none',
-                        }}
-                      />
-                    ))}
-                  </>
-                }
-              />
+              <StringLightsStrip loading="eager" decoding="sync" />
             </div>
 
             {/* Terrace deck with two sibling interactive buttons (no nested buttons) */}
@@ -524,15 +500,9 @@ export function TowerExteriorView({
                 tileHeight={8}
                 axis="x"
                 count={10}
+                loading="eager"
+                decoding="sync"
                 className="absolute inset-x-0 top-0 h-2 z-10 pointer-events-none"
-                fallback={
-                  <div
-                    className="absolute inset-x-0 top-0 h-2 border-b-2 border-[#1C1917] opacity-40 pointer-events-none"
-                    style={{
-                      backgroundImage: 'repeating-linear-gradient(90deg, #1C1917 0 2px, transparent 2px 10px)',
-                    }}
-                  />
-                }
               />
 
               {/* SNOW-only roof cap overlay reusing parapet_snow.png with dusk/night masked tint */}
@@ -554,15 +524,8 @@ export function TowerExteriorView({
                   id="rooftop_plant"
                   width={32}
                   height={32}
-                  fallback={
-                    <svg className="pixel-art shrink-0" width="32" height="32" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
-                      <rect x="2" y="7" width="8" height="4" fill="#1C1917" />
-                      <rect x="3" y="8" width="6" height="2" fill="#C46246" />
-                      <rect x="4" y="3" width="4" height="4" fill="#5A7D5B" />
-                      <rect x="3" y="4" width="2" height="2" fill="#689B67" />
-                      <rect x="7" y="4" width="2" height="2" fill="#689B67" />
-                    </svg>
-                  }
+                  loading="eager"
+                  decoding="sync"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="font-pixel text-[10px] min-[390px]:text-[11px] leading-tight text-[#1C1917] truncate">

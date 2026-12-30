@@ -3045,19 +3045,7 @@ function TinyWalkUpApp() {
       <div className="relative w-full flex-1 min-h-0 sm:flex-none sm:max-w-[440px] sm:h-[min(880px,95dvh)] sm:border-[3px] sm:border-[#1C1917] sm:shadow-[8px_8px_0px_#14110F] bg-[#F6F1E3] overflow-hidden flex flex-col">
         {view === 'loading' && (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 bg-[#F6F1E3]">
-            <LoadingSprite
-              scale={3}
-              fallback={
-                <img
-                  src="/icons/favicon-32.png"
-                  alt=""
-                  width={48}
-                  height={48}
-                  className="block shrink-0 pixel-art select-none"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-              }
-            />
+            <LoadingSprite scale={3} />
             <p className="font-pixel text-[11px] tracking-wider">OPENING TOWER...</p>
           </div>
         )}

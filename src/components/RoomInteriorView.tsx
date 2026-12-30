@@ -442,19 +442,9 @@ export function RoomInteriorView({
               width={62}
               height={40}
               frame={isLampLit ? 1 : 0}
+              loading="eager"
+              decoding="sync"
               alt=""
-              fallback={
-                <div className="flex flex-col items-center">
-                  <div className="w-[2px] h-3.5 bg-[#1C1917]" />
-                  <div
-                    className="w-16 h-5 border-2 border-[#1C1917]"
-                    style={{
-                      backgroundColor: palette.lamp,
-                      boxShadow: isCozyGlow ? `0 3px 0 ${palette.lamp}66` : 'none',
-                    }}
-                  />
-                </div>
-              }
             />
           </div>
 
@@ -516,16 +506,9 @@ export function RoomInteriorView({
                       id="bookshelf_frame"
                       width={288}
                       height={32}
+                      loading="eager"
+                      decoding="sync"
                       alt=""
-                      fallback={
-                        <div className="w-full">
-                          <div className="w-full h-3 bg-[#8A6548] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917]" />
-                          <div className="w-[82%] mx-auto flex justify-between px-2">
-                            <div className="w-2.5 h-2.5 bg-[#5E4034] border-x-2 border-b-2 border-[#1C1917]" />
-                            <div className="w-2.5 h-2.5 bg-[#5E4034] border-x-2 border-b-2 border-[#1C1917]" />
-                          </div>
-                        </div>
-                      }
                     />
                   </div>
 

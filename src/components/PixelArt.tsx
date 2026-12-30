@@ -517,18 +517,7 @@ export function WindowSnowSill({
   const tint = getSnowTintConfig(timeOfDay);
 
   if (!entry.enabled || failed) {
-    return (
-      <div
-        aria-hidden="true"
-        className={`h-2 border-t ${className}`}
-        style={{
-          backgroundColor: tint.proceduralTop,
-          borderTopColor: tint.proceduralBorder,
-          backgroundImage: `repeating-linear-gradient(90deg, ${tint.proceduralTop} 0 14px, ${tint.proceduralStripe} 14px 20px)`,
-          ...style,
-        }}
-      />
-    );
+    return null;
   }
 
   const src = `${getSpriteUrl(entry.path)}?v=1`;
@@ -905,125 +894,73 @@ export function SkyBackdrop({
                       id="sky_paper_airplane"
                       width={24}
                       height={16}
-                      fallback={
-                        <svg
-                          width="24"
-                          height="16"
-                          viewBox="0 0 24 16"
-                          fill="none"
-                          className="pixel-art shrink-0"
-                          aria-hidden="true"
-                        >
-                          <rect x="2" y="7" width="18" height="2" fill="#FFFDF7" />
-                          <rect x="10" y="5" width="8" height="2" fill="#F6F1E3" />
-                          <rect x="16" y="6" width="5" height="2" fill="#FFFDF7" />
-                          <rect x="20" y="7" width="2" height="2" fill="#EFE7D4" />
-                          <rect x="4" y="9" width="10" height="2" fill="#DED3BC" />
-                          <rect x="6" y="11" width="5" height="1" fill="#C7B99D" />
-                          <rect x="6" y="4" width="5" height="2" fill="#EFE7D4" />
-                          <rect x="4" y="3" width="3" height="1" fill="#D5C8AF" />
-                        </svg>
-                      }
                     />
                   </div>
                 </div>
               )}
 
-              {activeFlyer.kind === 'birds' &&
-                birdsEligible &&
-                (() => {
-                  const birdsFallback = (
-                    <svg
-                      width="24"
-                      height="16"
-                      viewBox="0 0 24 16"
-                      fill="none"
-                      className="pixel-art shrink-0"
-                      aria-hidden="true"
+              {activeFlyer.kind === 'birds' && birdsEligible && (
+                <div
+                  className={`absolute top-0 ${isSmallSky ? 'opacity-80' : ''}`}
+                  style={{ left: '-56px' }}
+                >
+                  <div className="ambient-birds-bob relative w-[24px] h-[16px]">
+                    {/* Lead bird: 0.65× (15.6×10.4px), opacity 0.72 */}
+                    <span
+                      className="absolute left-0 top-0 inline-block origin-center"
+                      style={{
+                        opacity: 0.72,
+                        transform: 'scale(0.65)',
+                        imageRendering: 'pixelated',
+                      }}
                     >
-                      <g className="ambient-bird-flap">
-                        <rect x="2" y="4" width="2" height="1" fill="#3D4C5C" />
-                        <rect x="4" y="5" width="2" height="1" fill="#2A3644" />
-                        <rect x="6" y="4" width="2" height="1" fill="#3D4C5C" />
-                      </g>
-                      <g className="ambient-bird-flap" style={{ animationDelay: '-0.3s' }}>
-                        <rect x="11" y="8" width="2" height="1" fill="#465668" />
-                        <rect x="13" y="9" width="1" height="1" fill="#2A3644" />
-                        <rect x="14" y="8" width="2" height="1" fill="#465668" />
-                      </g>
-                      <g className="ambient-bird-flap" style={{ animationDelay: '-0.6s' }}>
-                        <rect x="18" y="3" width="1" height="1" fill="#526275" />
-                        <rect x="19" y="4" width="1" height="1" fill="#32404F" />
-                        <rect x="20" y="3" width="1" height="1" fill="#526275" />
-                      </g>
-                    </svg>
-                  );
-                  return (
-                    <div
-                      className={`absolute top-0 ${isSmallSky ? 'opacity-80' : ''}`}
-                      style={{ left: '-56px' }}
+                      <SpriteSlot
+                        id="sky_birds"
+                        width={24}
+                        height={16}
+                      />
+                    </span>
+
+                    {/* Companion 1 (behind & higher): 0.46× (11.0×7.4px), opacity 0.45 */}
+                    <span
+                      className="absolute inline-block origin-center"
+                      style={{
+                        left: '-22px',
+                        top: '-9px',
+                        opacity: 0.45,
+                        transform: 'scale(0.46)',
+                        imageRendering: 'pixelated',
+                      }}
                     >
-                      <div className="ambient-birds-bob relative w-[24px] h-[16px]">
-                        {/* Lead bird: 0.65× (15.6×10.4px), opacity 0.72 */}
-                        <span
-                          className="absolute left-0 top-0 inline-block origin-center"
-                          style={{
-                            opacity: 0.72,
-                            transform: 'scale(0.65)',
-                            imageRendering: 'pixelated',
-                          }}
-                        >
-                          <SpriteSlot
-                            id="sky_birds"
-                            width={24}
-                            height={16}
-                            fallback={birdsFallback}
-                          />
-                        </span>
+                      <SpriteSlot
+                        id="sky_birds"
+                        width={24}
+                        height={16}
+                      />
+                    </span>
 
-                        {/* Companion 1 (behind & higher): 0.46× (11.0×7.4px), opacity 0.45 */}
-                        <span
-                          className="absolute inline-block origin-center"
-                          style={{
-                            left: '-22px',
-                            top: '-9px',
-                            opacity: 0.45,
-                            transform: 'scale(0.46)',
-                            imageRendering: 'pixelated',
-                          }}
-                        >
-                          <SpriteSlot
-                            id="sky_birds"
-                            width={24}
-                            height={16}
-                            fallback={birdsFallback}
-                          />
-                        </span>
-
-                        {/* Companion 2 (trailing & lower, full-height only): 0.38× (9.1×6.1px), opacity 0.30 */}
-                        {!isSmallSky && (
-                          <span
-                            className="absolute inline-block origin-center"
-                            style={{
-                              left: '-40px',
-                              top: '6px',
-                              opacity: 0.3,
-                              transform: 'scale(0.38)',
-                              imageRendering: 'pixelated',
-                            }}
-                          >
-                            <SpriteSlot
-                              id="sky_birds"
-                              width={24}
-                              height={16}
-                              fallback={birdsFallback}
-                            />
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })()}
+                    {/* Companion 2 (trailing & lower, full-height only): 0.38× (9.1×6.1px), opacity 0.30 */}
+                    {!isSmallSky && (
+                      <span
+                        className="absolute inline-block origin-center"
+                        style={{
+                          left: '-40px',
+                          top: '6px',
+                          opacity: 0.3,
+                          transform: 'scale(0.38)',
+                          imageRendering: 'pixelated',
+                        }}
+                      >
+                        <SpriteSlot
+                          id="sky_birds"
+                          width={24}
+                          height={16}
+                        />
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1940,7 +1877,6 @@ export function StampSprite({
         width={36}
         height={56}
         alt={meta.label}
-        fallback={fallback}
       />
     </span>
   );
@@ -1963,258 +1899,37 @@ export function DropGiftPlusIcon({
   const entry = SPRITE_MANIFEST.drop_gift_plus;
   const [failed, setFailed] = useState(false);
 
-  if (entry.enabled && !failed) {
+  if (!entry.enabled || failed) {
     return (
-      <img
-        src={`${getSpriteUrl(entry.path)}?v=1`}
-        alt=""
+      <span
+        className={`inline-block shrink-0 ${className}`}
+        style={{ width: `${size}px`, height: `${size}px` }}
         aria-hidden="true"
-        draggable={false}
-        width={size}
-        height={size}
-        onError={() => setFailed(true)}
-        className={`block shrink-0 pixel-art select-none ${className}`}
-        style={{ width: `${size}px`, height: `${size}px`, imageRendering: 'pixelated' }}
       />
     );
   }
 
   return (
-    <svg
+    <img
+      src={`${getSpriteUrl(entry.path)}?v=1`}
+      alt=""
+      aria-hidden="true"
+      loading="eager"
+      decoding="sync"
+      draggable={false}
       width={size}
       height={size}
-      viewBox="0 0 16 16"
-      shapeRendering="crispEdges"
+      onError={() => setFailed(true)}
       className={`block shrink-0 pixel-art select-none ${className}`}
-      aria-hidden="true"
-    >
-      {/* Crisp dark-outlined bold pixel plus */}
-      <rect x="6" y="2" width="4" height="12" fill="#1C1917" />
-      <rect x="2" y="6" width="12" height="4" fill="#1C1917" />
-      <rect x="7" y="3" width="2" height="10" fill="#FFE194" />
-      <rect x="3" y="7" width="10" height="2" fill="#FFE194" />
-      <rect x="7" y="7" width="2" height="2" fill="#FFFDF7" />
-    </svg>
+      style={{ width: `${size}px`, height: `${size}px`, imageRendering: 'pixelated' }}
+    />
   );
-}
-
-function renderGiftFallbackRects(giftId: GiftId) {
-  switch (giftId) {
-    case 'gift_juice':
-      return (
-        <>
-          {/* Bendy straw */}
-          <rect x="10" y="1" width="5" height="1" fill="#1C1917" />
-          <rect x="9" y="2" width="1" height="4" fill="#1C1917" />
-          {/* Glass outline */}
-          <rect x="3" y="5" width="9" height="10" fill="#1C1917" />
-          <rect x="4" y="6" width="7" height="8" fill="#F29E38" />
-          <rect x="4" y="6" width="7" height="2" fill="#FFD166" />
-          {/* Citrus wedge */}
-          <rect x="1" y="3" width="4" height="3" fill="#1C1917" />
-          <rect x="2" y="4" width="2" height="1" fill="#FFE194" />
-          <rect x="4" y="15" width="7" height="1" fill="#1C1917" />
-        </>
-      );
-    case 'gift_coffee':
-      return (
-        <>
-          {/* Straw */}
-          <rect x="8" y="1" width="2" height="4" fill="#1C1917" />
-          <rect x="9" y="1" width="1" height="4" fill="#D9534F" />
-          {/* Lid */}
-          <rect x="3" y="4" width="10" height="2" fill="#1C1917" />
-          <rect x="4" y="5" width="8" height="1" fill="#FFFDF7" />
-          {/* Cup body */}
-          <rect x="4" y="6" width="8" height="9" fill="#1C1917" />
-          <rect x="5" y="6" width="6" height="3" fill="#E6CEB5" />
-          <rect x="5" y="9" width="6" height="5" fill="#7D4F34" />
-          {/* Ice cubes */}
-          <rect x="6" y="7" width="2" height="2" fill="#FFFDF7" />
-          <rect x="9" y="8" width="2" height="2" fill="#DCECF5" />
-          <rect x="5" y="14" width="6" height="1" fill="#593522" />
-          {/* Bottom flush y=15 */}
-          <rect x="4" y="15" width="8" height="1" fill="#1C1917" />
-        </>
-      );
-    case 'gift_soju':
-      return (
-        <>
-          {/* Cap */}
-          <rect x="6" y="0" width="4" height="2" fill="#1C1917" />
-          <rect x="7" y="1" width="2" height="1" fill="#DCECF5" />
-          {/* Neck */}
-          <rect x="6" y="2" width="4" height="6" fill="#1C1917" />
-          <rect x="7" y="2" width="2" height="6" fill="#5A9E6F" />
-          {/* Body + label */}
-          <rect x="4" y="8" width="8" height="7" fill="#1C1917" />
-          <rect x="5" y="8" width="6" height="6" fill="#4C8F61" />
-          <rect x="5" y="10" width="6" height="3" fill="#F6F1E3" />
-          <rect x="6" y="11" width="4" height="1" fill="#5A7D5B" />
-          <rect x="5" y="15" width="6" height="1" fill="#1C1917" />
-        </>
-      );
-    case 'gift_fries':
-      return (
-        <>
-          {/* Fries */}
-          <rect x="3" y="1" width="2" height="6" fill="#FFD166" />
-          <rect x="6" y="0" width="2" height="7" fill="#F4CE7C" />
-          <rect x="9" y="1" width="2" height="6" fill="#FFD166" />
-          <rect x="11" y="2" width="2" height="5" fill="#E8A849" />
-          {/* Red carton */}
-          <rect x="2" y="6" width="12" height="9" fill="#1C1917" />
-          <rect x="3" y="7" width="10" height="7" fill="#D9534F" />
-          <rect x="3" y="7" width="10" height="2" fill="#E66C67" />
-          <rect x="3" y="15" width="10" height="1" fill="#1C1917" />
-        </>
-      );
-    case 'gift_pizza':
-      return (
-        <>
-          {/* Crust top */}
-          <rect x="2" y="3" width="12" height="3" fill="#1C1917" />
-          <rect x="3" y="4" width="10" height="2" fill="#C98A4B" />
-          {/* Triangle slice body */}
-          <rect x="3" y="6" width="10" height="3" fill="#1C1917" />
-          <rect x="4" y="9" width="8" height="3" fill="#1C1917" />
-          <rect x="6" y="12" width="4" height="3" fill="#1C1917" />
-          <rect x="7" y="14" width="2" height="1" fill="#FFE194" />
-          <rect x="4" y="6" width="8" height="3" fill="#F4CE7C" />
-          <rect x="5" y="9" width="6" height="3" fill="#F4CE7C" />
-          <rect x="7" y="12" width="2" height="2" fill="#F4CE7C" />
-          {/* Pepperoni dots */}
-          <rect x="5" y="6" width="2" height="2" fill="#C93B4B" />
-          <rect x="9" y="7" width="2" height="2" fill="#C93B4B" />
-          <rect x="7" y="10" width="2" height="2" fill="#C93B4B" />
-          {/* Bottom plate edge y=15 */}
-          <rect x="3" y="15" width="10" height="1" fill="#1C1917" />
-        </>
-      );
-    case 'gift_sushi':
-      return (
-        <>
-          {/* Nori roll */}
-          <rect x="2" y="4" width="12" height="10" fill="#1C1917" />
-          <rect x="3" y="5" width="10" height="8" fill="#2F3B36" />
-          {/* Rice top ring */}
-          <rect x="3" y="4" width="10" height="4" fill="#FFFDF7" />
-          {/* Salmon + avocado center */}
-          <rect x="5" y="5" width="3" height="2" fill="#F27E66" />
-          <rect x="8" y="5" width="3" height="2" fill="#7FB069" />
-          <rect x="2" y="14" width="12" height="2" fill="#1C1917" />
-        </>
-      );
-    case 'gift_bomb':
-      return (
-        <>
-          {/* Spark & fuse */}
-          <rect x="11" y="0" width="2" height="2" fill="#FFE082" />
-          <rect x="9" y="2" width="2" height="2" fill="#A6825A" />
-          {/* Cap */}
-          <rect x="6" y="3" width="4" height="2" fill="#1C1917" />
-          {/* Round iron body */}
-          <rect x="4" y="5" width="8" height="2" fill="#1C1917" />
-          <rect x="2" y="7" width="12" height="6" fill="#1C1917" />
-          <rect x="4" y="13" width="8" height="3" fill="#1C1917" />
-          <rect x="4" y="6" width="8" height="7" fill="#3C3734" />
-          <rect x="4" y="13" width="8" height="2" fill="#2A2624" />
-          {/* Highlight */}
-          <rect x="5" y="7" width="2" height="2" fill="#8C857E" />
-          <rect x="5" y="9" width="1" height="1" fill="#635D57" />
-        </>
-      );
-    case 'gift_sock':
-      return (
-        <>
-          {/* Cuff */}
-          <rect x="5" y="2" width="6" height="3" fill="#1C1917" />
-          <rect x="6" y="3" width="4" height="2" fill="#FFFDF7" />
-          {/* Stripe ankle */}
-          <rect x="5" y="5" width="6" height="6" fill="#1C1917" />
-          <rect x="6" y="5" width="4" height="2" fill="#D9534F" />
-          <rect x="6" y="7" width="4" height="2" fill="#FFFDF7" />
-          <rect x="6" y="9" width="4" height="2" fill="#4A709C" />
-          {/* Foot turning right, bottom flush y=15 */}
-          <rect x="5" y="11" width="9" height="4" fill="#1C1917" />
-          <rect x="6" y="11" width="7" height="3" fill="#4A709C" />
-          <rect x="11" y="11" width="2" height="3" fill="#D9534F" />
-          <rect x="6" y="15" width="8" height="1" fill="#1C1917" />
-        </>
-      );
-    case 'gift_cone':
-      return (
-        <>
-          {/* Tip */}
-          <rect x="6" y="2" width="4" height="3" fill="#1C1917" />
-          <rect x="7" y="3" width="2" height="2" fill="#E87A35" />
-          {/* Middle bands */}
-          <rect x="5" y="5" width="6" height="3" fill="#1C1917" />
-          <rect x="6" y="5" width="4" height="2" fill="#FFFDF7" />
-          <rect x="4" y="8" width="8" height="4" fill="#1C1917" />
-          <rect x="5" y="8" width="6" height="2" fill="#E87A35" />
-          <rect x="5" y="10" width="6" height="2" fill="#FFFDF7" />
-          {/* Wide base flush y=15 */}
-          <rect x="2" y="12" width="12" height="4" fill="#1C1917" />
-          <rect x="3" y="13" width="10" height="2" fill="#C96024" />
-        </>
-      );
-    case 'gift_shroom':
-      return (
-        <>
-          {/* Red spotted cap */}
-          <rect x="4" y="2" width="8" height="2" fill="#1C1917" />
-          <rect x="2" y="4" width="12" height="5" fill="#1C1917" />
-          <rect x="4" y="3" width="8" height="2" fill="#D9453A" />
-          <rect x="3" y="5" width="10" height="3" fill="#D9453A" />
-          <rect x="5" y="4" width="2" height="2" fill="#FFFDF7" />
-          <rect x="9" y="5" width="2" height="2" fill="#FFFDF7" />
-          {/* Cream stem flush y=15 */}
-          <rect x="4" y="9" width="8" height="7" fill="#1C1917" />
-          <rect x="5" y="9" width="6" height="6" fill="#F6E9D0" />
-          <rect x="5" y="9" width="6" height="1" fill="#DCC9AA" />
-        </>
-      );
-    case 'gift_box':
-      return (
-        <>
-          {/* Bow */}
-          <rect x="5" y="2" width="6" height="3" fill="#1C1917" />
-          <rect x="6" y="3" width="1" height="1" fill="#D9534F" />
-          <rect x="9" y="3" width="1" height="1" fill="#D9534F" />
-          {/* Cardboard box */}
-          <rect x="2" y="5" width="12" height="11" fill="#1C1917" />
-          <rect x="3" y="6" width="10" height="2" fill="#D8B384" />
-          <rect x="3" y="8" width="10" height="7" fill="#B58A59" />
-          {/* Vertical ribbon + question mark */}
-          <rect x="7" y="5" width="2" height="10" fill="#D9534F" />
-          <rect x="3" y="10" width="10" height="2" fill="#D9534F" />
-          <rect x="7" y="10" width="2" height="2" fill="#FFE194" />
-        </>
-      );
-    case 'gift_cash':
-      return (
-        <>
-          {/* Stacked green bills flush y=15 */}
-          <rect x="1" y="5" width="14" height="11" fill="#1C1917" />
-          <rect x="2" y="6" width="12" height="5" fill="#77B86E" />
-          <rect x="2" y="11" width="12" height="2" fill="#528A4B" />
-          <rect x="2" y="13" width="12" height="2" fill="#3D6B37" />
-          {/* Cream band */}
-          <rect x="6" y="6" width="4" height="9" fill="#F2E4C4" />
-          <rect x="6" y="11" width="4" height="4" fill="#D9C8A2" />
-          {/* Corner bill dots */}
-          <rect x="3" y="7" width="2" height="2" fill="#9AD48E" />
-          <rect x="11" y="7" width="2" height="2" fill="#9AD48E" />
-        </>
-      );
-  }
 }
 
 /**
  * Renders a desk gift / treat sprite at exact integer pixel size (default 32×32 = 2×).
- * Automatically loads public/sprites/gifts/{giftId}.png (?v=1) once that slot is
- * enabled in src/sprites/manifest.ts; otherwise renders a distinct 16×16 pixel SVG.
+ * Exclusively renders public/sprites/gifts/{giftId}.png (?v=1); keeps a fixed-size
+ * transparent placeholder on error so legacy SVG gifts never flash.
  */
 export function GiftSprite({
   giftId,
@@ -2229,39 +1944,39 @@ export function GiftSprite({
   const meta = GIFT_BY_ID[giftId];
   const [failed, setFailed] = useState(false);
 
-  if (entry && entry.enabled && !failed) {
+  if (!entry || !entry.enabled || failed) {
     return (
-      <img
-        src={`${getSpriteUrl(entry.path)}?v=1`}
-        alt={meta?.label || giftId}
-        draggable={false}
-        width={size}
-        height={size}
-        onError={() => setFailed(true)}
-        className={`block shrink-0 max-w-none object-contain pixel-art select-none ${className}`}
+      <span
+        className={`inline-block shrink-0 ${className}`}
         style={{
           width: `${size}px`,
           height: `${size}px`,
           minWidth: `${size}px`,
-          maxWidth: 'none',
-          imageRendering: 'pixelated',
         }}
+        aria-hidden="true"
       />
     );
   }
 
   return (
-    <svg
+    <img
+      src={`${getSpriteUrl(entry.path)}?v=1`}
+      alt={meta?.label || giftId}
+      loading="eager"
+      decoding="sync"
+      draggable={false}
       width={size}
       height={size}
-      viewBox="0 0 16 16"
-      shapeRendering="crispEdges"
-      className={`block shrink-0 pixel-art select-none ${className}`}
-      role="img"
-      aria-label={meta?.label || giftId}
-    >
-      {renderGiftFallbackRects(giftId)}
-    </svg>
+      onError={() => setFailed(true)}
+      className={`block shrink-0 max-w-none object-contain pixel-art select-none ${className}`}
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        minWidth: `${size}px`,
+        maxWidth: 'none',
+        imageRendering: 'pixelated',
+      }}
+    />
   );
 }
 

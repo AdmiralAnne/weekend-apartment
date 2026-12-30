@@ -16,7 +16,7 @@ if (
       if (hadController) {
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           try {
-            const key = 'tiny_apts_sw_v4_reloaded';
+            const key = `tiny_apts_sw_${__APP_VERSION__}_reloaded`;
             if (window.sessionStorage.getItem(key) === '1') return;
             window.sessionStorage.setItem(key, '1');
             window.location.reload();

@@ -1,10 +1,10 @@
 // Self-healing service worker for Tiny Apartments
-// - Deletes every cache other than tiny-apartments-v4 on activate
+// - Deletes older tiny-apartments-* caches on activate (tied to package.json version)
+// - Cache-first for /sprites/** and /fonts/** so pets, UI sprites, and custom fonts stay instant
 // - Network-first with cache: 'no-store' for navigations, *.webmanifest, and /icons/*
 // - Never precaches .webmanifest or /icons/* cache-first
-// - Cache-first only for the startup loading sprite so initial animation stays instant
-// - Strictly NEVER intercepts Firebase / Firestore / Auth / Google APIs requests
-const CACHE_NAME = 'tiny-apartments-v4';
+// - Strictly NEVER intercepts Firebase / Firestore / Auth / Google APIs or /audio/ requests
+const CACHE_NAME = 'tiny-apartments-v0.25.23';
 const STATIC_ASSETS = ['/sprites/ui/loading_icon.png'];
 
 const EXCLUDED_HOSTS = [
@@ -52,7 +52,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => key.startsWith('tiny-apartments-') && key !== CACHE_NAME)
             .map((key) => caches.delete(key))
         )
       )
@@ -78,13 +78,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Keep startup sprite cache-first so initial animation stays instant
-  if (url.pathname === '/sprites/ui/loading_icon.png') {
+  // Cache-first for all sprites (/sprites/**) and static fonts (/fonts/**)
+  const isStaticMedia =
+    url.pathname.startsWith('/sprites/') || url.pathname.startsWith('/fonts/');
+
+  if (isStaticMedia) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
         return fetch(request).then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
+          if (res && res.ok && res.type === 'basic') {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
           }

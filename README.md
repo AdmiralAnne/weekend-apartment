@@ -99,6 +99,26 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.23] - 2026-12-30
+
+#### Changed
+- Pre-launch polish: bumped `public/sw.js` `CACHE_NAME` to `tiny-apartments-v0.25.23`, synced `public/manifest-v2.webmanifest` `theme_color` to `#F6F1E3`, added safe-zone padding to `public/icons/icon-512-maskable.png`, disabled missing `unit_wall_tile` in `src/sprites/manifest.ts`, and added `public/_redirects` for Cloudflare SPA deep-link routing. Bumped `package.json` to `0.25.23`.
+
+### [0.25.22] - 2026-12-30
+
+#### Changed
+- Polished mobile and desktop PWA metadata in `index.html` and the web manifest with matching cream `theme_color`/`background_color`, `viewport-fit=cover`, Apple/mobile web app tags, and verified root-relative icon paths. Bumped `package.json` to `0.25.22`.
+
+### [0.25.21] - 2026-12-30
+
+#### Changed
+- Permanently removed remaining legacy inline SVG and procedural fallbacks for enabled PNG-backed UI sprites (`credits_icon`, `string_lights`, `parapet_cornice`, `parapet_snow`, `rooftop_plant`, `loading_icon`, `ceiling_lamp`, `bookshelf_frame`, `drop_gift_plus`, `atmosphere_icons`, `audio_controls`, `ambience_icons`, `deck_player`, `sky_paper_airplane`, `sky_birds`, `stamp_1`–`stamp_7`, and all 12 `gift_*` sprites) and added eager loading/decoding on above-the-fold tower UI sprites so slow networks never flash legacy SVGs while disabled slots retain their fallbacks. Bumped `package.json` to `0.25.21`.
+
+### [0.25.20] - 2026-12-30
+
+#### Changed
+- Audited and optimized `public/sw.js` with cache-first loading for `/sprites/**` and `/fonts/**`, network-first HTML navigations, Firebase/Auth bypass rules, and automatic old-cache cleanup tied to `v0.25.20`. Bumped `package.json` to `0.25.20`.
+
 ### [0.25.19] - 2026-12-30
 
 #### Changed

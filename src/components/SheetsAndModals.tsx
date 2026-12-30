@@ -2542,11 +2542,6 @@ export function HotspotModal({
                                       height={84}
                                       alt={`${card.romanNumeral} · ${card.title}`}
                                       className="pixel-art"
-                                      fallback={
-                                        <div className="w-[54px] h-[84px] bg-[#F6F1E3] flex items-center justify-center font-pixel text-[11px] text-[#1C1917]">
-                                          {card.romanNumeral}
-                                        </div>
-                                      }
                                     />
                                   </div>
                                 </div>

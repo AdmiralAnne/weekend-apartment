@@ -130,15 +130,9 @@ export function TarotRevealModal({
                   width={spriteW}
                   height={spriteH}
                   alt={`${card.romanNumeral} · ${card.title}`}
+                  loading="eager"
+                  decoding="sync"
                   className="pixel-art"
-                  fallback={
-                    <div
-                      className="flex flex-col items-center justify-center bg-[#F6F1E3] border border-[#1C1917] font-pixel text-[#1C1917]"
-                      style={{ width: `${spriteW}px`, height: `${spriteH}px` }}
-                    >
-                      <span className="text-[16px] leading-none">{card.romanNumeral}</span>
-                    </div>
-                  }
                 />
               </div>
             </div>

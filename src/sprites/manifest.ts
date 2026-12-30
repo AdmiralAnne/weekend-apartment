@@ -383,7 +383,7 @@ export const SPRITE_MANIFEST = {
   },
   unit_wall_tile: {
     path: 'exterior/unit_wall_tile.png',
-    enabled: true,
+    enabled: false,
     width: 16,
     height: 16,
     frames: 1,

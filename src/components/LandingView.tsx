@@ -259,19 +259,11 @@ function LandingCreditsIconSprite() {
 
   if (!useCustom) {
     return (
-      <svg
-        className="pixel-art block shrink-0 select-none"
-        width="32"
-        height="32"
-        viewBox="0 0 16 16"
-        shapeRendering="crispEdges"
+      <span
+        className="block shrink-0 select-none"
+        style={{ width: `${entry.width * 2}px`, height: `${entry.height * 2}px` }}
         aria-hidden="true"
-      >
-        <rect x="2" y="2" width="12" height="12" fill="#1C1917" />
-        <rect x="3" y="3" width="10" height="10" fill="#FFE194" />
-        <rect x="7" y="5" width="2" height="2" fill="#1C1917" />
-        <rect x="7" y="8" width="2" height="4" fill="#1C1917" />
-      </svg>
+      />
     );
   }
 
@@ -405,16 +397,6 @@ export function LandingView({
             scale={4}
             durationSec={1.2}
             reducedMotionFrame="last"
-            fallback={
-              <img
-                src="/icons/favicon-32.png"
-                alt=""
-                width={64}
-                height={64}
-                className="block shrink-0 pixel-art select-none"
-                style={{ imageRendering: 'pixelated' }}
-              />
-            }
           />
           <h1 className="font-pixel text-[17px] sm:text-[18px] tracking-wide mt-2.5 text-[#1C1917] leading-snug uppercase">
             Tiny Apartments
