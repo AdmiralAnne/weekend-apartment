@@ -99,7 +99,7 @@ import {
   type TodoState,
 } from './lib/todos';
 import { filterActiveGifts, GIFT_BY_ID, type GiftId } from './lib/gifts';
-import { countActiveRoomVoiceNotes } from './lib/voiceNotes';
+import { countActiveRoomVoiceNotes, readPlayedVoiceNotes } from './lib/voiceNotes';
 import { formatRentPaymentBody, RENT_PAID_PROMPT } from './lib/rentBills';
 import { getStampCardByKey } from './lib/stampCards';
 import {
@@ -523,6 +523,7 @@ function TinyWalkUpApp() {
   const [peekGiftModalOpen, setPeekGiftModalOpen] = useState(false);
   const [voiceNoteModalOpen, setVoiceNoteModalOpen] = useState(false);
   const [voiceNoteCount, setVoiceNoteCount] = useState(0);
+  const [voiceNoteUnreadCount, setVoiceNoteUnreadCount] = useState(0);
   const [giftBusy, setGiftBusy] = useState(false);
   const [slideDir, setSlideDir] = useState<'up' | 'down' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -564,6 +565,7 @@ function TinyWalkUpApp() {
     setWeatherMenuOpen(false);
     setVoiceNoteModalOpen(false);
     setVoiceNoteCount(0);
+    setVoiceNoteUnreadCount(0);
     setDrawerOpen(false);
     setConfirmEvictUnitId(null);
     setPendingAction(null);
@@ -1538,7 +1540,8 @@ function TinyWalkUpApp() {
   );
 
   // Lightweight server-side count of active non-expired voice notes for owner's room
-  // (uses getCountFromServer so zero audioData base64 payloads are transferred on tower overview)
+  // (uses getCountFromServer so zero audioData base64 payloads are transferred on tower overview;
+  // subtracts unexpired played IDs cached in localStorage so played alerts stay cleared on reload)
   useEffect(() => {
     if (
       (view !== 'tower' && view !== 'room') ||
@@ -1551,14 +1554,17 @@ function TinyWalkUpApp() {
     ) {
       if (!myUnitId || !towerCode || !uid) {
         setVoiceNoteCount(0);
+        setVoiceNoteUnreadCount(0);
       }
       return;
     }
     let cancelled = false;
     countActiveRoomVoiceNotes(towerCode, myUnitId)
-      .then((count) => {
+      .then((total) => {
         if (!cancelled) {
-          setVoiceNoteCount(count);
+          const playedCount = Object.keys(readPlayedVoiceNotes(towerCode, myUnitId)).length;
+          setVoiceNoteCount(total);
+          setVoiceNoteUnreadCount(Math.max(0, total - playedCount));
         }
       })
       .catch(() => {
@@ -1568,6 +1574,14 @@ function TinyWalkUpApp() {
       cancelled = true;
     };
   }, [view, authReady, uid, towerCode, myUnitId, myUnitClaimed]);
+
+  const handleVoiceNoteCountsChange = useCallback(
+    (counts: { total: number; unplayed: number }) => {
+      setVoiceNoteCount(counts.total);
+      setVoiceNoteUnreadCount(counts.unplayed);
+    },
+    []
+  );
 
   const visibleUnitGifts = useMemo(
     () => filterActiveGifts(activeUnitGifts, activeUnit?.claimedAt),
@@ -2752,7 +2766,7 @@ function TinyWalkUpApp() {
           ? 'inbox'
           : hasUnreadStamps
           ? 'stamps'
-          : voiceNoteCount > 0
+          : voiceNoteUnreadCount > 0
           ? 'voice'
           : 'inbox';
       setMailTab(nextTab);
@@ -3134,7 +3148,7 @@ function TinyWalkUpApp() {
             unreadCount={unreadCount}
             rentDueCount={rentDueCount}
             unreadStampCount={unreadStampCount}
-            voiceNoteCount={voiceNoteCount}
+            voiceNoteCount={voiceNoteUnreadCount}
             giftCount={myGiftCount}
             rooftopCount={rooftopNotes.length}
             atmosphere={atmosphere}
@@ -3174,7 +3188,7 @@ function TinyWalkUpApp() {
             rentDueCount={isOwnerOfActive ? rentDueCount : 0}
             totalStampVisits={isOwnerOfActive ? totalStampVisits : 0}
             hasUnreadStamps={isOwnerOfActive ? hasUnreadStamps : false}
-            voiceNoteCount={isOwnerOfActive ? voiceNoteCount : 0}
+            voiceNoteCount={isOwnerOfActive ? voiceNoteUnreadCount : 0}
             slideDir={slideDir}
             onBack={handleBackToTower}
             onOpenWeatherMenu={handleOpenWeatherMenu}
@@ -3268,7 +3282,8 @@ function TinyWalkUpApp() {
             initialMailTab={mailTab}
             hasUnreadStamps={isOwnerOfActive ? hasUnreadStamps : false}
             voiceNoteCount={isOwnerOfActive ? voiceNoteCount : 0}
-            onVoiceNoteCountChange={isOwnerOfActive ? setVoiceNoteCount : undefined}
+            voiceNoteUnreadCount={isOwnerOfActive ? voiceNoteUnreadCount : 0}
+            onVoiceNoteCountsChange={isOwnerOfActive ? handleVoiceNoteCountsChange : undefined}
             onMarkStampsSeen={markStampsSeen}
             onDeleteStamp={async (visitorUid) => {
               await deleteUnitStamp(tower.code, activeUnit.unitId, visitorUid);

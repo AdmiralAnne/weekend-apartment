@@ -2,18 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 import {
   blobToBase64DataUrl,
+  countUnplayedVoiceNotes,
   deleteVoiceNote,
   filterActiveVoiceNotes,
   formatVoiceDuration,
   formatVoiceExpiryLeft,
   getVoiceNoteExpireMs,
   loadRoomVoiceNotes,
+  markVoiceNotePlayed,
   normalizeVoiceMimeType,
   pickSupportedVoiceMimeType,
+  prunePlayedVoiceNotes,
+  readPlayedVoiceNotes,
+  removePlayedVoiceNote,
   saveVoiceNote,
   VOICE_NOTE_AUDIO_BPS,
   VOICE_NOTE_MAX_AUDIO_CHARS,
   VOICE_NOTE_MAX_DURATION_SEC,
+  type PlayedVoiceNotesMap,
   type VoiceNoteDoc,
 } from '../lib/voiceNotes';
 import type { Timestamp } from 'firebase/firestore';
@@ -608,17 +614,22 @@ export function VoiceNoteInboxPanel({
   towerId,
   roomId,
   claimedAt,
-  onCountChange,
+  onCountsChange,
 }: {
   towerId: string;
   roomId: UnitId;
   claimedAt?: Timestamp | null;
-  onCountChange?: (count: number) => void;
+  onCountsChange?: (counts: { total: number; unplayed: number }) => void;
 }) {
   const [notes, setNotes] = useState<VoiceNoteDoc[]>([]);
+  const [playedMap, setPlayedMap] = useState<PlayedVoiceNotesMap>(() =>
+    readPlayedVoiceNotes(towerId, roomId)
+  );
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const onCountsChangeRef = useRef(onCountsChange);
+  onCountsChangeRef.current = onCountsChange;
 
   const fetchNotes = useCallback(async () => {
     setLoading(true);
@@ -626,8 +637,13 @@ export function VoiceNoteInboxPanel({
     try {
       const loaded = await loadRoomVoiceNotes(towerId, roomId, claimedAt);
       const active = filterActiveVoiceNotes(loaded, Date.now(), claimedAt);
+      const prunedPlayed = prunePlayedVoiceNotes(towerId, roomId, active);
       setNotes(active);
-      onCountChange?.(active.length);
+      setPlayedMap(prunedPlayed);
+      onCountsChangeRef.current?.({
+        total: active.length,
+        unplayed: countUnplayedVoiceNotes(active, prunedPlayed),
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       setErrorMsg(
@@ -638,23 +654,43 @@ export function VoiceNoteInboxPanel({
     } finally {
       setLoading(false);
     }
-  }, [claimedAt, onCountChange, roomId, towerId]);
+  }, [claimedAt, roomId, towerId]);
 
   useEffect(() => {
     fetchNotes();
   }, [fetchNotes]);
 
+  const handleMarkPlayed = useCallback(
+    (note: VoiceNoteDoc) => {
+      if (note.id in playedMap) return;
+      const expireMs = getVoiceNoteExpireMs(note);
+      const nextPlayed = markVoiceNotePlayed(towerId, roomId, note.id, expireMs);
+      setPlayedMap(nextPlayed);
+      const active = filterActiveVoiceNotes(notes, Date.now(), claimedAt);
+      onCountsChangeRef.current?.({
+        total: active.length,
+        unplayed: countUnplayedVoiceNotes(active, nextPlayed),
+      });
+    },
+    [claimedAt, notes, playedMap, roomId, towerId]
+  );
+
   const handleDelete = async (noteId: string) => {
     setDeletingId(noteId);
     try {
       await deleteVoiceNote(towerId, roomId, noteId);
+      const nextPlayed = removePlayedVoiceNote(towerId, roomId, noteId);
+      setPlayedMap(nextPlayed);
       setNotes((prev) => {
         const next = filterActiveVoiceNotes(
           prev.filter((n) => n.id !== noteId),
           Date.now(),
           claimedAt
         );
-        onCountChange?.(next.length);
+        onCountsChange?.({
+          total: next.length,
+          unplayed: countUnplayedVoiceNotes(next, nextPlayed),
+        });
         return next;
       });
     } catch {
@@ -702,10 +738,18 @@ export function VoiceNoteInboxPanel({
         <div className="flex flex-col gap-2.5">
           {visibleNotes.map((note) => {
             const expireMs = getVoiceNoteExpireMs(note);
+            const isUnplayed = !(note.id in playedMap);
             return (
               <div key={note.id} className="bg-[#FFFDF7] zine-card-sm p-3 flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
+                    {isUnplayed && (
+                      <span
+                        className="w-2 h-2 bg-[#D9534F] border border-[#1C1917] shrink-0"
+                        title="Unplayed voice note"
+                        aria-label="Unplayed voice note"
+                      />
+                    )}
                     <PixelMicIcon className="w-3.5 h-3.5 text-[#1C1917] shrink-0" />
                     <span className="font-pixel text-[9px] text-[#1C1917] truncate">
                       {note.senderName}
@@ -733,6 +777,7 @@ export function VoiceNoteInboxPanel({
                   controls
                   preload="none"
                   src={note.audioData}
+                  onPlay={() => handleMarkPlayed(note)}
                   className="w-full h-9"
                 />
               </div>

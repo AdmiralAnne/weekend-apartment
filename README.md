@@ -99,6 +99,11 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.27] - 2026-12-31
+
+#### Fixed
+- Cleared Voice Note red alert dots, `MAIL SLOT` unread badge, and exterior room notification icon immediately once a voice note is played (`onPlay`). Played notes stay playable inside the `VOICE` tab until their 24-hour expiry or manual deletion. Bumped `package.json` to `0.25.27`.
+
 ### [0.25.26] - 2026-12-31
 
 #### Added

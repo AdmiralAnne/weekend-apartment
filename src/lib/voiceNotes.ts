@@ -248,3 +248,121 @@ export async function deleteVoiceNote(
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+/* ---------- Client-side played/read tracking (localStorage, auto-pruned by expireAt) ---------- */
+
+export type PlayedVoiceNotesMap = Record<string, number>;
+
+export function getVoiceReadStorageKey(towerId: string, unitId: UnitId): string {
+  return `tiny-apartments:voice-read:${towerId}:${unitId}`;
+}
+
+export function readPlayedVoiceNotes(
+  towerId: string,
+  unitId: UnitId,
+  nowMs = Date.now()
+): PlayedVoiceNotesMap {
+  try {
+    const raw = window.localStorage.getItem(getVoiceReadStorageKey(towerId, unitId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: PlayedVoiceNotesMap = {};
+    let pruned = false;
+    for (const [id, expireMs] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof expireMs === 'number' && Number.isFinite(expireMs) && expireMs > nowMs) {
+        clean[id] = expireMs;
+      } else {
+        pruned = true;
+      }
+    }
+    if (pruned) {
+      writePlayedVoiceNotes(towerId, unitId, clean);
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function writePlayedVoiceNotes(
+  towerId: string,
+  unitId: UnitId,
+  map: PlayedVoiceNotesMap
+): void {
+  try {
+    window.localStorage.setItem(getVoiceReadStorageKey(towerId, unitId), JSON.stringify(map));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function markVoiceNotePlayed(
+  towerId: string,
+  unitId: UnitId,
+  noteId: string,
+  expireAtMs: number
+): PlayedVoiceNotesMap {
+  const nowMs = Date.now();
+  const current = readPlayedVoiceNotes(towerId, unitId, nowMs);
+  const safeExpireMs =
+    Number.isFinite(expireAtMs) && expireAtMs > nowMs ? expireAtMs : nowMs + VOICE_NOTE_TTL_MS;
+  const next: PlayedVoiceNotesMap = { ...current, [noteId]: safeExpireMs };
+  writePlayedVoiceNotes(towerId, unitId, next);
+  return next;
+}
+
+export function removePlayedVoiceNote(
+  towerId: string,
+  unitId: UnitId,
+  noteId: string
+): PlayedVoiceNotesMap {
+  const current = readPlayedVoiceNotes(towerId, unitId);
+  if (!(noteId in current)) return current;
+  const next: PlayedVoiceNotesMap = { ...current };
+  delete next[noteId];
+  writePlayedVoiceNotes(towerId, unitId, next);
+  return next;
+}
+
+export function prunePlayedVoiceNotes(
+  towerId: string,
+  unitId: UnitId,
+  activeNotes: VoiceNoteDoc[]
+): PlayedVoiceNotesMap {
+  const nowMs = Date.now();
+  const current = readPlayedVoiceNotes(towerId, unitId, nowMs);
+  const activeById = new Map<string, number>();
+  for (const note of activeNotes) {
+    activeById.set(note.id, getVoiceNoteExpireMs(note));
+  }
+  const next: PlayedVoiceNotesMap = {};
+  let changed = false;
+  for (const [id, storedExpire] of Object.entries(current)) {
+    const activeExpire = activeById.get(id);
+    if (activeExpire !== undefined && activeExpire > nowMs) {
+      next[id] = activeExpire;
+      if (activeExpire !== storedExpire) changed = true;
+    } else {
+      changed = true;
+    }
+  }
+  if (changed) {
+    writePlayedVoiceNotes(towerId, unitId, next);
+  }
+  return next;
+}
+
+export function countUnplayedVoiceNotes(
+  notes: VoiceNoteDoc[],
+  playedMap: PlayedVoiceNotesMap
+): number {
+  let count = 0;
+  for (const note of notes) {
+    if (!(note.id in playedMap)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+

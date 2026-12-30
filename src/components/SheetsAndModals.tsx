@@ -592,7 +592,8 @@ export function HotspotModal({
   initialMailTab = 'inbox',
   hasUnreadStamps = false,
   voiceNoteCount = 0,
-  onVoiceNoteCountChange,
+  voiceNoteUnreadCount = 0,
+  onVoiceNoteCountsChange,
   onMarkStampsSeen,
   onDeleteStamp,
   stampBusy,
@@ -632,7 +633,8 @@ export function HotspotModal({
   initialMailTab?: 'inbox' | 'stamps' | 'voice' | 'sent';
   hasUnreadStamps?: boolean;
   voiceNoteCount?: number;
-  onVoiceNoteCountChange?: (count: number) => void;
+  voiceNoteUnreadCount?: number;
+  onVoiceNoteCountsChange?: (counts: { total: number; unplayed: number }) => void;
   onMarkStampsSeen?: () => void;
   onDeleteStamp?: (visitorUid: string) => Promise<void>;
   stampBusy: boolean;
@@ -652,8 +654,9 @@ export function HotspotModal({
   onClose: () => void;
 }) {
   const [mailTab, setMailTab] = useState<'inbox' | 'stamps' | 'voice' | 'sent'>(initialMailTab);
-  const [localVoiceCount, setLocalVoiceCount] = useState<number | null>(null);
-  const displayedVoiceCount = localVoiceCount !== null ? localVoiceCount : voiceNoteCount;
+  const [localVoiceCounts, setLocalVoiceCounts] = useState<{ total: number; unplayed: number } | null>(null);
+  const displayedVoiceTotal = localVoiceCounts ? localVoiceCounts.total : voiceNoteCount;
+  const displayedVoiceUnread = localVoiceCounts ? localVoiceCounts.unplayed : voiceNoteUnreadCount;
   const [seenTarots, setSeenTarots] = useState<Record<string, number>>(() => readSeenTarots());
   const [hiddenBills, setHiddenBills] = useState<Record<string, boolean>>({});
   const [optimisticPaidBills, setOptimisticPaidBills] = useState<Record<string, string>>({});
@@ -2048,10 +2051,10 @@ export function HotspotModal({
                     mailTab === 'voice' ? 'bg-[#FFE194]' : 'bg-[#EFE7D4]'
                   }`}
                 >
-                  {displayedVoiceCount > 0 && (
+                  {displayedVoiceUnread > 0 && (
                     <span className="w-1.5 h-1.5 bg-[#D9534F] border border-[#1C1917] shrink-0" aria-hidden="true" />
                   )}
-                  <span>VOICE {displayedVoiceCount}</span>
+                  <span>VOICE {displayedVoiceTotal}</span>
                 </button>
                 <button
                   type="button"
@@ -2638,9 +2641,9 @@ export function HotspotModal({
                   towerId={towerId}
                   roomId={unit.unitId}
                   claimedAt={unit.claimedAt}
-                  onCountChange={(count) => {
-                    setLocalVoiceCount(count);
-                    onVoiceNoteCountChange?.(count);
+                  onCountsChange={(counts) => {
+                    setLocalVoiceCounts(counts);
+                    onVoiceNoteCountsChange?.(counts);
                   }}
                 />
               )}
