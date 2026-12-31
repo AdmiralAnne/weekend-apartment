@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { normalizeTowerCode } from '../lib/towerService';
 import type { SavedTower } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AccountSyncCard } from './AccountModals';
-const CreditsModal = lazy(() =>
+const CreditsModal = lazyWithRetry(() =>
   import('./CreditsModal').then((m) => ({ default: m.CreditsModal }))
 );
 import { CelestialSprite } from './PixelArt';

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onIdTokenChanged,
   type OAuthCredential,
@@ -143,54 +143,56 @@ import { LoadingSprite } from './components/SpriteSlot';
 import { AudioProvider, useAudio } from './audio/audioStore';
 import { SoundSystemDrawer, SoundSystemPill } from './components/SoundSystem';
 
+import { lazyWithRetry } from './lib/lazyWithRetry';
+
 const WAITLIST_PROMPT = 'NO VACANCIES · WAITLIST';
 
-const RoomInteriorView = lazy(() =>
+const RoomInteriorView = lazyWithRetry(() =>
   import('./components/RoomInteriorView').then((m) => ({ default: m.RoomInteriorView }))
 );
-const RooftopView = lazy(() =>
+const RooftopView = lazyWithRetry(() =>
   import('./components/RooftopView').then((m) => ({ default: m.RooftopView }))
 );
-const SignOutModal = lazy(() =>
+const SignOutModal = lazyWithRetry(() =>
   import('./components/AccountModals').then((m) => ({ default: m.SignOutModal }))
 );
-const SwitchAccountModal = lazy(() =>
+const SwitchAccountModal = lazyWithRetry(() =>
   import('./components/AccountModals').then((m) => ({ default: m.SwitchAccountModal }))
 );
-const CustomizeSheet = lazy(() =>
+const CustomizeSheet = lazyWithRetry(() =>
   import('./components/CustomizeSheet').then((m) => ({ default: m.CustomizeSheet }))
 );
-const TarotRevealModal = lazy(() =>
+const TarotRevealModal = lazyWithRetry(() =>
   import('./components/TarotRevealModal').then((m) => ({ default: m.TarotRevealModal }))
 );
-const VoiceNoteModal = lazy(() =>
+const VoiceNoteModal = lazyWithRetry(() =>
   import('./components/VoiceNoteModal').then((m) => ({ default: m.VoiceNoteModal }))
 );
-const DisplayNameSheet = lazy(() =>
+const DisplayNameSheet = lazyWithRetry(() =>
   import('./components/SheetsAndModals').then((m) => ({ default: m.DisplayNameSheet }))
 );
-const DropGiftModal = lazy(() =>
+const DropGiftModal = lazyWithRetry(() =>
   import('./components/SheetsAndModals').then((m) => ({ default: m.DropGiftModal }))
 );
-const HostMenuSheet = lazy(() =>
+const HostMenuSheet = lazyWithRetry(() =>
   import('./components/SheetsAndModals').then((m) => ({ default: m.HostMenuSheet }))
 );
-const HotspotModal = lazy(() =>
+const HotspotModal = lazyWithRetry(() =>
   import('./components/SheetsAndModals').then((m) => ({ default: m.HotspotModal }))
 );
-const OwnerGiftModal = lazy(() =>
+const OwnerGiftModal = lazyWithRetry(() =>
   import('./components/SheetsAndModals').then((m) => ({ default: m.OwnerGiftModal }))
 );
-const WaitlistModal = lazy(() =>
+const WaitlistModal = lazyWithRetry(() =>
   import('./components/SheetsAndModals').then((m) => ({ default: m.WaitlistModal }))
 );
-const InstallModal = lazy(() =>
+const InstallModal = lazyWithRetry(() =>
   import('./components/InstallModal').then((m) => ({ default: m.InstallModal }))
 );
-const WeatherMenu = lazy(() =>
+const WeatherMenu = lazyWithRetry(() =>
   import('./components/WeatherMenu').then((m) => ({ default: m.WeatherMenu }))
 );
-const SpriteContactSheet = lazy(() =>
+const SpriteContactSheet = lazyWithRetry(() =>
   import('./components/SpriteContactSheet').then((m) => ({ default: m.SpriteContactSheet }))
 );
 

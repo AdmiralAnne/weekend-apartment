@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, Check, Copy, Download, MoreHorizontal, Pencil, RotateCcw, X } from 'lucide-react';
 import { getSnowTintConfig, type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { getWallTileTextMeta, resolveWallId } from '../lib/palettes';
 import { DEFAULT_TOWER_NOTICE } from '../lib/towerService';
 import { getWallTileOption, type AtmosphereMode, type StormStrike, type Tower, type Unit, type UnitId } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
-const CreditsModal = lazy(() =>
+const CreditsModal = lazyWithRetry(() =>
   import('./CreditsModal').then((m) => ({ default: m.CreditsModal }))
 );
 import { PetSprite, PixelEnvelope, SkyBackdrop, WindowSnowSill } from './PixelArt';

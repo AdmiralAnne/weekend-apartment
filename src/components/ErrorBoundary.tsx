@@ -41,6 +41,10 @@ export class ErrorBoundary extends Component<Props, State> {
             <p className="text-[12px] leading-relaxed mb-4">
               {this.state.message.includes('permission') || this.state.message.includes('PERMISSION_DENIED')
                 ? 'Could not sync with the building right now. Please reload or check your invite link.'
+                : /failed to fetch dynamically imported module|importing a module script failed|loading chunk/i.test(
+                    this.state.message
+                  )
+                ? 'A newer version of the building is available or a panel failed to load. Please reload.'
                 : this.state.message}
             </p>
             <button
