@@ -99,6 +99,16 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.29] - 2026-12-31
+
+#### Added
+- Added session & onboarding polish — reliable `localStorage` tower/room persistence to prevent duplicate guest accounts, a one-time welcome card explaining the app, a one-time window tap hint for pet/status customization, and a concise iPhone Add to Home Screen tip. Bumped `package.json` to `0.25.29`.
+
+### [0.25.28] - 2026-12-31
+
+#### Changed
+- Improved mobile load speed — lazy-loaded secondary views/modals, split `firebase`/`react`/`lucide-react` into separate cached vendor chunks, switched hashed `/assets/` bundles to cache-first in `public/sw.js` (bumped `CACHE_NAME`), made Google Fonts non-render-blocking, removed redundant startup `test/connection` read, parallelized standalone PWA startup fetch, and cleaned unreferenced `public/` leftovers. Bumped `package.json` to `0.25.28`.
+
 ### [0.25.27] - 2026-12-31
 
 #### Fixed

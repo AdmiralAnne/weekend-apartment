@@ -64,6 +64,9 @@ interface RoomInteriorViewProps {
   onOpenPeekGift?: () => void;
   onOpenDropGift?: () => void;
   nowWatching?: string;
+  isGoogleLinked?: boolean;
+  accountBusy?: boolean;
+  onConnectGoogle?: () => void;
 }
 
 interface PetParticle {
@@ -82,6 +85,43 @@ function getParticleKind(pet: Unit['pet']): PetParticle['kind'] {
 }
 
 const ROOM_HINT_STORAGE_KEY = 'tiny_apts_room_hint_seen_v1';
+const GUEST_NUDGE_STORAGE_KEY = 'tiny-apartments:guest-nudge-dismissed';
+
+function getWindowCustomizedKey(unitId: string): string {
+  return `tiny-apartments:customized-${unitId}`;
+}
+
+function readWindowCustomized(unitId: string): boolean {
+  try {
+    return window.localStorage.getItem(getWindowCustomizedKey(unitId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeWindowCustomized(unitId: string): void {
+  try {
+    window.localStorage.setItem(getWindowCustomizedKey(unitId), '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readGuestNudgeDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(GUEST_NUDGE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeGuestNudgeDismissed(): void {
+  try {
+    window.localStorage.setItem(GUEST_NUDGE_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 // Exact transparent inner glass bounds inside window_frame.png (166×92 native = 332×184 at 2×):
 // left curtain x=0..17 (18px / 36px), right curtain x=145..165 (21px / 42px),
@@ -160,6 +200,9 @@ export function RoomInteriorView({
   onOpenPeekGift,
   onOpenDropGift,
   nowWatching,
+  isGoogleLinked = true,
+  accountBusy = false,
+  onConnectGoogle,
 }: RoomInteriorViewProps) {
   const palette = previewPalette || unit.palette;
   const activeWallTileId = resolveWallId(previewWallTile !== undefined ? previewWallTile : unit);
@@ -191,6 +234,12 @@ export function RoomInteriorView({
   const [petBouncing, setPetBouncing] = useState(false);
   const [particles, setParticles] = useState<PetParticle[]>([]);
   const [hintSeen, setHintSeen] = useState<boolean>(() => readRoomHintSeen());
+  const [windowCustomized, setWindowCustomized] = useState<boolean>(() =>
+    readWindowCustomized(unit.unitId)
+  );
+  const [guestNudgeDismissed, setGuestNudgeDismissed] = useState<boolean>(() =>
+    readGuestNudgeDismissed()
+  );
   const [windowFrameFailed, setWindowFrameFailed] = useState(false);
   const [pcMonitorFailed, setPcMonitorFailed] = useState(false);
   const [pcDeskFailed, setPcDeskFailed] = useState(false);
@@ -236,9 +285,21 @@ export function RoomInteriorView({
     };
   }, []);
 
+  function markWindowCustomized() {
+    if (!isOwner) return;
+    setWindowCustomized(true);
+    writeWindowCustomized(unit.unitId);
+  }
+
+  function dismissGuestNudge() {
+    setGuestNudgeDismissed(true);
+    writeGuestNudgeDismissed();
+  }
+
   useEffect(() => {
     setPetBouncing(false);
     setParticles([]);
+    setWindowCustomized(readWindowCustomized(unit.unitId));
   }, [unit.unitId]);
 
   function handlePetTap(e: React.MouseEvent<HTMLButtonElement>) {
@@ -556,11 +617,33 @@ export function RoomInteriorView({
           >
             {/* Window container locked to 332×184 (166×92 at 2×) wraps BOTH window picker button AND independent tap-to-pet button */}
             <div className="relative w-[332px] max-w-full aspect-[166/92] mx-auto shrink-0">
+              {/* One-time subtle pixel tooltip badge for owners who haven't customized their window/pet yet */}
+              {isOwner && !windowCustomized && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dismissRoomHint();
+                    markWindowCustomized();
+                    onSelectHotspot('window');
+                  }}
+                  aria-label="Tap to edit pet and status"
+                  className="absolute -top-3.5 right-[9%] z-30 bg-[#FFE194] hover:bg-[#FAF0CA] text-[#1C1917] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917] px-2 py-1 font-pixel text-[7.5px] leading-none tracking-[0.02em] whitespace-nowrap cursor-pointer focus-ring active:translate-y-[1px]"
+                >
+                  <span>TAP TO EDIT PET &amp; STATUS</span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -bottom-[5px] right-4 w-2 h-2 bg-[#FFE194] border-r-2 border-b-2 border-[#1C1917] rotate-45"
+                  />
+                </button>
+              )}
+
               {/* Main Window Button -> Opens Status & Companion picker */}
               <button
                 type="button"
                 onClick={() => {
                   dismissRoomHint();
+                  markWindowCustomized();
                   onSelectHotspot('window');
                 }}
                 className={`group relative w-full h-full overflow-hidden focus-ring cursor-pointer block ${
@@ -1226,6 +1309,32 @@ export function RoomInteriorView({
             backgroundImage: `repeating-linear-gradient(90deg, transparent 0 38px, ${floorDark}44 38px 40px)`,
           }}
         >
+          {isOwner && !isGoogleLinked && !guestNudgeDismissed && onConnectGoogle && (
+            <div className="mb-2 px-2.5 py-1.5 bg-[#FAF0CA] border-2 border-[#1C1917] shadow-[2px_2px_0_#1C1917] flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#1C1917] leading-tight min-w-0 truncate">
+                Guest session · Link Google to keep your room
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={accountBusy}
+                  onClick={onConnectGoogle}
+                  className="zine-btn-sm bg-[#FFE194] text-[#1C1917] font-pixel text-[8px] px-2 py-1 whitespace-nowrap disabled:opacity-60"
+                >
+                  {accountBusy ? '...' : 'LINK'}
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissGuestNudge}
+                  aria-label="Dismiss Google link reminder"
+                  className="w-6 h-6 flex items-center justify-center border border-[#1C1917] bg-[#F6F1E3] text-[#1C1917] hover:bg-[#EFE7D4] cursor-pointer focus-ring"
+                >
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {isOwner ? (
             <button
               type="button"

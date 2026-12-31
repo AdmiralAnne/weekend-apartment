@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onIdTokenChanged,
   type OAuthCredential,
@@ -17,7 +17,7 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType, testConnection } from './lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from './lib/firebase';
 import {
   completeAccountSwitch,
   ensureSignedIn,
@@ -32,11 +32,14 @@ import {
 } from './lib/auth';
 import { usePWAInstall } from './lib/usePWAInstall';
 import {
+  clearLastSession,
   clearSavedTowers,
   clearSavedTowerUnit,
+  loadLastSession,
   loadSavedTowers,
   removeSavedTower,
   replaceSavedTowers,
+  saveLastSession,
   upsertSavedTower,
 } from './lib/savedTowers';
 import {
@@ -133,31 +136,63 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingView } from './components/LandingView';
 import { TowerExteriorView } from './components/TowerExteriorView';
-import { RoomInteriorView } from './components/RoomInteriorView';
-import { RooftopView } from './components/RooftopView';
-import {
-  SignOutModal,
-  SwitchAccountModal,
-  type LeavingTowerSummary,
-} from './components/AccountModals';
-import { CustomizeSheet, type RoomDraft } from './components/CustomizeSheet';
-import { TarotRevealModal, type TarotRevealState } from './components/TarotRevealModal';
-import { VoiceNoteModal } from './components/VoiceNoteModal';
-import {
-  DisplayNameSheet,
-  DropGiftModal,
-  HostMenuSheet,
-  HotspotModal,
-  OwnerGiftModal,
-  WAITLIST_PROMPT,
-  WaitlistModal,
-} from './components/SheetsAndModals';
-import { InstallModal } from './components/InstallModal';
-import { WeatherMenu } from './components/WeatherMenu';
-import { SpriteContactSheet } from './components/SpriteContactSheet';
+import type { LeavingTowerSummary } from './components/AccountModals';
+import type { RoomDraft } from './components/CustomizeSheet';
+import type { TarotRevealState } from './components/TarotRevealModal';
 import { LoadingSprite } from './components/SpriteSlot';
 import { AudioProvider, useAudio } from './audio/audioStore';
 import { SoundSystemDrawer, SoundSystemPill } from './components/SoundSystem';
+
+const WAITLIST_PROMPT = 'NO VACANCIES · WAITLIST';
+
+const RoomInteriorView = lazy(() =>
+  import('./components/RoomInteriorView').then((m) => ({ default: m.RoomInteriorView }))
+);
+const RooftopView = lazy(() =>
+  import('./components/RooftopView').then((m) => ({ default: m.RooftopView }))
+);
+const SignOutModal = lazy(() =>
+  import('./components/AccountModals').then((m) => ({ default: m.SignOutModal }))
+);
+const SwitchAccountModal = lazy(() =>
+  import('./components/AccountModals').then((m) => ({ default: m.SwitchAccountModal }))
+);
+const CustomizeSheet = lazy(() =>
+  import('./components/CustomizeSheet').then((m) => ({ default: m.CustomizeSheet }))
+);
+const TarotRevealModal = lazy(() =>
+  import('./components/TarotRevealModal').then((m) => ({ default: m.TarotRevealModal }))
+);
+const VoiceNoteModal = lazy(() =>
+  import('./components/VoiceNoteModal').then((m) => ({ default: m.VoiceNoteModal }))
+);
+const DisplayNameSheet = lazy(() =>
+  import('./components/SheetsAndModals').then((m) => ({ default: m.DisplayNameSheet }))
+);
+const DropGiftModal = lazy(() =>
+  import('./components/SheetsAndModals').then((m) => ({ default: m.DropGiftModal }))
+);
+const HostMenuSheet = lazy(() =>
+  import('./components/SheetsAndModals').then((m) => ({ default: m.HostMenuSheet }))
+);
+const HotspotModal = lazy(() =>
+  import('./components/SheetsAndModals').then((m) => ({ default: m.HotspotModal }))
+);
+const OwnerGiftModal = lazy(() =>
+  import('./components/SheetsAndModals').then((m) => ({ default: m.OwnerGiftModal }))
+);
+const WaitlistModal = lazy(() =>
+  import('./components/SheetsAndModals').then((m) => ({ default: m.WaitlistModal }))
+);
+const InstallModal = lazy(() =>
+  import('./components/InstallModal').then((m) => ({ default: m.InstallModal }))
+);
+const WeatherMenu = lazy(() =>
+  import('./components/WeatherMenu').then((m) => ({ default: m.WeatherMenu }))
+);
+const SpriteContactSheet = lazy(() =>
+  import('./components/SpriteContactSheet').then((m) => ({ default: m.SpriteContactSheet }))
+);
 
 type ViewMode = 'loading' | 'landing' | 'tower' | 'room' | 'rooftop';
 
@@ -202,15 +237,41 @@ function writeLastSeenStampsAt(towerCode: string, unitId: UnitId, ts: number): v
   }
 }
 
+const WELCOME_SEEN_KEY = 'tiny-apartments:welcome-seen';
+
+function readWelcomeSeen(): boolean {
+  try {
+    return window.localStorage.getItem(WELCOME_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeWelcomeSeen(): void {
+  try {
+    window.localStorage.setItem(WELCOME_SEEN_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function writeWindowCustomized(unitId: UnitId): void {
+  try {
+    window.localStorage.setItem(`tiny-apartments:customized-${unitId}`, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function readCodeFromUrl(): string {
   try {
     const params = new URLSearchParams(window.location.search);
-    const q = params.get('tower');
+    const q = params.get('tower') || params.get('code');
     if (q) return normalizeTowerCode(q);
-    if (window.location.hash.includes('tower=')) {
+    if (window.location.hash.includes('tower=') || window.location.hash.includes('code=')) {
       const hashPart = window.location.hash.replace(/^#/, '');
       const hp = new URLSearchParams(hashPart);
-      const h = hp.get('tower');
+      const h = hp.get('tower') || hp.get('code');
       if (h) return normalizeTowerCode(h);
     }
   } catch {
@@ -360,7 +421,20 @@ function TinyWalkUpApp() {
   const [showWaitlistModal, setShowWaitlistModal] = useState(false);
   const [confirmEvictUnitId, setConfirmEvictUnitId] = useState<UnitId | null>(null);
   const [savedTowers, setSavedTowers] = useState<SavedTower[]>(() => loadSavedTowers());
+  const [welcomeSeen, setWelcomeSeen] = useState<boolean>(() => readWelcomeSeen());
   const [missingSavedTower, setMissingSavedTower] = useState<SavedTower | null>(null);
+
+  useEffect(() => {
+    if (welcomeSeen || (view !== 'tower' && view !== 'room')) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        writeWelcomeSeen();
+        setWelcomeSeen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [welcomeSeen, view]);
 
   const [displayName, setDisplayName] = useState<string>(() => {
     try {
@@ -627,11 +701,6 @@ function TinyWalkUpApp() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Startup Firestore connection check
-  useEffect(() => {
-    testConnection();
-  }, []);
-
   // Auth initialization: always wait for persisted session hydration before falling back to guest sign-in.
   const initAuth = useCallback(async () => {
     setAuthError(null);
@@ -684,8 +753,20 @@ function TinyWalkUpApp() {
     const code = readCodeFromUrl();
     if (!code) {
       const savedList = loadSavedTowers();
-      const autoCandidate = pwa.isStandalone
-        ? savedList.find((s) => Boolean(s.unitId || s.isHost)) ?? null
+      const lastSession = loadLastSession();
+      const autoCandidate = lastSession
+        ? {
+            code: lastSession.towerCode,
+            unitId: lastSession.unitId,
+            savedMatch: savedList.find((s) => s.code === lastSession.towerCode) ?? null,
+          }
+        : pwa.isStandalone
+        ? (() => {
+            const pwaSaved = savedList.find((s) => Boolean(s.unitId || s.isHost)) ?? null;
+            return pwaSaved
+              ? { code: pwaSaved.code, unitId: pwaSaved.unitId, savedMatch: pwaSaved }
+              : null;
+          })()
         : null;
 
       if (!autoCandidate) {
@@ -698,24 +779,38 @@ function TinyWalkUpApp() {
       let cancelledAuto = false;
       (async () => {
         try {
-          const found = await fetchTower(autoCandidate.code);
+          const [found, unitOwner] = await Promise.all([
+            fetchTower(autoCandidate.code),
+            autoCandidate.unitId
+              ? fetchUnitOwner(autoCandidate.code, autoCandidate.unitId).catch(() => null)
+              : Promise.resolve(null),
+          ]);
           if (cancelledAuto) return;
           initialHistorySeededRef.current = true;
           replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
           if (!found) {
-            setMissingSavedTower(autoCandidate);
+            clearLastSession();
+            if (autoCandidate.savedMatch) {
+              setMissingSavedTower(autoCandidate.savedMatch);
+            }
             setView('landing');
             return;
           }
           setTower(found);
           setNotFoundCode(null);
           setMissingSavedTower(null);
+          const verifiedUnitId =
+            autoCandidate.unitId && unitOwner && unitOwner.occupied && unitOwner.ownerUid === user.uid
+              ? autoCandidate.unitId
+              : null;
+          saveLastSession(found.code, verifiedUnitId);
           setSavedTowers((prev) =>
             upsertSavedTower(
               {
                 towerId: found.code,
                 code: found.code,
                 name: found.name,
+                unitId: verifiedUnitId ?? undefined,
                 isHost: found.hostUid === user.uid,
                 lastVisitedAt: Date.now(),
               },
@@ -726,23 +821,20 @@ function TinyWalkUpApp() {
             { view: 'tower', towerCode: found.code, unitId: null, modal: null, confirm: null },
             0
           );
-          if (autoCandidate.unitId) {
-            const unitOwner = await fetchUnitOwner(found.code, autoCandidate.unitId);
-            if (!cancelledAuto && unitOwner && unitOwner.occupied && unitOwner.ownerUid === user.uid) {
-              setActiveUnitId(autoCandidate.unitId);
-              pushNav(
-                {
-                  view: 'room',
-                  towerCode: found.code,
-                  unitId: autoCandidate.unitId,
-                  modal: null,
-                  confirm: null,
-                },
-                towerEntry.depth
-              );
-              setView('room');
-              return;
-            }
+          if (verifiedUnitId) {
+            setActiveUnitId(verifiedUnitId);
+            pushNav(
+              {
+                view: 'room',
+                towerCode: found.code,
+                unitId: verifiedUnitId,
+                modal: null,
+                confirm: null,
+              },
+              towerEntry.depth
+            );
+            setView('room');
+            return;
           }
           setView('tower');
         } catch {
@@ -768,6 +860,8 @@ function TinyWalkUpApp() {
           setTower(found);
           setNotFoundCode(null);
           setMissingSavedTower(null);
+          const savedMatch = loadSavedTowers().find((s) => s.code === found.code);
+          saveLastSession(found.code, savedMatch?.unitId ?? null);
           setSavedTowers((prev) =>
             upsertSavedTower(
               {
@@ -1267,7 +1361,11 @@ function TinyWalkUpApp() {
       doc(db, 'towers', towerCode, 'tenants', uid),
       (snap) => {
         if (snap.exists()) {
-          setMyUnitId(snap.data().unitId as UnitId);
+          const tenantUnitId = snap.data().unitId as UnitId;
+          setMyUnitId(tenantUnitId);
+          if (loadLastSession()?.towerCode === towerCode) {
+            saveLastSession(towerCode, tenantUnitId);
+          }
         } else {
           setMyUnitId(null);
         }
@@ -1901,6 +1999,7 @@ function TinyWalkUpApp() {
       try {
         await claimUnit(tower.code, action.unitId, uid, nameToUse);
         writeLastSeenStampsAt(tower.code, action.unitId, 0);
+        saveLastSession(tower.code, action.unitId);
         setSavedTowers((prev) => {
           const next = upsertSavedTower(
             {
@@ -2046,6 +2145,7 @@ function TinyWalkUpApp() {
       setTower(created);
       setNotFoundCode(null);
       setMissingSavedTower(null);
+      saveLastSession(created.code, null);
       setSavedTowers((prev) => {
         const next = upsertSavedTower(
           {
@@ -2093,6 +2193,8 @@ function TinyWalkUpApp() {
       setTower(found);
       setNotFoundCode(null);
       setMissingSavedTower(null);
+      const existingJoinedUnit = loadSavedTowers().find((s) => s.code === found.code)?.unitId ?? null;
+      saveLastSession(found.code, existingJoinedUnit);
       setSavedTowers((prev) => {
         const next = upsertSavedTower(
           {
@@ -2147,6 +2249,7 @@ function TinyWalkUpApp() {
         if (unitOwner && unitOwner.occupied && unitOwner.ownerUid === uid) {
           setTower(found);
           setActiveUnitId(saved.unitId);
+          saveLastSession(found.code, saved.unitId);
           setActiveHotspot(null);
           setCustomizeTab(null);
           setRoomDraft(null);
@@ -2197,6 +2300,7 @@ function TinyWalkUpApp() {
         });
         setTower(found);
         setActiveUnitId(null);
+        saveLastSession(found.code, null);
         pushNav({
           view: 'tower',
           towerCode: found.code,
@@ -2211,6 +2315,7 @@ function TinyWalkUpApp() {
 
       setTower(found);
       setActiveUnitId(null);
+      saveLastSession(found.code, saved.unitId ?? null);
       setSavedTowers((prev) => {
         const next = upsertSavedTower(
           {
@@ -2241,6 +2346,9 @@ function TinyWalkUpApp() {
   }
 
   function handleRemoveSavedTower(towerId: string) {
+    if (loadLastSession()?.towerCode === towerId.trim().toUpperCase()) {
+      clearLastSession();
+    }
     setSavedTowers((prev) => {
       const next = removeSavedTower(towerId, prev);
       syncProfileIfLinked(next);
@@ -2358,6 +2466,7 @@ function TinyWalkUpApp() {
     try {
       // Never delete the anonymous user — switch directly to the existing Google account.
       await completeAccountSwitch(pending.credential);
+      clearLastSession();
       pendingSwitchRef.current = null;
       setPendingSwitchEmail(null);
       setSwitchModalOpen(false);
@@ -2378,6 +2487,7 @@ function TinyWalkUpApp() {
     try {
       // Returns cleanly to a fresh anonymous session; linked Google data remains intact.
       await signOutToAnonymous();
+      clearLastSession();
       setSignOutModalOpen(false);
       showToast('Signed out. Back to guest mode.');
     } catch {
@@ -2760,6 +2870,9 @@ function TinyWalkUpApp() {
     if (h === 'shelf') {
       setShelfTab(options?.shelfTab ?? 'books');
     }
+    if (h === 'window' && isOwnerOfActive && activeUnitId) {
+      writeWindowCustomized(activeUnitId);
+    }
     if (h === 'door' && isOwnerOfActive) {
       const nextTab =
         unreadCount > 0
@@ -2951,6 +3064,7 @@ function TinyWalkUpApp() {
   }
 
   function handleGoHome() {
+    clearLastSession();
     popNavSteps(1, () => {
       replaceNav({ view: 'home', towerCode: null, unitId: null, modal: null, confirm: null }, 0);
       resetToHomeState();
@@ -3026,6 +3140,7 @@ function TinyWalkUpApp() {
     try {
       await moveOutUnit(tower.code, movedUnitId, activeUnit.floor, activeUnit.side, uid);
       setMyUnitId(null);
+      saveLastSession(tower.code, null);
       setSavedTowers((prev) => {
         const next = clearSavedTowerUnit(tower.code, prev);
         syncProfileIfLinked(next);
@@ -3066,6 +3181,7 @@ function TinyWalkUpApp() {
       await hostEvictUnit(tower.code, target.unitId, target.ownerUid);
       if (uid && target.ownerUid === uid) {
         setMyUnitId(null);
+        saveLastSession(tower.code, null);
         setSavedTowers((prev) => {
           const next = clearSavedTowerUnit(tower.code, prev);
           syncProfileIfLinked(next);
@@ -3175,7 +3291,8 @@ function TinyWalkUpApp() {
         )}
 
         {view === 'room' && tower && activeUnit && (
-          <RoomInteriorView
+          <Suspense fallback={null}>
+            <RoomInteriorView
             unit={activeUnit}
             previewPalette={roomDraft?.palette ?? null}
             previewWallTile={roomDraft?.wallTile}
@@ -3218,11 +3335,16 @@ function TinyWalkUpApp() {
               }
               openGiftModal('gift:drop');
             }}
+            isGoogleLinked={isGoogleLinked}
+            accountBusy={accountBusy}
+            onConnectGoogle={handleConnectGoogle}
           />
+          </Suspense>
         )}
 
         {view === 'rooftop' && tower && (
-          <RooftopView
+          <Suspense fallback={null}>
+            <RooftopView
             tower={tower}
             units={units}
             notes={rooftopNotes}
@@ -3255,11 +3377,13 @@ function TinyWalkUpApp() {
             onVisitUnit={handleVisitUnit}
             onClaimUnit={handleClaimUnit}
           />
+          </Suspense>
         )}
 
         {/* Hotspot Modal */}
         {activeHotspot && activeUnit && tower && (
-          <HotspotModal
+          <Suspense fallback={null}>
+            <HotspotModal
             key={`${activeUnit.unitId}-${activeHotspot}`}
             hotspot={activeHotspot}
             unit={activeUnit}
@@ -3360,19 +3484,23 @@ function TinyWalkUpApp() {
             }}
             onSaveStatus={async (status) => {
               await updateUnitStatus(tower.code, activeUnit.unitId, status);
+              writeWindowCustomized(activeUnit.unitId);
               showToast('Saved!');
             }}
             onSavePet={async (pet) => {
               await updateUnitPet(tower.code, activeUnit.unitId, pet);
+              writeWindowCustomized(activeUnit.unitId);
               showToast('Saved!');
             }}
             onClose={handleCloseHotspot}
           />
+          </Suspense>
         )}
 
         {/* Desk Gifts: Visitor Picker Modal */}
         {dropGiftModalOpen && activeUnit && !isOwnerOfActive && tower && (
-          <DropGiftModal
+          <Suspense fallback={null}>
+            <DropGiftModal
             unit={activeUnit}
             currentGiftId={myPlacedGiftId}
             busy={giftBusy}
@@ -3386,11 +3514,13 @@ function TinyWalkUpApp() {
             }
             onClose={closeGiftModal}
           />
+          </Suspense>
         )}
 
         {/* Desk Gifts: Visitor Peek Modal (reuses OwnerGiftModal layout, zero delete controls) */}
         {peekGiftModalOpen && activeUnit && !isOwnerOfActive && tower && visibleUnitGifts[0] && (
-          <OwnerGiftModal
+          <Suspense fallback={null}>
+            <OwnerGiftModal
             mode="visitor"
             gift={visibleUnitGifts[0]}
             queueCount={visibleUnitGifts.length}
@@ -3409,11 +3539,13 @@ function TinyWalkUpApp() {
             }}
             onClose={closeGiftModal}
           />
+          </Suspense>
         )}
 
         {/* Desk Gifts: Owner Inspection / Permanent Delete Modal */}
         {ownerGiftModalOpen && activeUnit && isOwnerOfActive && tower && visibleUnitGifts[0] && (
-          <OwnerGiftModal
+          <Suspense fallback={null}>
+            <OwnerGiftModal
             gift={visibleUnitGifts[0]}
             queueCount={visibleUnitGifts.length}
             busy={giftBusy}
@@ -3431,11 +3563,13 @@ function TinyWalkUpApp() {
             }}
             onClose={closeGiftModal}
           />
+          </Suspense>
         )}
 
         {/* Owner Customize Bottom Sheet */}
         {customizeTab && activeUnit && isOwnerOfActive && roomDraft && (
-          <CustomizeSheet
+          <Suspense fallback={null}>
+            <CustomizeSheet
             unit={activeUnit}
             draft={roomDraft}
             initialTab={customizeTab}
@@ -3455,11 +3589,13 @@ function TinyWalkUpApp() {
             onConnectGoogle={handleConnectGoogle}
             onRequestSignOut={() => openAccountConfirmModal('signOut')}
           />
+          </Suspense>
         )}
 
         {/* Host Eviction & Collect Rent Menu */}
         {showHostMenu && tower && isHost && uid && (
-          <HostMenuSheet
+          <Suspense fallback={null}>
+            <HostMenuSheet
             units={units}
             towerCode={tower.code}
             hostUid={uid}
@@ -3478,39 +3614,49 @@ function TinyWalkUpApp() {
             onEvict={handleHostEvict}
             onClose={handleCloseHostMenu}
           />
+          </Suspense>
         )}
 
         {/* PWA Install Instructions Modal */}
         {showInstallModal && (
-          <InstallModal
+          <Suspense fallback={null}>
+            <InstallModal
             isIOS={pwa.isIOS}
             isInAppBrowser={pwa.isInAppBrowser}
             onClose={handleCloseInstall}
           />
+          </Suspense>
         )}
 
         {/* Full Tower Waitlist Modal */}
         {showWaitlistModal && tower && (
-          <WaitlistModal
-            onSubmit={handleSubmitWaitlist}
-            onClose={handleCloseWaitlist}
-          />
+          <Suspense fallback={null}>
+            <WaitlistModal
+              onSubmit={handleSubmitWaitlist}
+              onClose={handleCloseWaitlist}
+            />
+          </Suspense>
         )}
 
         {/* Decoupled Time of Day × Weather Menu */}
-        <WeatherMenu
-          open={weatherMenuOpen}
-          timeMode={atmosphereState.timeMode}
-          resolvedTimeOfDay={resolvedTimeOfDay}
-          weather={weather}
-          onSelectTimeMode={handleSelectTimeMode}
-          onSelectWeather={handleSelectWeather}
-          onClose={handleCloseWeatherMenu}
-        />
+        {weatherMenuOpen && (
+          <Suspense fallback={null}>
+            <WeatherMenu
+              open={weatherMenuOpen}
+              timeMode={atmosphereState.timeMode}
+              resolvedTimeOfDay={resolvedTimeOfDay}
+              weather={weather}
+              onSelectTimeMode={handleSelectTimeMode}
+              onSelectWeather={handleSelectWeather}
+              onClose={handleCloseWeatherMenu}
+            />
+          </Suspense>
+        )}
 
         {/* View-first, name-second sheet */}
         {pendingAction && (
-          <DisplayNameSheet
+          <Suspense fallback={null}>
+            <DisplayNameSheet
             actionLabel={pendingActionLabel}
             initialName={displayName}
             onConfirm={async (name) => {
@@ -3522,11 +3668,13 @@ function TinyWalkUpApp() {
             }}
             onClose={handleCloseDisplayName}
           />
+          </Suspense>
         )}
 
         {/* Google Account Switch Confirmation Modal */}
         {switchModalOpen && (
-          <SwitchAccountModal
+          <Suspense fallback={null}>
+            <SwitchAccountModal
             email={pendingSwitchEmail || pendingSwitchRef.current?.email || 'that Google account'}
             leavingTowers={buildLeavingTowersSummary({
               currentUid: uid,
@@ -3544,37 +3692,96 @@ function TinyWalkUpApp() {
             onConfirm={handleConfirmSwitchAccount}
             onCancel={() => closeAccountConfirmModal('switchAccount')}
           />
+          </Suspense>
         )}
 
         {/* Google Sign Out Confirmation Modal */}
         {signOutModalOpen && (
-          <SignOutModal
+          <Suspense fallback={null}>
+            <SignOutModal
             email={authMeta.email}
             busy={accountBusy}
             onConfirm={handleConfirmSignOut}
             onCancel={() => closeAccountConfirmModal('signOut')}
           />
+          </Suspense>
         )}
 
         {/* 24-Hour Expiring Voice Note Modal */}
         {voiceNoteModalOpen && activeUnit && tower && !isOwnerOfActive && (
-          <VoiceNoteModal
-            towerId={tower.code}
-            roomId={activeUnit.unitId}
-            roomOwnerName={activeUnit.ownerName}
-            senderUid={uid}
-            initialSenderName={displayName}
-            onSaveSenderName={saveDisplayName}
-            onSent={() => showToast(`Voice note left for ${activeUnit.unitId}!`)}
-            onClose={() => setVoiceNoteModalOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <VoiceNoteModal
+              towerId={tower.code}
+              roomId={activeUnit.unitId}
+              roomOwnerName={activeUnit.ownerName}
+              senderUid={uid}
+              initialSenderName={displayName}
+              onSaveSenderName={saveDisplayName}
+              onSent={() => showToast(`Voice note left for ${activeUnit.unitId}!`)}
+              onClose={() => setVoiceNoteModalOpen(false)}
+            />
+          </Suspense>
         )}
 
         {/* Tarot Fortune Reveal Overlay */}
-        <TarotRevealModal
-          reveal={tarotReveal}
-          onClose={() => setTarotReveal(null)}
-        />
+        {tarotReveal && (
+          <Suspense fallback={null}>
+            <TarotRevealModal
+              reveal={tarotReveal}
+              onClose={() => setTarotReveal(null)}
+            />
+          </Suspense>
+        )}
+
+        {/* One-time First-Visit Welcome Card */}
+        {(view === 'tower' || view === 'room') &&
+          !welcomeSeen &&
+          !activeHotspot &&
+          !customizeTab &&
+          !showInstallModal && (
+            <div
+              className="fixed inset-0 z-50 bg-[#1C1917]/55 flex items-center justify-center p-4"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  writeWelcomeSeen();
+                  setWelcomeSeen(true);
+                }
+              }}
+            >
+              <div
+                className="w-full max-w-[332px] bg-[#F6F1E3] border-2 border-[#1C1917] p-4 flex flex-col gap-3"
+                style={{ boxShadow: '4px 4px 0 #1C1917' }}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="welcome-card-title"
+              >
+                <div className="border-b-2 border-[#1C1917] pb-2">
+                  <h2
+                    id="welcome-card-title"
+                    className="font-pixel text-[11px] text-[#1C1917] leading-snug"
+                  >
+                    Welcome to Tiny Apartments
+                  </h2>
+                </div>
+                <ul className="flex flex-col gap-2 text-[12px] text-[#3B352F] leading-snug">
+                  <li>• Hop in once or twice a week to see what friends are up to.</li>
+                  <li>• Leave notes, tarot cards, or 20s voice clips under their doors.</li>
+                  <li>• Turn on lo-fi radio in the mixer while you study or hang out.</li>
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => {
+                    writeWelcomeSeen();
+                    setWelcomeSeen(true);
+                  }}
+                  className="w-full py-2.5 border-2 border-[#1C1917] bg-[#1C1917] text-[#F6F1E3] font-pixel text-[10px] tracking-[0.08em] active:translate-y-[1px] cursor-pointer"
+                  style={{ boxShadow: '2px 2px 0 #8E8476' }}
+                >
+                  GOT IT
+                </button>
+              </div>
+            </div>
+          )}
 
         {/* Crisp Toast */}
         {toast && (
@@ -3603,7 +3810,9 @@ export default function App() {
   if (isSpriteSheetMode()) {
     return (
       <ErrorBoundary>
-        <SpriteContactSheet />
+        <Suspense fallback={null}>
+          <SpriteContactSheet />
+        </Suspense>
       </ErrorBoundary>
     );
   }

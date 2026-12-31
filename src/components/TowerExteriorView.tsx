@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, Check, Copy, Download, MoreHorizontal, Pencil, RotateCcw, X } from 'lucide-react';
 import { getSnowTintConfig, type TimeOfDay, type WeatherKind } from '../lib/atmosphere';
 import { getWallTileTextMeta, resolveWallId } from '../lib/palettes';
@@ -6,7 +6,9 @@ import { DEFAULT_TOWER_NOTICE } from '../lib/towerService';
 import { getWallTileOption, type AtmosphereMode, type StormStrike, type Tower, type Unit, type UnitId } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AtmosphereIcon } from './AtmosphereIcon';
-import { CreditsModal } from './CreditsModal';
+const CreditsModal = lazy(() =>
+  import('./CreditsModal').then((m) => ({ default: m.CreditsModal }))
+);
 import { PetSprite, PixelEnvelope, SkyBackdrop, WindowSnowSill } from './PixelArt';
 import { SpriteSlot, StringLightsStrip, TiledSpriteOverlay } from './SpriteSlot';
 
@@ -899,13 +901,17 @@ export function TowerExteriorView({
         )}
       </footer>
 
-      <CreditsModal
-        open={creditsOpen}
-        onClose={() => setCreditsOpen(false)}
-        currentUid={currentUid}
-        displayName={displayName}
-        isStandalone={isStandalone}
-      />
+      {creditsOpen && (
+        <Suspense fallback={null}>
+          <CreditsModal
+            open={creditsOpen}
+            onClose={() => setCreditsOpen(false)}
+            currentUid={currentUid}
+            displayName={displayName}
+            isStandalone={isStandalone}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

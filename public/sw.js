@@ -1,10 +1,10 @@
 // Self-healing service worker for Tiny Apartments
 // - Deletes older tiny-apartments-* caches on activate (tied to package.json version)
-// - Cache-first for /sprites/** and /fonts/** so pets, UI sprites, and custom fonts stay instant
+// - Cache-first for /sprites/**, /fonts/**, and hashed /assets/*.{js,mjs,css} bundles
 // - Network-first with cache: 'no-store' for navigations, *.webmanifest, and /icons/*
 // - Never precaches .webmanifest or /icons/* cache-first
 // - Strictly NEVER intercepts Firebase / Firestore / Auth / Google APIs or /audio/ requests
-const CACHE_NAME = 'tiny-apartments-v0.25.23';
+const CACHE_NAME = 'tiny-apartments-v0.25.28';
 const STATIC_ASSETS = ['/sprites/ui/loading_icon.png'];
 
 const EXCLUDED_HOSTS = [
@@ -83,6 +83,29 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/sprites/') || url.pathname.startsWith('/fonts/');
 
   if (isStaticMedia) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Cache-first for Vite's content-hashed /assets/*.{js,mjs,css} bundles
+  const isHashedAsset =
+    url.pathname.startsWith('/assets/') &&
+    (url.pathname.endsWith('.js') ||
+      url.pathname.endsWith('.mjs') ||
+      url.pathname.endsWith('.css'));
+
+  if (isHashedAsset) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

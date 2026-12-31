@@ -146,3 +146,53 @@ export function setLastSeenKnocks(towerId: string, unitId: UnitId, knocks: numbe
     // ignore storage errors
   }
 }
+
+const LAST_SESSION_KEY = 'tiny-apartments:last-session';
+
+export interface LastSession {
+  towerCode: string;
+  unitId: UnitId | null;
+}
+
+export function loadLastSession(): LastSession | null {
+  try {
+    const raw = localStorage.getItem(LAST_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { towerCode?: unknown; unitId?: unknown } | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const towerCode =
+      typeof parsed.towerCode === 'string' ? parsed.towerCode.trim().toUpperCase() : '';
+    if (!towerCode) return null;
+    const unitId =
+      typeof parsed.unitId === 'string' && VALID_UNIT_IDS.has(parsed.unitId)
+        ? (parsed.unitId as UnitId)
+        : null;
+    return { towerCode, unitId };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastSession(towerCode: string, unitId: UnitId | null): void {
+  const cleanCode = towerCode.trim().toUpperCase();
+  if (!cleanCode) return;
+  try {
+    localStorage.setItem(
+      LAST_SESSION_KEY,
+      JSON.stringify({
+        towerCode: cleanCode,
+        unitId: unitId && VALID_UNIT_IDS.has(unitId) ? unitId : null,
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearLastSession(): void {
+  try {
+    localStorage.removeItem(LAST_SESSION_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}

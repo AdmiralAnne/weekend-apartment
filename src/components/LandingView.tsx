@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { normalizeTowerCode } from '../lib/towerService';
 import type { SavedTower } from '../lib/types';
 import { getSpriteUrl, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AccountSyncCard } from './AccountModals';
-import { CreditsModal } from './CreditsModal';
+const CreditsModal = lazy(() =>
+  import('./CreditsModal').then((m) => ({ default: m.CreditsModal }))
+);
 import { CelestialSprite } from './PixelArt';
 import { LoadingSprite } from './SpriteSlot';
 
@@ -702,13 +704,17 @@ export function LandingView({
         </div>
       </div>
 
-      <CreditsModal
-        open={creditsOpen}
-        onClose={() => setCreditsOpen(false)}
-        currentUid={currentUid}
-        displayName={displayName}
-        isStandalone={isStandalone}
-      />
+      {creditsOpen && (
+        <Suspense fallback={null}>
+          <CreditsModal
+            open={creditsOpen}
+            onClose={() => setCreditsOpen(false)}
+            currentUid={currentUid}
+            displayName={displayName}
+            isStandalone={isStandalone}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

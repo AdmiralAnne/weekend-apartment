@@ -90,6 +90,12 @@ export const InstallModal: React.FC<InstallModalProps> = ({
           Add Tiny Apartments to your home screen so it opens full-screen and jumps straight back to your apartment.
         </p>
 
+        {isIOS && iosBrowser === 'safari' && !isInAppBrowser && (
+          <div className="bg-[#FFE194] border-2 border-[#1C1917] px-3 py-2 text-[12px] font-bold text-[#1C1917] leading-snug">
+            On iPhone: tap Share (↑) in Safari → Add to Home Screen.
+          </div>
+        )}
+
         {isInAppBrowser ? (
           <div className="bg-[#FCEFD2] border-2 border-[#1C1917] p-3 flex flex-col gap-2 text-[12px] text-[#1C1917]">
             <div className="font-bold uppercase tracking-[0.08em] text-[10px] text-[#8C4B16]">
