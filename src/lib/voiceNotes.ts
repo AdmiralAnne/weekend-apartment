@@ -61,11 +61,59 @@ export function pickSupportedVoiceMimeType(): string | null {
 }
 
 export function normalizeVoiceMimeType(raw: string): string {
-  const cleaned = raw.trim().toLowerCase();
-  if (cleaned.startsWith('audio/')) {
-    return cleaned.slice(0, 64);
+  const compact = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/["']/g, '')
+    .replace(/\s*;\s*/g, ';')
+    .replace(/\s*=\s*/g, '=')
+    .replace(/\s+/g, '');
+
+  if (!compact || compact === 'application/octet-stream' || compact.startsWith('video/')) {
+    if (compact.includes('webm') || compact.includes('opus')) {
+      return 'audio/webm';
+    }
+    return 'audio/mp4';
   }
-  return 'audio/webm';
+
+  const match = compact.match(
+    /^(audio\/[a-z0-9.+-]+)(?:;([a-z0-9.,=_-]+(?:;[a-z0-9.,=_-]+)*))?$/
+  );
+  if (match) {
+    const base = match[1];
+    const params = match[2];
+    const candidate = params ? `${base};${params}` : base;
+    if (candidate.length >= 6 && candidate.length <= 64) {
+      return candidate;
+    }
+    return base.slice(0, 64);
+  }
+
+  if (compact.includes('webm') || compact.includes('opus')) {
+    return 'audio/webm';
+  }
+  if (compact.includes('mp4') || compact.includes('m4a') || compact.includes('aac')) {
+    return 'audio/mp4';
+  }
+  if (compact.startsWith('audio/')) {
+    const baseOnly = compact.split(';')[0];
+    if (/^audio\/[a-z0-9.+-]+$/.test(baseOnly)) {
+      return baseOnly.slice(0, 64);
+    }
+  }
+  return 'audio/mp4';
+}
+
+export function normalizeAudioDataUrl(dataUrl: string, fallbackMimeType = 'audio/mp4'): string {
+  if (typeof dataUrl !== 'string') return '';
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1 || !dataUrl.startsWith('data:')) return dataUrl;
+  const header = dataUrl.slice(5, commaIdx);
+  if (!/;\s*base64$/i.test(header)) return dataUrl;
+  const rawMime = header.replace(/;\s*base64$/i, '').trim();
+  const normalizedMime = normalizeVoiceMimeType(rawMime || fallbackMimeType);
+  const payload = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  return `data:${normalizedMime};base64,${payload}`;
 }
 
 export function isValidAudioDataUrl(dataUrl: string): boolean {
@@ -158,9 +206,10 @@ export async function saveVoiceNote(
     Math.min(VOICE_NOTE_MAX_DURATION_SEC, Math.round(payload.durationSec))
   );
   const safeMime = normalizeVoiceMimeType(payload.mimeType);
+  const safeAudioData = normalizeAudioDataUrl(payload.audioData, safeMime);
 
-  if (!isValidAudioDataUrl(payload.audioData)) {
-    if (payload.audioData.length > VOICE_NOTE_MAX_AUDIO_CHARS) {
+  if (!isValidAudioDataUrl(safeAudioData)) {
+    if (safeAudioData.length > VOICE_NOTE_MAX_AUDIO_CHARS) {
       throw new Error('Recording is too large. Try a shorter voice note.');
     }
     throw new Error('Invalid audio recording format.');
@@ -174,7 +223,7 @@ export async function saveVoiceNote(
       roomId,
       senderId: payload.senderId,
       senderName: cleanName,
-      audioData: payload.audioData,
+      audioData: safeAudioData,
       mimeType: safeMime,
       durationSec: safeDuration,
       createdAt: serverTimestamp(),

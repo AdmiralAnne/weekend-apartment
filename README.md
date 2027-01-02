@@ -99,6 +99,11 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.30] - 2027-01-02
+
+#### Fixed
+- Normalized iOS Safari `MediaRecorder` MIME types (`video/mp4` / empty / `application/octet-stream`) to `audio/mp4` before creating the Voice Note blob and data URL, fixing the `"Invalid audio recording format."` send error on iPhone without modifying `firestore.rules`. Bumped `package.json` to `0.25.30`.
+
 ### [0.25.29] - 2026-12-31
 
 #### Added

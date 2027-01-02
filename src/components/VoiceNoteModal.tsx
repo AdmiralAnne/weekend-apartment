@@ -10,6 +10,7 @@ import {
   getVoiceNoteExpireMs,
   loadRoomVoiceNotes,
   markVoiceNotePlayed,
+  normalizeAudioDataUrl,
   normalizeVoiceMimeType,
   pickSupportedVoiceMimeType,
   prunePlayedVoiceNotes,
@@ -286,9 +287,12 @@ export function VoiceNoteModal({
           Math.round((performance.now() - startedAtMsRef.current) / 1000)
         )
       );
-      const chosenMime = normalizeVoiceMimeType(
-        recorder.mimeType || preferredMime || chunksRef.current[0]?.type || 'audio/webm'
-      );
+      const detectedMime =
+        recorder.mimeType?.trim() ||
+        preferredMime?.trim() ||
+        chunksRef.current[0]?.type?.trim() ||
+        '';
+      const chosenMime = normalizeVoiceMimeType(detectedMime);
       const blob = new Blob(chunksRef.current, { type: chosenMime });
       chunksRef.current = [];
 
@@ -299,7 +303,8 @@ export function VoiceNoteModal({
       }
 
       try {
-        const dataUrl = await blobToBase64DataUrl(blob);
+        const rawDataUrl = await blobToBase64DataUrl(blob);
+        const dataUrl = normalizeAudioDataUrl(rawDataUrl, chosenMime);
         if (!mountedRef.current) return;
 
         if (dataUrl.length > VOICE_NOTE_MAX_AUDIO_CHARS) {
