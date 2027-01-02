@@ -24,10 +24,30 @@ export const VOICE_NOTE_MAX_AUDIO_CHARS = 650_000;
 export const VOICE_NOTE_QUERY_LIMIT = 25;
 
 export const VOICE_NOTE_MIME_CANDIDATES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/mp4',
+] as const;
+
+const IOS_SAFARI_MIME_CANDIDATES = [
   'audio/mp4',
   'audio/webm;codecs=opus',
   'audio/webm',
 ] as const;
+
+export function isIosOrSafariBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIosDevice =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIosDevice) return true;
+  return /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Android/i.test(ua);
+}
+
+export function getVoiceMimeCandidates(): readonly string[] {
+  return isIosOrSafariBrowser() ? IOS_SAFARI_MIME_CANDIDATES : VOICE_NOTE_MIME_CANDIDATES;
+}
 
 export interface VoiceNoteDoc {
   id: string;
@@ -48,7 +68,7 @@ export function pickSupportedVoiceMimeType(): string | null {
   if (typeof MediaRecorder.isTypeSupported !== 'function') {
     return '';
   }
-  for (const candidate of VOICE_NOTE_MIME_CANDIDATES) {
+  for (const candidate of getVoiceMimeCandidates()) {
     try {
       if (MediaRecorder.isTypeSupported(candidate)) {
         return candidate;

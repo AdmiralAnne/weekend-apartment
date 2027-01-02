@@ -4,7 +4,7 @@
 // - Network-first with cache: 'no-store' for navigations, *.webmanifest, and /icons/*
 // - Never precaches .webmanifest or /icons/* cache-first
 // - Strictly NEVER intercepts Firebase / Firestore / Auth / Google APIs or /audio/ requests
-const CACHE_NAME = 'tiny-apartments-v0.25.31';
+const CACHE_NAME = 'tiny-apartments-v0.25.32';
 const STATIC_ASSETS = ['/sprites/ui/loading_icon.png'];
 
 const EXCLUDED_HOSTS = [

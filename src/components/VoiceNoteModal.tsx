@@ -97,6 +97,8 @@ export function VoiceNoteModal({
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
   const [previewMimeType, setPreviewMimeType] = useState('audio/webm');
   const [senderNameDraft, setSenderNameDraft] = useState(initialSenderName);
+  const [isStopping, setIsStopping] = useState(false);
+  const [hasInterruptedError, setHasInterruptedError] = useState(false);
   const [supported] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     return (
@@ -108,17 +110,24 @@ export function VoiceNoteModal({
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const activeTrackRef = useRef<MediaStreamTrack | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const rafRef = useRef<number | null>(null);
-  const startedAtMsRef = useRef<number>(0);
+  const timerTimeoutRef = useRef<number | null>(null);
+  const recordingStartedAtRef = useRef<number>(0);
   const stopTimeoutRef = useRef<number | null>(null);
+  const stopWatchdogRef = useRef<number | null>(null);
+  const recordingMimeRef = useRef<string>('');
+  const finalizedRef = useRef<boolean>(false);
+  const isStartingOrStoppingRef = useRef<boolean>(false);
   const previewUrlRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const stopTimerLoops = useCallback(() => {
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+    if (timerTimeoutRef.current !== null) {
+      window.clearTimeout(timerTimeoutRef.current);
+      timerTimeoutRef.current = null;
     }
     if (stopTimeoutRef.current !== null) {
       window.clearTimeout(stopTimeoutRef.current);
@@ -126,10 +135,27 @@ export function VoiceNoteModal({
     }
   }, []);
 
+  const clearStopWatchdog = useCallback(() => {
+    if (stopWatchdogRef.current !== null) {
+      window.clearTimeout(stopWatchdogRef.current);
+      stopWatchdogRef.current = null;
+    }
+  }, []);
+
+  const clearAllTimers = useCallback(() => {
+    stopTimerLoops();
+    clearStopWatchdog();
+  }, [clearStopWatchdog, stopTimerLoops]);
+
   const releaseStream = useCallback(() => {
+    if (activeTrackRef.current) {
+      activeTrackRef.current.onended = null;
+      activeTrackRef.current = null;
+    }
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) {
         try {
+          track.onended = null;
           track.stop();
         } catch {
           // Ignore track stop errors
@@ -150,27 +176,37 @@ export function VoiceNoteModal({
     setElapsedSec(0);
   }, []);
 
+  const detachRecorderHandlers = useCallback((rec: MediaRecorder) => {
+    rec.ondataavailable = null;
+    rec.onstop = null;
+    rec.onerror = null;
+  }, []);
+
   const hardStopRecorder = useCallback(() => {
-    stopTimerLoops();
+    finalizedRef.current = true;
+    clearAllTimers();
     const rec = mediaRecorderRef.current;
     mediaRecorderRef.current = null;
-    if (rec && rec.state !== 'inactive') {
-      try {
-        rec.ondataavailable = null;
-        rec.onstop = null;
-        rec.stop();
-      } catch {
-        // Ignore stop errors during teardown
+    if (rec) {
+      detachRecorderHandlers(rec);
+      if (rec.state !== 'inactive') {
+        try {
+          rec.stop();
+        } catch {
+          // Ignore stop errors during teardown
+        }
       }
     }
+    chunksRef.current = [];
     releaseStream();
-  }, [releaseStream, stopTimerLoops]);
+    isStartingOrStoppingRef.current = false;
+  }, [clearAllTimers, detachRecorderHandlers, releaseStream]);
 
   useEffect(() => {
     mountedRef.current = true;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -183,24 +219,193 @@ export function VoiceNoteModal({
         previewUrlRef.current = null;
       }
     };
-  }, [hardStopRecorder, onClose]);
+  }, [hardStopRecorder]);
+
+  const interruptRecording = useCallback(
+    (message = 'Recording was interrupted. Please try again.') => {
+      if (finalizedRef.current) return;
+      finalizedRef.current = true;
+      clearAllTimers();
+      const rec = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (rec) {
+        detachRecorderHandlers(rec);
+        if (rec.state !== 'inactive') {
+          try {
+            rec.stop();
+          } catch {
+            // Ignore stop errors after interruption
+          }
+        }
+      }
+      chunksRef.current = [];
+      releaseStream();
+      isStartingOrStoppingRef.current = false;
+      if (!mountedRef.current) return;
+      setIsStopping(false);
+      setHasInterruptedError(true);
+      setPhase('idle');
+      setErrorMsg(message);
+    },
+    [clearAllTimers, detachRecorderHandlers, releaseStream]
+  );
+
+  const finalizeFromChunks = useCallback(
+    async (mimeHint: string, recordedMime: string) => {
+      if (finalizedRef.current) return;
+      finalizedRef.current = true;
+      clearAllTimers();
+      const rec = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (rec) {
+        detachRecorderHandlers(rec);
+        if (rec.state !== 'inactive') {
+          try {
+            rec.stop();
+          } catch {
+            // Ignore stop errors during watchdog finalization
+          }
+        }
+      }
+      releaseStream();
+      isStartingOrStoppingRef.current = false;
+
+      const chunks = chunksRef.current;
+      chunksRef.current = [];
+
+      if (!mountedRef.current) return;
+      setIsStopping(false);
+
+      const elapsedMs =
+        recordingStartedAtRef.current > 0 ? Date.now() - recordingStartedAtRef.current : 1000;
+      const rawDuration = Math.max(
+        1,
+        Math.min(VOICE_NOTE_MAX_DURATION_SEC, Math.round(elapsedMs / 1000))
+      );
+      const detectedMime =
+        recordedMime.trim() || mimeHint.trim() || chunks[0]?.type?.trim() || '';
+      const chosenMime = normalizeVoiceMimeType(detectedMime);
+      const blob = new Blob(chunks, { type: chosenMime });
+
+      if (blob.size < 32) {
+        setHasInterruptedError(true);
+        setPhase('idle');
+        setErrorMsg('No audio was captured. Try recording a little longer.');
+        return;
+      }
+
+      try {
+        const rawDataUrl = await blobToBase64DataUrl(blob);
+        const dataUrl = normalizeAudioDataUrl(rawDataUrl, chosenMime);
+        if (!mountedRef.current) return;
+
+        if (dataUrl.length < 32) {
+          setHasInterruptedError(true);
+          setPhase('idle');
+          setErrorMsg('No audio was captured. Try recording a little longer.');
+          return;
+        }
+
+        if (dataUrl.length > VOICE_NOTE_MAX_AUDIO_CHARS) {
+          setHasInterruptedError(true);
+          setPhase('idle');
+          setErrorMsg('That clip was a bit too large. Try recording a shorter voice note.');
+          return;
+        }
+
+        if (!isValidAudioDataUrl(dataUrl)) {
+          setHasInterruptedError(true);
+          setPhase('idle');
+          setErrorMsg(`Invalid audio recording format. (${detectedMime || 'empty'})`);
+          return;
+        }
+
+        const objUrl = URL.createObjectURL(blob);
+        if (previewUrlRef.current) {
+          URL.revokeObjectURL(previewUrlRef.current);
+        }
+        previewUrlRef.current = objUrl;
+        setHasInterruptedError(false);
+        setPreviewUrl(objUrl);
+        setPreviewDataUrl(dataUrl);
+        setPreviewMimeType(chosenMime);
+        setRecordedDurationSec(rawDuration);
+        setElapsedSec(rawDuration);
+        setPhase('preview');
+      } catch {
+        if (!mountedRef.current) return;
+        setHasInterruptedError(true);
+        setPhase('idle');
+        setErrorMsg('Could not prepare your recording. Please try again.');
+      }
+    },
+    [clearAllTimers, detachRecorderHandlers, releaseStream]
+  );
 
   const stopRecording = useCallback(() => {
+    if (finalizedRef.current) return;
     stopTimerLoops();
     const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== 'inactive') {
-      try {
-        rec.stop();
-      } catch {
-        releaseStream();
+    if (!rec || rec.state === 'inactive') {
+      if (chunksRef.current.length > 0) {
+        void finalizeFromChunks(recordingMimeRef.current, rec?.mimeType || '');
+      } else {
+        interruptRecording('Recording was interrupted. Please try again.');
       }
-    } else {
-      releaseStream();
+      return;
     }
-  }, [releaseStream, stopTimerLoops]);
+
+    isStartingOrStoppingRef.current = true;
+    setIsStopping(true);
+    clearStopWatchdog();
+    stopWatchdogRef.current = window.setTimeout(() => {
+      stopWatchdogRef.current = null;
+      if (finalizedRef.current) return;
+      if (chunksRef.current.length > 0) {
+        void finalizeFromChunks(recordingMimeRef.current, rec.mimeType || '');
+      } else {
+        interruptRecording('Recording was interrupted. Please try again.');
+      }
+    }, 1500);
+
+    try {
+      if (typeof rec.requestData === 'function' && rec.state === 'recording') {
+        rec.requestData();
+      }
+    } catch {
+      // Ignore requestData quirks before stop
+    }
+
+    try {
+      rec.stop();
+    } catch {
+      if (chunksRef.current.length > 0) {
+        void finalizeFromChunks(recordingMimeRef.current, rec.mimeType || '');
+      } else {
+        interruptRecording('Recording was interrupted. Please try again.');
+      }
+    }
+  }, [clearStopWatchdog, finalizeFromChunks, interruptRecording, stopTimerLoops]);
 
   const handleStartRecording = async () => {
+    if (
+      isStartingOrStoppingRef.current ||
+      phase === 'requesting' ||
+      phase === 'recording' ||
+      phase === 'sending'
+    ) {
+      return;
+    }
+    const existingRecorder = mediaRecorderRef.current;
+    if (existingRecorder && existingRecorder.state !== 'inactive') {
+      return;
+    }
+
+    clearAllTimers();
+    releaseStream();
     setErrorMsg(null);
+    setHasInterruptedError(false);
+    setIsStopping(false);
     clearPreview();
 
     if (!supported) {
@@ -208,6 +413,8 @@ export function VoiceNoteModal({
       return;
     }
 
+    isStartingOrStoppingRef.current = true;
+    finalizedRef.current = false;
     setPhase('requesting');
 
     let stream: MediaStream;
@@ -220,41 +427,63 @@ export function VoiceNoteModal({
         },
       });
     } catch (err) {
+      isStartingOrStoppingRef.current = false;
       if (!mountedRef.current) return;
+      setHasInterruptedError(true);
       setPhase('idle');
       setErrorMsg(formatMicError(err));
       return;
     }
 
     if (!mountedRef.current) {
-      for (const track of stream.getTracks()) track.stop();
+      isStartingOrStoppingRef.current = false;
+      for (const track of stream.getTracks()) {
+        track.onended = null;
+        track.stop();
+      }
       return;
     }
 
     streamRef.current = stream;
     chunksRef.current = [];
 
-    const preferredMime = pickSupportedVoiceMimeType();
-    let recorder: MediaRecorder;
-    try {
-      const options: MediaRecorderOptions = {
-        audioBitsPerSecond: VOICE_NOTE_AUDIO_BPS,
+    const audioTrack = stream.getAudioTracks()[0] ?? null;
+    activeTrackRef.current = audioTrack;
+    if (audioTrack) {
+      audioTrack.onended = () => {
+        if (finalizedRef.current || !mountedRef.current) return;
+        interruptRecording('Recording was interrupted. Please try again.');
       };
-      if (preferredMime) {
-        options.mimeType = preferredMime;
-      }
-      recorder = new MediaRecorder(stream, options);
-    } catch {
+    }
+
+    const preferredMime = pickSupportedVoiceMimeType();
+    recordingMimeRef.current = preferredMime || '';
+    let recorder: MediaRecorder | null = null;
+    let lastInitErr: unknown = null;
+    const initAttempts: Array<MediaRecorderOptions | undefined> = [];
+    if (preferredMime) {
+      initAttempts.push({ mimeType: preferredMime, audioBitsPerSecond: VOICE_NOTE_AUDIO_BPS });
+      initAttempts.push({ mimeType: preferredMime });
+    }
+    initAttempts.push({ audioBitsPerSecond: VOICE_NOTE_AUDIO_BPS });
+    initAttempts.push(undefined);
+
+    for (const opts of initAttempts) {
       try {
-        recorder = preferredMime
-          ? new MediaRecorder(stream, { mimeType: preferredMime })
-          : new MediaRecorder(stream);
+        recorder = opts ? new MediaRecorder(stream, opts) : new MediaRecorder(stream);
+        break;
       } catch (err) {
-        releaseStream();
-        setPhase('idle');
-        setErrorMsg(formatMicError(err));
-        return;
+        lastInitErr = err;
       }
+    }
+
+    if (!recorder) {
+      releaseStream();
+      isStartingOrStoppingRef.current = false;
+      setHasInterruptedError(true);
+      setPhase('idle');
+      setErrorMsg(formatMicError(lastInitErr));
+      return;
     }
 
     mediaRecorderRef.current = recorder;
@@ -267,112 +496,50 @@ export function VoiceNoteModal({
 
     recorder.onerror = () => {
       if (!mountedRef.current) return;
-      stopTimerLoops();
-      releaseStream();
-      mediaRecorderRef.current = null;
-      setPhase('idle');
-      setErrorMsg('Recording hit an error. Please try again.');
+      interruptRecording('Recording was interrupted. Please try again.');
     };
 
-    recorder.onstop = async () => {
-      stopTimerLoops();
-      releaseStream();
-      mediaRecorderRef.current = null;
-
-      if (!mountedRef.current) return;
-
-      const rawDuration = Math.max(
-        1,
-        Math.min(
-          VOICE_NOTE_MAX_DURATION_SEC,
-          Math.round((performance.now() - startedAtMsRef.current) / 1000)
-        )
-      );
-      const detectedMime =
-        recorder.mimeType?.trim() ||
-        preferredMime?.trim() ||
-        chunksRef.current[0]?.type?.trim() ||
-        '';
-      const chosenMime = normalizeVoiceMimeType(detectedMime);
-      const blob = new Blob(chunksRef.current, { type: chosenMime });
-      chunksRef.current = [];
-
-      if (blob.size < 32) {
-        setPhase('idle');
-        setErrorMsg('No audio was captured. Try recording a little longer.');
-        return;
-      }
-
-      try {
-        const rawDataUrl = await blobToBase64DataUrl(blob);
-        const dataUrl = normalizeAudioDataUrl(rawDataUrl, chosenMime);
-        if (!mountedRef.current) return;
-
-        if (dataUrl.length < 32) {
-          setPhase('idle');
-          setErrorMsg('No audio was captured. Try recording a little longer.');
-          return;
-        }
-
-        if (dataUrl.length > VOICE_NOTE_MAX_AUDIO_CHARS) {
-          setPhase('idle');
-          setErrorMsg('That clip was a bit too large. Try recording a shorter voice note.');
-          return;
-        }
-
-        if (!isValidAudioDataUrl(dataUrl)) {
-          setPhase('idle');
-          setErrorMsg(`Invalid audio recording format. (${detectedMime || 'empty'})`);
-          return;
-        }
-
-        const objUrl = URL.createObjectURL(blob);
-        if (previewUrlRef.current) {
-          URL.revokeObjectURL(previewUrlRef.current);
-        }
-        previewUrlRef.current = objUrl;
-        setPreviewUrl(objUrl);
-        setPreviewDataUrl(dataUrl);
-        setPreviewMimeType(chosenMime);
-        setRecordedDurationSec(rawDuration);
-        setElapsedSec(rawDuration);
-        setPhase('preview');
-      } catch {
-        if (!mountedRef.current) return;
-        setPhase('idle');
-        setErrorMsg('Could not prepare your recording. Please try again.');
-      }
+    recorder.onstop = () => {
+      void finalizeFromChunks(preferredMime || '', recorder?.mimeType || '');
     };
 
     try {
-      recorder.start();
-    } catch (err) {
-      releaseStream();
-      mediaRecorderRef.current = null;
-      setPhase('idle');
-      setErrorMsg(formatMicError(err));
-      return;
+      recorder.start(250);
+    } catch {
+      try {
+        recorder.start();
+      } catch (err) {
+        detachRecorderHandlers(recorder);
+        releaseStream();
+        mediaRecorderRef.current = null;
+        isStartingOrStoppingRef.current = false;
+        setHasInterruptedError(true);
+        setPhase('idle');
+        setErrorMsg(formatMicError(err));
+        return;
+      }
     }
 
-    startedAtMsRef.current = performance.now();
+    isStartingOrStoppingRef.current = false;
+    recordingStartedAtRef.current = Date.now();
     setElapsedSec(0);
     setPhase('recording');
 
     const tick = () => {
-      if (!mountedRef.current) return;
-      const secs = (performance.now() - startedAtMsRef.current) / 1000;
+      if (!mountedRef.current || finalizedRef.current) return;
+      const secs = (Date.now() - recordingStartedAtRef.current) / 1000;
       setElapsedSec(Math.min(VOICE_NOTE_MAX_DURATION_SEC, secs));
       if (secs >= VOICE_NOTE_MAX_DURATION_SEC) {
         stopRecording();
         return;
       }
-      rafRef.current = window.requestAnimationFrame(tick);
+      timerTimeoutRef.current = window.setTimeout(tick, 100);
     };
-    rafRef.current = window.requestAnimationFrame(tick);
+    timerTimeoutRef.current = window.setTimeout(tick, 100);
 
     stopTimeoutRef.current = window.setTimeout(() => {
       stopRecording();
-    }, VOICE_NOTE_MAX_DURATION_SEC * 1000 + 80);
+    }, VOICE_NOTE_MAX_DURATION_SEC * 1000 + 250);
   };
 
   const handleSend = async () => {
@@ -485,7 +652,13 @@ export function VoiceNoteModal({
                 className="zine-btn w-full min-h-[48px] bg-[#D9534F] text-[#FFFDF7] font-pixel text-[10px] inline-flex items-center justify-center gap-2"
               >
                 <span className="w-2.5 h-2.5 bg-[#FFFDF7] border border-[#1C1917]" aria-hidden="true" />
-                <span>{phase === 'requesting' ? 'OPENING MIC...' : 'START RECORDING'}</span>
+                <span>
+                  {phase === 'requesting'
+                    ? 'OPENING MIC...'
+                    : hasInterruptedError
+                    ? 'TRY AGAIN'
+                    : 'START RECORDING'}
+                </span>
               </button>
             </div>
           )}
@@ -525,11 +698,12 @@ export function VoiceNoteModal({
 
               <button
                 type="button"
+                disabled={isStopping}
                 onClick={stopRecording}
-                className="zine-btn w-full min-h-[48px] bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] inline-flex items-center justify-center gap-2"
+                className="zine-btn w-full min-h-[48px] bg-[#E8A849] text-[#1C1917] font-pixel text-[10px] inline-flex items-center justify-center gap-2 disabled:opacity-75"
               >
                 <Square className="w-3.5 h-3.5 fill-current shrink-0" />
-                <span>STOP</span>
+                <span>{isStopping ? 'FINISHING...' : 'STOP'}</span>
               </button>
             </div>
           )}

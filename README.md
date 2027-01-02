@@ -99,6 +99,11 @@ You'll want your own Firebase config (`firebase-applet-config.json` / `firestore
 
 All notable changes are documented inline here. This project follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Releases prior to `0.20.0` used two-digit decimal numbering (`0.01` to `0.16`; `0.17` to `0.19` were skipped before adopting SemVer at `0.20.0`) and are preserved below.
 
+### [0.25.32] - 2027-01-02
+
+#### Fixed
+- Fixed Voice Note recording randomly freezing mid-clip — added `recorder.onerror` and mic `onended` recovery, `recorder.start(250)` chunk flushing, a resilient `Date.now()` timer, a safe `stop()` watchdog, and platform-aware MIME selection (`audio/mp4` on iOS/Safari, `audio/webm;codecs=opus` on Chromium). Bumped `CACHE_NAME` to `tiny-apartments-v0.25.32` and `package.json` to `0.25.32`.
+
 ### [0.25.31] - 2027-01-02
 
 #### Fixed
