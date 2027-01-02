@@ -24,9 +24,9 @@ export const VOICE_NOTE_MAX_AUDIO_CHARS = 650_000;
 export const VOICE_NOTE_QUERY_LIMIT = 25;
 
 export const VOICE_NOTE_MIME_CANDIDATES = [
+  'audio/mp4',
   'audio/webm;codecs=opus',
   'audio/webm',
-  'audio/mp4',
 ] as const;
 
 export interface VoiceNoteDoc {
@@ -107,7 +107,7 @@ export function normalizeVoiceMimeType(raw: string): string {
 export function normalizeAudioDataUrl(dataUrl: string, fallbackMimeType = 'audio/mp4'): string {
   if (typeof dataUrl !== 'string') return '';
   const commaIdx = dataUrl.indexOf(',');
-  if (commaIdx === -1 || !dataUrl.startsWith('data:')) return dataUrl;
+  if (commaIdx === -1 || !/^data:/i.test(dataUrl)) return dataUrl;
   const header = dataUrl.slice(5, commaIdx);
   if (!/;\s*base64$/i.test(header)) return dataUrl;
   const rawMime = header.replace(/;\s*base64$/i, '').trim();
@@ -201,10 +201,9 @@ export async function saveVoiceNote(
     throw new Error('Add a short name before sending.');
   }
 
-  const safeDuration = Math.max(
-    1,
-    Math.min(VOICE_NOTE_MAX_DURATION_SEC, Math.round(payload.durationSec))
-  );
+  const safeDuration = Number.isFinite(payload.durationSec)
+    ? Math.max(1, Math.min(VOICE_NOTE_MAX_DURATION_SEC, Math.round(payload.durationSec)))
+    : 1;
   const safeMime = normalizeVoiceMimeType(payload.mimeType);
   const safeAudioData = normalizeAudioDataUrl(payload.audioData, safeMime);
 

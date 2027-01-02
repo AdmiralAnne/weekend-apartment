@@ -368,6 +368,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     const el = new Audio();
     el.loop = false;
     el.preload = 'none';
+    el.muted = mutedRef.current;
     el.volume = 0;
 
     const handleLoadedMetadata = () => {
@@ -447,6 +448,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
           isSwitchingRef.current = true;
           try {
             el.load();
+            el.muted = mutedRef.current;
             el.volume = 0;
             const p = el.play();
             if (p && typeof p.then === 'function') {
@@ -506,7 +508,6 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         isRadioStoppingRef.current = true;
         try {
           el.pause();
-          el.src = '';
           el.removeAttribute('src');
           el.load();
         } catch {
@@ -548,6 +549,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     // Explicitly omit crossOrigin so CORS-less Shoutcast/Icecast streams play reliably
     el.preload = 'none';
     el.loop = false;
+    el.muted = mutedRef.current;
     el.volume = mutedRef.current ? 0 : musicVolumeRef.current;
 
     const handlePlaying = () => {
@@ -607,14 +609,12 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     };
 
     el.addEventListener('playing', handlePlaying);
-    el.addEventListener('canplay', handlePlaying);
     el.addEventListener('waiting', handleWaiting);
     el.addEventListener('pause', handlePause);
     el.addEventListener('error', handleError);
 
     radioCleanupRef.current = () => {
       el.removeEventListener('playing', handlePlaying);
-      el.removeEventListener('canplay', handlePlaying);
       el.removeEventListener('waiting', handleWaiting);
       el.removeEventListener('pause', handlePause);
       el.removeEventListener('error', handleError);
@@ -652,6 +652,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       try {
         el.pause();
         el.src = streamUrl;
+        el.muted = mutedRef.current;
         el.volume = mutedRef.current ? 0 : musicVolumeRef.current;
         el.load();
       } catch {
@@ -748,6 +749,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         shouldPlayRef.current = false;
         musicPlayingRef.current = false;
         setMusicPlaying(false);
+        el.muted = mutedRef.current;
         el.volume = 0;
         isSwitchingRef.current = false;
         updateMediaSession(
@@ -763,6 +765,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       setMusicPlaying(true);
 
       const targetVol = mutedRef.current ? 0 : musicVolumeRef.current;
+      el.muted = mutedRef.current;
       el.volume = 0;
       updateMediaSession(track.title, '', !mutedRef.current);
 
@@ -1013,6 +1016,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     syncAmbience(ambienceRef.current, nextMuted, !nextMuted);
     const el = audioRef.current;
     if (el) {
+      el.muted = nextMuted;
       fadeAudioTo(
         el,
         nextMuted ? 0 : shouldPlayRef.current ? musicVolumeRef.current : 0,
@@ -1021,6 +1025,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     }
     const radioEl = radioAudioRef.current;
     if (radioEl) {
+      radioEl.muted = nextMuted;
       radioEl.volume = nextMuted ? 0 : musicVolumeRef.current;
     }
   }, [fadeAudioTo]);
@@ -1213,7 +1218,6 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       if (radioAudioRef.current) {
         isRadioStoppingRef.current = true;
         radioAudioRef.current.pause();
-        radioAudioRef.current.src = '';
         radioAudioRef.current.removeAttribute('src');
         radioAudioRef.current.load();
         radioAudioRef.current = null;

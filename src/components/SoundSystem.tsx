@@ -230,7 +230,13 @@ export function SoundSystemPill({
                       : 'bg-[#4A4138] text-[#EFE7D4]'
                   }`}
                 >
-                  {radioStatus === 'connecting' ? '...' : radioStatus === 'error' ? 'ERR' : 'LIVE'}
+                  {radioStatus === 'connecting'
+                    ? '...'
+                    : radioStatus === 'error'
+                    ? 'ERR'
+                    : radioStatus === 'playing'
+                    ? 'LIVE'
+                    : 'OFF'}
                 </span>
               )}
               {muted && (
@@ -497,7 +503,9 @@ export function SoundSystemDrawer({
                         ? 'WAIT'
                         : radioStatus === 'error'
                         ? 'ERR'
-                        : 'LIVE'}
+                        : radioStatus === 'playing'
+                        ? 'LIVE'
+                        : 'OFF'}
                     </span>
                   </div>
                   {radioError && (

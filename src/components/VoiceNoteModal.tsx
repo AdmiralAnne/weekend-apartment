@@ -8,6 +8,7 @@ import {
   formatVoiceDuration,
   formatVoiceExpiryLeft,
   getVoiceNoteExpireMs,
+  isValidAudioDataUrl,
   loadRoomVoiceNotes,
   markVoiceNotePlayed,
   normalizeAudioDataUrl,
@@ -296,9 +297,9 @@ export function VoiceNoteModal({
       const blob = new Blob(chunksRef.current, { type: chosenMime });
       chunksRef.current = [];
 
-      if (blob.size === 0) {
+      if (blob.size < 32) {
         setPhase('idle');
-        setErrorMsg('No audio was captured. Try holding a little closer to your mic.');
+        setErrorMsg('No audio was captured. Try recording a little longer.');
         return;
       }
 
@@ -307,9 +308,21 @@ export function VoiceNoteModal({
         const dataUrl = normalizeAudioDataUrl(rawDataUrl, chosenMime);
         if (!mountedRef.current) return;
 
+        if (dataUrl.length < 32) {
+          setPhase('idle');
+          setErrorMsg('No audio was captured. Try recording a little longer.');
+          return;
+        }
+
         if (dataUrl.length > VOICE_NOTE_MAX_AUDIO_CHARS) {
           setPhase('idle');
           setErrorMsg('That clip was a bit too large. Try recording a shorter voice note.');
+          return;
+        }
+
+        if (!isValidAudioDataUrl(dataUrl)) {
+          setPhase('idle');
+          setErrorMsg(`Invalid audio recording format. (${detectedMime || 'empty'})`);
           return;
         }
 
